@@ -22,12 +22,23 @@ class ServerError(Exception):
 
 def get(path):
     """GET `/api/v1/<path>` from the configured server and return the decoded JSON."""
+    return _send(path)
+
+
+def post(path, body):
+    """POST `body` as JSON to `/api/v1/<path>` and return the decoded JSON answer."""
+    return _send(path, json.dumps(body).encode())
+
+
+def _send(path, data=None):
     base, token = os.environ.get(URL_VAR), os.environ.get(TOKEN_VAR)
     if not base or not token:
         raise ServerError(f"server mode needs {URL_VAR} and {TOKEN_VAR} in the environment")
     if not base.startswith(("http://", "https://")):
         raise ServerError(f"{URL_VAR} must start with http:// or https://")
-    request = urllib.request.Request(f"{base.rstrip('/')}/api/v1/{path}")
+    request = urllib.request.Request(f"{base.rstrip('/')}/api/v1/{path}", data=data)
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
     # Unredirected: a redirect to another host must not carry the token.
     request.add_unredirected_header("Authorization", f"Bearer {token}")
     try:

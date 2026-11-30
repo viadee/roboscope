@@ -37,6 +37,27 @@ def test_heals_are_not_applied_from_a_server_run():
     assert "--apply-heals works on a local output.xml only" in result.stderr
 
 
+def test_branch_run_and_team_keywords_need_the_server_configuration(tmp_path):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ROBOSCOPE_")}
+
+    for args in [("run", "tests", "--branch", "fix"), ("keywords", "click", "--env", "3")]:
+        result = roboscope(*args, env=env)
+
+        assert result.returncode == 2, args
+        assert result.stdout == ""
+        assert result.stderr == (
+            f"roboscope {args[0]}: server mode needs ROBOSCOPE_URL and ROBOSCOPE_TOKEN "
+            "in the environment\n"
+        )
+
+
+def test_server_only_run_options_need_a_branch():
+    result = roboscope("run", "tests", "--repo", "1")
+
+    assert result.returncode == 2
+    assert "--repo and --env need --branch" in result.stderr
+
+
 def test_unreachable_server_is_one_line(tmp_path):
     env = {**os.environ, "ROBOSCOPE_URL": "http://127.0.0.1:9", "ROBOSCOPE_TOKEN": "rbs_secret"}
 

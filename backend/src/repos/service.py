@@ -202,6 +202,38 @@ def sync_repository(local_path: str, branch: str | None = None) -> str:
         return f"error: {e}"
 
 
+class BranchExportError(Exception):
+    """The branch could not be fetched or written out; the message is user-facing."""
+
+
+def export_branch(local_path: str, branch: str, dest: Path, timeout: int = 120) -> str:
+    """Fetch `origin/<branch>` into the repository and write its files to `dest`.
+
+    The shared working copy is left as it is (no checkout), so a branch run never
+    changes what other runs, the explorer or the editor see. `dest` holds plain files,
+    no `.git`. Returns the exported commit. `branch` must be validated by the caller
+    (RunCreate does): it is placed in a refspec.
+    """
+    import io
+    import tarfile
+
+    from git import GitCommandError, InvalidGitRepositoryError, NoSuchPathError, Repo
+
+    ref = f"refs/remotes/origin/{branch}"
+    try:
+        repo = Repo(local_path)
+        repo.git.fetch("origin", f"+refs/heads/{branch}:{ref}", kill_after_timeout=timeout)
+        commit = repo.commit(ref).hexsha
+        archive = io.BytesIO()
+        repo.archive(archive, ref, format="tar")
+    except (GitCommandError, InvalidGitRepositoryError, NoSuchPathError, ValueError):
+        raise BranchExportError(f"branch '{branch}' cannot be fetched from origin") from None
+    archive.seek(0)
+    with tarfile.open(fileobj=archive) as tar:
+        tar.extractall(dest, filter="data")  # repo content: no links out of dest
+    return commit
+
+
 def list_branches(local_path: str) -> list[dict]:
     """List all branches of a local repository."""
     from git import InvalidGitRepositoryError, Repo

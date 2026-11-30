@@ -1,11 +1,14 @@
 """Pydantic schemas for test execution."""
 
+import re
 from datetime import datetime
 
 from apscheduler.triggers.cron import CronTrigger
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.execution.models import RunnerType, RunStatus, RunType
+
+_BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,255}")
 
 
 class RunCreate(BaseModel):
@@ -25,6 +28,14 @@ class RunCreate(BaseModel):
     parallel: bool = False
     max_retries: int = Field(default=0, ge=0, le=5)
     timeout_seconds: int = Field(default=3600, ge=30, le=86400)
+
+    @field_validator("branch")
+    @classmethod
+    def _plain_branch_name(cls, value: str) -> str:
+        # A branch other than the default is fetched with git (#85): never an option.
+        if not _BRANCH.fullmatch(value) or value.startswith("-") or ".." in value:
+            raise ValueError("branch must be a plain Git branch name")
+        return value
 
     @model_validator(mode="after")
     def _v15_3_run_options(self) -> "RunCreate":

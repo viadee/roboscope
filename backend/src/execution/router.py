@@ -509,7 +509,11 @@ def get_run_failure_digest(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY, f"cannot read output.xml: {err}"
         ) from None
-    checkout = Path(db.get(Repository, run.repository_id).local_path).absolute()
+    from src.execution.tasks import branch_checkout
+
+    checkout = branch_checkout(run).absolute()  # a branch run's own copy (#85)
+    if not checkout.is_dir():
+        checkout = Path(db.get(Repository, run.repository_id).local_path).absolute()
     places = [(c, "source") for c in digest["causes"]]
     if digest["heals"]:
         places += [(e, "file") for e in digest["heals"]["entries"]]
