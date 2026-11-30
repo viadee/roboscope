@@ -6,12 +6,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from roboscope.run_resolver import build_robot_argv, resolve_run_spec
+
 from src.config import settings
 from src.docker_client import (
     DockerNotAvailableError,  # re-exported for backwards-compat callers
     get_docker_client,
 )
-from roboscope.run_resolver import build_robot_argv, resolve_run_spec
 from src.execution.runners.base import AbstractRunner, RunResult
 
 logger = logging.getLogger("roboscope.execution.docker")

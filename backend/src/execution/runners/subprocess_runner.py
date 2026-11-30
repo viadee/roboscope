@@ -11,6 +11,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from roboscope.run_resolver import build_robot_argv, resolve_run_spec
+
 from src.environments.venv_utils import (
     create_venv_cmd,
     get_python_path,
@@ -18,7 +20,6 @@ from src.environments.venv_utils import (
     is_managed_venv,
     pip_install_cmd,
 )
-from roboscope.run_resolver import build_robot_argv, resolve_run_spec
 from src.execution.runners.base import AbstractRunner, RunResult
 
 

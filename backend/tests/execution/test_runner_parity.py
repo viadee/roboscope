@@ -7,7 +7,6 @@ identically regardless of runner.
 """
 
 import pytest
-
 from roboscope.run_resolver import (
     AdvancedArgError,
     build_robot_argv,
