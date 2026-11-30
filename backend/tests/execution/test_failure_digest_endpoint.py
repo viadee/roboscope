@@ -31,8 +31,36 @@ pytestmark = pytest.mark.slow
 ENDPOINT = "/api/v1/runs/{}/failures"
 ROBOSCOPE = str(Path(sys.executable).parent / "roboscope")
 
+# Stands in for RoboScopeHeal's `Heal Click`: records a swap next to output.xml.
+FAKE_HEAL = """
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from robot.libraries.BuiltIn import BuiltIn
+
+def heal_click(selector):
+    variables = BuiltIn().get_variables()
+    record = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "test_name": variables["${TEST NAME}"],
+        "keyword": "Click",
+        "original_selector": selector,
+        "healed_selector": "[data-testid=login]",
+        "confidence": 0.9,
+        "source": "transposition",
+    }
+    with open(Path(variables["${OUTPUT DIR}"]) / "heal_audit.jsonl", "a") as f:
+        f.write(json.dumps(record) + "\\n")
+"""
+
 SUITE = """\
+*** Settings ***
+Library    FakeHeal.py
+
 *** Test Cases ***
+Login Works
+    Heal Click    id=old-login
+
 Checkout Works
     Pay    button.buy
 
@@ -52,6 +80,7 @@ def team_run(tmp_path, db_session: Session, admin_user: User) -> ExecutionRun:
     checkout = tmp_path / "checkout"
     (checkout / "tests").mkdir(parents=True)
     (checkout / "tests" / "shop.robot").write_text(SUITE)
+    (checkout / "tests" / "FakeHeal.py").write_text(FAKE_HEAL)
     out = tmp_path / "runs" / "1"
     subprocess.run(
         [
@@ -109,6 +138,7 @@ def test_endpoint_returns_the_digest_the_cli_builds_locally(client, team_run, ad
     expected = json.loads(local(str(output_xml), "--json", cwd=checkout).stdout)
     assert resp.json() == expected
     assert resp.json()["causes"][0]["source"] == "tests/shop.robot"
+    assert resp.json()["heals"]["entries"][0]["file"] == "tests/shop.robot"
 
 
 def test_viewer_token_may_read_the_digest(client, db_session, team_run, viewer_user):
@@ -185,7 +215,8 @@ def test_server_mode_prints_exactly_what_local_mode_prints(
 
     assert remote.returncode == 0, remote.stderr
     assert remote.stdout == local(str(output_xml), cwd=checkout).stdout
-    assert "tests/shop.robot:2" in remote.stdout
+    assert "tests/shop.robot:8" in remote.stdout
+    assert "tests/shop.robot:6" in remote.stdout  # the confirmed heal
     assert token not in remote.stdout + remote.stderr
 
 

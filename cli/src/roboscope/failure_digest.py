@@ -29,7 +29,7 @@ from robot.errors import DataError
 from robot.result import Keyword
 from robot.utils import unescape
 
-from roboscope import server
+from roboscope import heal_suggestions, server
 
 MAX_CAUSES = 10
 MAX_TESTS_NAMED = 4
@@ -67,6 +67,7 @@ def build(output_xml):
         "log": str(log) if log.exists() else None,
         "causes": shown,
         "omitted": {"causes": len(hidden), "tests": sum(c["count"] for c in hidden)},
+        "heals": heal_suggestions.collect(output_xml, result),
     }
 
 
@@ -201,6 +202,10 @@ def _clip_left(text, limit):
     return text if len(text) <= limit else "…" + text[-(limit - 1) :]
 
 
+def _where(source, line):
+    return _clip_left(f"{source}:{line}", 58)
+
+
 def render(digest):
     """Compact plain text of a digest built by `build`."""
     head = f"{digest['failed']} of {digest['tests']} tests failed"
@@ -212,7 +217,7 @@ def render(digest):
         out.append(f"log: {digest['log']}")
     for i, cause in enumerate(digest["causes"], 1):
         count = f"{cause['count']}x " if cause["count"] > 1 else ""
-        where = _clip_left(f"{cause['source']}:{cause['line']}  ", 60) if cause["source"] else ""
+        where = _where(cause["source"], cause["line"]) + "  " if cause["source"] else ""
         out.append(_clip(f"[{i}] {count}{where}{cause['tests'][0]}", WIDTH["head"]))
         if cause["count"] > 1:
             more = cause["count"] - len(cause["tests"])
@@ -232,6 +237,8 @@ def render(digest):
     if digest["omitted"]["causes"]:
         omitted = digest["omitted"]
         out.append(f"+{omitted['causes']} more causes ({omitted['tests']} tests) not shown")
+    if digest["heals"]:
+        out.extend(heal_suggestions.render(digest["heals"], _where, _clip))
     return "\n".join(out)
 
 
@@ -255,12 +262,22 @@ def register(subparsers):
         "authenticated with the API token in ROBOSCOPE_TOKEN (server mode)",
     )
     p.add_argument("--json", action="store_true", help="print JSON instead of text")
+    p.add_argument(
+        "--apply-heals",
+        action="store_true",
+        help="write confirmed self-healing suggestions into the test files; "
+        "suspect ones (their test failed) are never written",
+    )
     p.set_defaults(func=_run)
 
 
 def _run(args):
     if (args.output is None) == (args.run is None):
         print("roboscope failures: give an output.xml or --run ID", file=sys.stderr)
+        return 2
+    if args.run is not None and args.apply_heals:
+        # The server's paths are not this checkout's; its changes reach you through Git.
+        print("roboscope failures: --apply-heals works on a local output.xml only", file=sys.stderr)
         return 2
     try:
         digest = (
@@ -272,7 +289,20 @@ def _run(args):
     except (DataError, OSError) as err:
         print(f"roboscope failures: cannot read {args.output}: {err}", file=sys.stderr)
         return 2
+    applied = (
+        heal_suggestions.apply(digest["heals"]) if args.apply_heals and digest["heals"] else []
+    )
     for cause in digest["causes"]:  # relative to where the agent stands, not the server
         cause["source"] = _display_path(cause["source"])
-    print(json.dumps(digest, ensure_ascii=False) if args.json else render(digest))
+    if digest["heals"]:
+        heal_suggestions.trim(digest["heals"])
+        digest["heals"]["audit"] = _display_path(digest["heals"]["audit"])
+        for entry in digest["heals"]["entries"]:
+            entry["file"] = _display_path(entry["file"])
+    if args.apply_heals:
+        digest["applied"] = [f"{_display_path(e['file'])}:{e['line']}" for e in applied]
+    text = json.dumps(digest, ensure_ascii=False) if args.json else render(digest)
+    if args.apply_heals and not args.json:
+        text += f"\napplied {len(applied)} heals" + "".join(f"\n    {a}" for a in digest["applied"])
+    print(text)
     return 0

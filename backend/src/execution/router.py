@@ -491,7 +491,7 @@ def get_run_failure_digest(
 ) -> dict:
     """Failure digest of a run: the JSON `roboscope failures --json` prints locally.
 
-    Test sources are made relative to the repository checkout, so the CLI prints
+    Test sources and heal locations are made relative to the repository checkout, so the CLI prints
     the same path an agent standing in its own clone of the project would see.
     """
     from roboscope.failure_digest import build
@@ -510,9 +510,12 @@ def get_run_failure_digest(
             status.HTTP_422_UNPROCESSABLE_ENTITY, f"cannot read output.xml: {err}"
         ) from None
     checkout = Path(db.get(Repository, run.repository_id).local_path).absolute()
-    for cause in digest["causes"]:
-        if cause["source"] and Path(cause["source"]).is_relative_to(checkout):
-            cause["source"] = str(Path(cause["source"]).relative_to(checkout))
+    places = [(c, "source") for c in digest["causes"]]
+    if digest["heals"]:
+        places += [(e, "file") for e in digest["heals"]["entries"]]
+    for item, key in places:
+        if item[key] and Path(item[key]).is_relative_to(checkout):
+            item[key] = str(Path(item[key]).relative_to(checkout))
     return digest
 
 

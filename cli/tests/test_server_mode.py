@@ -28,6 +28,15 @@ def test_output_xml_and_run_are_exclusive(tmp_path):
     assert "give an output.xml or --run ID" in result.stderr
 
 
+def test_heals_are_not_applied_from_a_server_run():
+    env = {**os.environ, "ROBOSCOPE_URL": "http://127.0.0.1:9", "ROBOSCOPE_TOKEN": "rbs_secret"}
+
+    result = roboscope("failures", "--run", "7", "--apply-heals", env=env)
+
+    assert result.returncode == 2
+    assert "--apply-heals works on a local output.xml only" in result.stderr
+
+
 def test_unreachable_server_is_one_line(tmp_path):
     env = {**os.environ, "ROBOSCOPE_URL": "http://127.0.0.1:9", "ROBOSCOPE_TOKEN": "rbs_secret"}
 
