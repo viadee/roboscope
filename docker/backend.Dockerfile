@@ -34,8 +34,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # pyproject-only COPY fails with "Distribution not found at
 # file:///app/vendor/robotframework-roboscopeheal" (latent since the vendor
 # flip; only surfaces when the install layer's cache is invalidated).
+# Same for the CLI distribution (ADR-0004): its source is `../cli` relative to
+# backend/, so it lands at /cli next to /app.
 COPY backend/pyproject.toml .
 COPY backend/vendor ./vendor
+COPY cli /cli
 RUN uv pip install --system --no-cache-dir -e ".[dev]" 2>/dev/null || uv pip install --system --no-cache-dir .
 
 COPY backend/ .

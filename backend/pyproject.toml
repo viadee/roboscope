@@ -43,6 +43,11 @@ dependencies = [
     # resolves it. Fresh clones + offline release ZIPs both work
     # without a separate sibling repo on disk.
     "robotframework-roboscopeheal>=0.2",
+    # The `roboscope` CLI distribution (top-level `cli/`) holds the pure logic
+    # the server shares with it (ADR-0004). Not on PyPI: resolved through
+    # `[tool.uv.sources]` below, and shipped as a wheel in the dist bundles'
+    # `wheels/` next to the heal wheel.
+    "robotframework-roboscope>=0.1",
     "httpx>=0.28.0",
     "slowapi>=0.1.9",
     "python-json-logger>=3.0.0",
@@ -125,6 +130,9 @@ dev = [
 # even after the PyPI flip.
 [tool.uv.sources]
 robotframework-roboscopeheal = { path = "vendor/robotframework-roboscopeheal", editable = true }
+# ADR-0004 — the CLI distribution lives next to backend/ in this repo, so every
+# install context (Docker included) must carry `cli/` one level above backend.
+robotframework-roboscope = { path = "../cli", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

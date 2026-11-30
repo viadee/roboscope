@@ -144,6 +144,15 @@ try {
     python $pyScript | Out-File -FilePath $depsFile -Encoding UTF8
 } finally {
     Pop-Location
+}
+# The CLI distribution's own dependencies (ADR-0004): its requirement line is
+# stripped from the download pass below, so download its pins explicitly.
+$cliDepsFile = Join-Path $env:TEMP "roboscope-cli-deps-$([guid]::NewGuid().ToString('N').Substring(0,8)).txt"
+Push-Location (Join-Path $ROOT "cli")
+try {
+    python $pyScript | Out-File -FilePath $cliDepsFile -Encoding UTF8
+} finally {
+    Pop-Location
     Remove-Item -Force $pyScript -ErrorAction SilentlyContinue
 }
 
@@ -159,9 +168,10 @@ $reqFile = Join-Path $env:TEMP "roboscope-reqs-$([guid]::NewGuid().ToString('N')
 # 2026-06-01: "No matching distribution found for fastapi>=0.115.0").
 # Strip the line for the download pass; the build produces the vendored
 # wheel from source below so the offline install still resolves it via
-# --find-links.
+# --find-links. The prefix also matches the in-repo CLI distribution
+# `robotframework-roboscope` (ADR-0004), built the same way.
 $pipDlReqFile = Join-Path $env:TEMP "roboscope-reqs-pipdl-$([guid]::NewGuid().ToString('N').Substring(0,8)).txt"
-(Get-Content $reqFile) | Where-Object { $_ -notmatch '^robotframework-roboscopeheal' } | Set-Content -Path $pipDlReqFile -Encoding UTF8
+@((Get-Content $reqFile) | Where-Object { $_ -notmatch '^robotframework-roboscope(heal)?([<>=~!; ]|$)' }) + @(Get-Content $cliDepsFile) | Set-Content -Path $pipDlReqFile -Encoding UTF8
 
 # pip writes warnings/progress to stderr; temporarily allow non-terminating errors
 $oldEAP = $ErrorActionPreference
@@ -197,11 +207,13 @@ foreach ($pkg in @("tomli>=2.0.0", "exceptiongroup>=1.0.0", "typing_extensions>=
 # Story HEAL-VENDORED — build the vendored robotframework-roboscopeheal
 # wheel from source and drop it next to the pip-downloaded wheels so the
 # offline `pip install --no-index --find-links=wheels` step resolves it.
-# Mirrors the bash script's RFHEAL_VENDOR block.
+# Mirrors the bash script's in-repo wheel loop. The CLI distribution
+# `robotframework-roboscope` (cli/, ADR-0004) is built the same way; unlike
+# the heal library it has no fallback, so a missing wheel aborts the build.
+python -m pip install --quiet --upgrade build 2>&1 | Out-Null
 $rfhealVendor = Join-Path $ROOT "backend\vendor\robotframework-roboscopeheal"
 if (Test-Path $rfhealVendor) {
     Write-Host "    Building robotframework-roboscopeheal wheel from vendor..."
-    python -m pip install --quiet --upgrade build 2>&1 | Out-Null
     Push-Location $rfhealVendor
     try {
         python -m build --wheel --outdir $wheelsDir 2>&1 | Select-String -Pattern "built|error|warn" -CaseSensitive:$false | ForEach-Object { $_.Line }
@@ -211,12 +223,22 @@ if (Test-Path $rfhealVendor) {
 } else {
     Write-Warning "$rfhealVendor missing -- heal library won't be in this Windows bundle."
 }
+Write-Host "    Building robotframework-roboscope (CLI) wheel from cli/..."
+Push-Location (Join-Path $ROOT "cli")
+try {
+    python -m build --wheel --outdir $wheelsDir 2>&1 | Select-String -Pattern "built|error|warn" -CaseSensitive:$false | ForEach-Object { $_.Line }
+} finally {
+    Pop-Location
+}
+if (-not (Get-ChildItem -Path $wheelsDir -Filter "robotframework_roboscope-*.whl")) {
+    throw "robotframework-roboscope wheel missing from $wheelsDir -- the offline install (--no-index) would fail."
+}
 
 $ErrorActionPreference = $oldEAP
 
 # Save requirements for install scripts
 Copy-Item -Force $reqFile (Join-Path $DIST "requirements.txt")
-Remove-Item -Force $depsFile, $reqFile, $pipDlReqFile -ErrorAction SilentlyContinue
+Remove-Item -Force $depsFile, $cliDepsFile, $reqFile, $pipDlReqFile -ErrorAction SilentlyContinue
 
 $wheelCount = (Get-ChildItem -Path $wheelsDir -Filter "*.whl").Count
 Write-Host "    Wheels: $wheelCount packages"

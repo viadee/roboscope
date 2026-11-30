@@ -116,7 +116,7 @@ mkdir -p "$DIST/wheels"
 
 # Helper: extract dependencies from pyproject.toml (works with Python 3.10+)
 _read_deps() {
-  cd "$ROOT/backend"
+  cd "${1:-$ROOT/backend}"
   python3 -c "
 import pathlib
 try:
@@ -159,9 +159,13 @@ REQ_FILE="$DEPS_FILE"
 # never even tried, because resolution aborted upstream). Strip the line
 # for the download pass; the build produces the vendored wheel from source
 # a few steps below (RFHEAL_VENDOR block) so the offline install still
-# resolves it via --find-links.
+# resolves it via --find-links. The prefix also matches the in-repo CLI
+# distribution `robotframework-roboscope` (ADR-0004), built the same way.
 PIPDL_REQ_FILE=$(mktemp)
-grep -v '^robotframework-roboscopeheal' "$REQ_FILE" > "$PIPDL_REQ_FILE"
+grep -v -E '^robotframework-roboscope(heal)?([<>=~!; ]|$)' "$REQ_FILE" > "$PIPDL_REQ_FILE"
+# Stripping the CLI line also drops its own pins (e.g. rf-mcp's upper bound),
+# so download its dependencies explicitly or the --no-index install misses them.
+(_read_deps "$ROOT/cli") >> "$PIPDL_REQ_FILE"
 
 # Download platform-specific binary wheels
 for pyver in 3.10 3.11 3.12 3.13 3.14; do
@@ -200,37 +204,42 @@ done
 # `python -m build` produces a pure-Python wheel; `install.sh`'s
 # `pip install --no-index --find-links wheels/` picks it up by
 # version match, no special-case install logic needed.
-RFHEAL_VENDOR="$ROOT/backend/vendor/robotframework-roboscopeheal"
-if [ ! -d "$RFHEAL_VENDOR" ]; then
-  echo "ERROR: $RFHEAL_VENDOR missing — the offline install (--no-index) cannot" >&2
-  echo "       satisfy robotframework-roboscopeheal without it. Aborting." >&2
-  exit 1
-fi
-echo "    Building robotframework-roboscopeheal wheel from vendor..."
+# The CLI distribution `robotframework-roboscope` (top-level cli/, ADR-0004)
+# is not on PyPI either and goes through the same build.
 # `python -m build` requires the `build` package — install it
 # transiently if missing rather than expecting it to be there.
 python3 -m pip install --quiet --upgrade build 2>/dev/null || true
-(cd "$RFHEAL_VENDOR" \
- && python3 -m build --wheel --outdir "$DIST/wheels" 2>&1 \
- | grep -iE "built|error|warn" || true)
-# Hosts whose python3 lacks pip/build (Homebrew 3.14, PEP 668) fail the
-# step above SILENTLY ("No module named build" matches none of the grep
-# alternatives) — fall back to `uv build`, then hard-fail if the wheel
-# still isn't there: requirements.txt pins roboscopeheal and the install
-# runs --no-index, so a bundle without the wheel cannot install at all.
-if ! ls "$DIST"/wheels/robotframework_roboscopeheal-*.whl >/dev/null 2>&1; then
-  UV_FALLBACK="${UV_PATH:-$(command -v uv || true)}"
-  if [ -n "$UV_FALLBACK" ]; then
-    echo "    python3 -m build unavailable — using uv build fallback..."
-    "$UV_FALLBACK" build --wheel --out-dir "$DIST/wheels" "$RFHEAL_VENDOR" 2>&1 \
-      | grep -iE "success|error" || true
+for SPEC in "robotframework-roboscopeheal|$ROOT/backend/vendor/robotframework-roboscopeheal" \
+            "robotframework-roboscope|$ROOT/cli"; do
+  PKG="${SPEC%%|*}"; IN_REPO_PKG="${SPEC#*|}"
+  if [ ! -d "$IN_REPO_PKG" ]; then
+    echo "ERROR: $IN_REPO_PKG missing — the offline install (--no-index) cannot" >&2
+    echo "       satisfy $PKG without it. Aborting." >&2
+    exit 1
   fi
-fi
-if ! ls "$DIST"/wheels/robotframework_roboscopeheal-*.whl >/dev/null 2>&1; then
-  echo "ERROR: robotframework-roboscopeheal wheel missing from $DIST/wheels —" >&2
-  echo "       the offline install (--no-index) would fail. Aborting build." >&2
-  exit 1
-fi
+  echo "    Building $PKG wheel from $IN_REPO_PKG..."
+  (cd "$IN_REPO_PKG" \
+   && python3 -m build --wheel --outdir "$DIST/wheels" 2>&1 \
+   | grep -iE "built|error|warn" || true)
+  # Hosts whose python3 lacks pip/build (Homebrew 3.14, PEP 668) fail the
+  # step above SILENTLY ("No module named build" matches none of the grep
+  # alternatives) — fall back to `uv build`, then hard-fail if the wheel
+  # still isn't there: requirements.txt pins the package and the install
+  # runs --no-index, so a bundle without the wheel cannot install at all.
+  if ! ls "$DIST"/wheels/"${PKG//-/_}"-*.whl >/dev/null 2>&1; then
+    UV_FALLBACK="${UV_PATH:-$(command -v uv || true)}"
+    if [ -n "$UV_FALLBACK" ]; then
+      echo "    python3 -m build unavailable — using uv build fallback..."
+      "$UV_FALLBACK" build --wheel --out-dir "$DIST/wheels" "$IN_REPO_PKG" 2>&1 \
+        | grep -iE "success|error" || true
+    fi
+  fi
+  if ! ls "$DIST"/wheels/"${PKG//-/_}"-*.whl >/dev/null 2>&1; then
+    echo "ERROR: $PKG wheel missing from $DIST/wheels —" >&2
+    echo "       the offline install (--no-index) would fail. Aborting build." >&2
+    exit 1
+  fi
+done
 
 # Save requirements for install scripts
 cp "$REQ_FILE" "$DIST/requirements.txt"
