@@ -22,7 +22,7 @@ from src.auth.constants import ROLE_HIERARCHY, Role
 from src.auth.dependencies import get_current_user
 from src.auth.models import User
 from src.database import get_db
-from src.execution.resolver import AdvancedArgError, validate_advanced_args
+from roboscope.run_resolver import AdvancedArgError, validate_advanced_args
 from src.governance.flags import resolve_flag, resolve_package_op_role
 
 
@@ -107,7 +107,7 @@ def gate_advanced_execution(
     argv + lever payload.
     """
     from src.execution.modifiers import get_modifier, is_curated_key
-    from src.execution.resolver import _confine_to_repo
+    from roboscope.run_resolver import _confine_to_repo
 
     if not advanced_config:
         return
