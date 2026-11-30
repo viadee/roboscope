@@ -244,6 +244,32 @@ def test_python_inside_a_step_needs_a_target_map_and_is_not_guessed_at(roboscope
     assert result.returncode == 2 and "inline Python" in result.stderr
 
 
+def test_extended_variable_syntax_is_python_and_is_refused_with_or_without_a_map(roboscope):
+    # Robot Framework evaluates `${VAR.<expr>}` as Python, also inside a harmless BuiltIn.
+    roboscope("session", "start")
+    python = [
+        ("Log", '${TEMPDIR.__class__(__import__("os").getcwd())}'),
+        ("Set Variable", "${EMPTY.join(['a'])}"),
+        ("Log", "${x}[${y.upper()}]"),  # nested inside item access
+        ("Log", "%{HOME=${a.b}}"),  # inside an environment variable's default
+        ("Log", "${1.real}"),
+    ]
+    for step in python:
+        result = roboscope("step", *step)
+        assert result.returncode == 2 and "extended variable syntax" in result.stderr, step
+
+    add_shop(roboscope)
+    for step in [*python, ("Go To", "${URL.replace('shop', 'evil')}")]:
+        result = roboscope("step", *step)
+        assert result.returncode == 2 and "extended variable syntax" in result.stderr, step
+
+    # Plain names, item access, numbers, environment variables, `${SPACE * n}` and escapes run.
+    for arg in ["${x}", "${my var}[0]", "${d}[${k}]", "${-1.5}", "%{HOME=a.b}", "${SPACE * 4}"]:
+        result = roboscope("step", "Should Be Equal", arg, arg)
+        assert "extended variable syntax" not in result.stderr, arg
+    assert roboscope("step", "Set Variable", "\\${a.b}").returncode == 0
+
+
 def test_addresses_are_read_as_a_browser_reads_them(roboscope):
     add_shop(roboscope)
     roboscope("targets", "add", "db", "--address", "postgresql://db.internal:5432")

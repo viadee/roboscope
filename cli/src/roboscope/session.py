@@ -157,6 +157,7 @@ def probe(engine, handle, locator, script, *args):
     address; the script and the other arguments are. Only the observer calls this with
     candidate locators it synthesised; `roboscope step` always goes through `execute`."""
     keyword = "Evaluate JavaScript"
+    targets.check_variables(locator)
     return _guarded(engine, handle, keyword, [locator, script, *args], [script, *args])
 
 

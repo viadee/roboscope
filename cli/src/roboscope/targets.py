@@ -7,6 +7,10 @@ it with `tomllib`; `roboscope targets add` appends tables as text, so a human's 
 and layout survive.
 
 The guard (`check_step`) decides before a step runs whether it may touch a target:
+- A variable that is more than a plain name, a number or `${SPACE * n}`, with optional
+  item access (`${x}[key]`), is Robot Framework's extended variable syntax: Python
+  (`${VAR.__class__(...)}`). It is refused in every step, with or without a target map,
+  before any argument reaches the engine. Inline Python `${{ }}` follows the next rules.
 - BuiltIn keywords that run no other keyword, evaluate no Python (no `Evaluate`, no
   `Should Be True`, no `... If`, no inline `${{ }}`) and import nothing touch no target
   and always run, with or without a target map.
@@ -63,6 +67,16 @@ _BARE = re.compile(r"(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?", re.IGNORECASE)
 _VARIABLE = re.compile(r"[$@&%]\{")
 # Robot Framework's constants hold no address; resolving them would cost an engine call.
 _CONSTANT = re.compile(r"\$\{(none|true|false|empty|space|-?\d+)\}", re.IGNORECASE)
+# The inside of `${...}` that Robot Framework resolves without evaluating Python, once
+# nested variables are taken out: a name, a number, or `SPACE * 4`.
+_PLAIN = re.compile(
+    r"[\w ]+|[-+]?(?:\d[\d_]*(?:\.\d+)?(?:e[-+]?\d+)?|0[xob][\da-f_]+)|\w+ *\* *\d+",
+    re.IGNORECASE,
+)
+EXTENDED = (
+    "{variable} uses extended variable syntax, which Robot Framework evaluates as Python. "
+    "Use a plain variable name (with [item] access if needed), or Evaluate in a test file."
+)
 _DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
 _TOUCHES_TARGETS = re.compile(
     r"runkeyword|waituntilkeywordsucceeds|repeatkeyword|evaluate|callmethod|import"
@@ -165,6 +179,8 @@ def _normal(keyword):
 def check_step(keyword, args, resolve):
     """Raise Refused unless the step may run. `resolve(arg)` returns the argument with its
     variables resolved by the engine, or None when they cannot be resolved."""
+    for arg in args:
+        check_variables(arg)
     inline_python = any("${{" in arg for arg in args)  # runs inside any keyword
     if _normal(keyword) in _builtin_without_targets() and not inline_python:
         return
@@ -190,6 +206,38 @@ def check_step(keyword, args, resolve):
                 host = address  # unreadable: matches no allowed address
             if host and not address_allowed(address, allowed):
                 raise Refused(FOREIGN.format(address=address, map=MAP))
+
+
+def check_variables(text):
+    """Raise Refused for extended variable syntax anywhere in `text`, nested ones too."""
+    i = 0
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] in "$@&%" and text.startswith("{", i + 1):
+            end, depth = i + 2, 1
+            while end < len(text) and depth:
+                if text[end] == "\\":
+                    end += 1
+                elif text[end] == "{":
+                    depth += 1
+                elif text[end] == "}":
+                    depth -= 1
+                end += 1
+            body = text[i + 2 : end - 1]
+            if not body.startswith("{"):  # inline Python ${{ }} has its own rules
+                check_variables(body)
+                name, nested = body, None
+                while nested != name:  # nested variables were checked above
+                    nested, name = name, re.sub(r"[$@&%]\{[^{}]*\}", "x", name)
+                if text[i] == "%":
+                    name = name.split("=", 1)[0]
+                if not _PLAIN.fullmatch(name):
+                    raise Refused(EXTENDED.format(variable=text[i:end]))
+            i = end
+        else:
+            i += 1
 
 
 def allowed_host_ports(target):
