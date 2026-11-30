@@ -658,10 +658,12 @@ def execute_test_run(run_id: int) -> dict:
             return {"status": "error", "message": str(e)}
 
         finally:
-            with _active_runners_lock:
-                _active_runners.pop(run_id, None)
-            runner.cleanup()
             from src.execution.service import branch_checkout
 
             # A branch run's own checkout (#85) ends with the run, whatever its outcome.
+            # ponytail: a server killed mid-run leaves it behind (retention only sweeps
+            # run output); sweep WORKSPACE_DIR/.branch-runs at startup if that matters.
             shutil.rmtree(branch_checkout(run), ignore_errors=True)
+            with _active_runners_lock:
+                _active_runners.pop(run_id, None)
+            runner.cleanup()
