@@ -13,6 +13,8 @@ import re
 import sys
 from pathlib import Path
 
+from roboscope import masking
+
 BUDGET = 300  # characters of a return value or error message that reach the agent
 STATE_DIR = Path(".roboscope") / "sessions"
 
@@ -79,7 +81,8 @@ def _start(args, engine):
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     (STATE_DIR / ".gitignore").write_text("*\n")
     handle = engine.start(args.name, STATE_DIR / f"{args.name}.log")
-    path.write_text(json.dumps(handle))
+    # The engine resolves %{NAME} from this environment; steps must be able to mask it.
+    path.write_text(json.dumps({**handle, "secrets": masking.available()}))
     if old:
         text = f"{args.name} restarted (stale engine replaced)"
         return {"session": args.name, "status": "restarted"}, text
@@ -113,6 +116,11 @@ def _step(args, engine):
         raise _Refused(
             f"session '{args.session}' is stale (its engine is not running). "
             f"Run: roboscope session start {args.session}"
+        )
+    if missing := sorted(set(handle.get("secrets", [])) - set(masking.available())):
+        raise _Refused(
+            f"secret {', '.join(missing)} was set when session '{args.session}' started but "
+            "is not declared and set here, so its value cannot be masked"
         )
     result = engine.step(handle, args.keyword, args.args)
     if result["status"] == "PASS":

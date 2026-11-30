@@ -10,6 +10,7 @@ Secrets are environment variables. Steps and test files refer to them by name as
 environment of `roboscope session start`.
 """
 
+import functools
 import io
 import json
 import os
@@ -17,8 +18,13 @@ import re
 import sys
 
 MASK = "***"
-# Truncation markers of the digests: a cut-off secret must not leak its first or last part.
-_CUT = r"(?:…| \.\.\. \[)"
+# Where output gets cut (`…`, `...`, ` ... [n chars]`, or just the end of a line): a secret
+# cut off by a budget must not leak its first part. A cut at the end of a line counts from
+# 4 kept characters, so a line that merely ends like a secret begins stays readable.
+# ponytail: a cut in the middle of a line without a marker still shows the kept part (and
+# up to 3 characters at a line end); give such a cut a marker.
+_MARKER = r"(?=\s*(?:…|\.\.\.))"
+_LINE_END = r"(?=\s*$)"
 
 
 def secret_names():
@@ -32,6 +38,13 @@ def secret_names():
 
 def _patterns():
     values = {os.environ.get(name) for name in secret_names()} - {None, ""}
+    return _compile(frozenset(values))
+
+
+@functools.cache
+def _compile(values):
+    # ponytail: masks line by line, so a secret containing a newline is not found, and a
+    # one- or two-character secret masks those characters everywhere.
     forms = set()
     for value in values:
         # The value as printed, inside JSON (escaped, with and without ASCII escapes) and repr.
@@ -40,9 +53,15 @@ def _patterns():
     whole = [re.escape(f) for f in sorted(forms, key=len, reverse=True)]
     cut = []
     for f in forms:
-        cut += [re.escape(f[:i]) + f"(?={_CUT})" for i in range(len(f) - 1, 2, -1)]
-        cut += [f"(?<=…){re.escape(f[-i:])}" for i in range(len(f) - 1, 2, -1)]
-    return re.compile("|".join(whole + cut)) if forms else None
+        for i in range(len(f) - 1, 0, -1):
+            cut += [re.escape(f[:i]) + _MARKER, f"(?<=…){re.escape(f[-i:])}"]
+            cut += [re.escape(f[:i]) + _LINE_END] if i >= 4 else []
+    return re.compile("|".join(whole + cut), re.MULTILINE) if forms else None
+
+
+def available():
+    """Secret names declared and set here, so their values can be masked."""
+    return [n for n in secret_names() if os.environ.get(n)]
 
 
 def mask(text):

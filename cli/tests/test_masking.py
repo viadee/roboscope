@@ -70,6 +70,22 @@ def test_secret_cut_off_by_a_budget_leaks_neither_part(roboscope):
 
     out = roboscope("step", "Set Variable", "x" * 290 + SECRET).stdout
     assert out == "PASS  " + "x" * 290 + "*** ... [305 chars]\n"
+    out = roboscope("step", "Set Variable", "x" * 299 + SECRET).stdout
+    assert out == "PASS  " + "x" * 299 + "*** ... [314 chars]\n"
+    # A cut without a marker ends the line.
+    assert roboscope("step", "Cut Without Marker", "abc" + SECRET).stdout == "PASS  abc***\n"
+
+
+def test_step_refuses_when_a_secret_of_the_session_is_missing_here(roboscope, env):
+    roboscope("session", "start")
+    del env["SHOP_PASSWORD"]
+
+    result = roboscope("step", "Set Variable", "%{SHOP_PASSWORD}")
+    assert result.returncode == 2
+    assert "SHOP_PASSWORD" in result.stderr and "cannot be masked" in result.stderr
+
+    env["SHOP_PASSWORD"], env["ROBOSCOPE_SECRETS"] = SECRET, ""
+    assert roboscope("step", "Set Variable", "x").returncode == 2
 
 
 def test_secret_with_json_escaped_characters_is_masked_in_json(roboscope, env):
@@ -127,6 +143,10 @@ def _bypasses(path):
             ast.unparse(t) in {"sys.stdout", "sys.stderr"} for t in node.targets
         ):
             found.append(f"{path.name}:{node.lineno} replaces a standard stream")
+        if isinstance(node, ast.ImportFrom) and node.module in {"os", "subprocess"}:
+            found.append(f"{path.name}:{node.lineno} hides os/subprocess calls from this check")
+        if isinstance(node, ast.Constant) and node.value in {"/dev/tty", "CON", "CONOUT$"}:
+            found.append(f"{path.name}:{node.lineno} opens the terminal")
         if isinstance(node, ast.Call) and ast.unparse(node.func) in _CHILDREN:
             given = {k.arg: ast.unparse(k.value) for k in node.keywords}
             if given.get("capture_output") != "True" and not {"stdout", "stderr"} <= given.keys():
@@ -152,10 +172,12 @@ def test_the_bypass_check_recognises_each_bypass(tmp_path):
         "sys.stdout = open('x')\n"
         "subprocess.run(['robot'])\n"
         "subprocess.Popen(['robot'], stdout=subprocess.DEVNULL)\n"
+        "from subprocess import run\n"
+        "open('/dev/tty', 'w')\n"
         "subprocess.run(['robot'], capture_output=True)\n"
         "subprocess.Popen(['robot'], stdout=log, stderr=log)\n"
     )
 
     assert sorted({b.split()[0] for b in _bypasses(bypass)}) == [
-        f"bypass.py:{n}" for n in range(2, 8)
+        f"bypass.py:{n}" for n in range(2, 10)
     ]
