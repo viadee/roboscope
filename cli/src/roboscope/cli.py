@@ -26,4 +26,4 @@ def main(argv=None):
         parser.print_help()
         return 0
     parsed = parser.parse_args(args)
-    return session.run(parsed) if hasattr(parsed, "run") else 0
+    return parsed.run(parsed) if hasattr(parsed, "run") else 0

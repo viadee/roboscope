@@ -19,6 +19,7 @@ import sys
 import time
 
 START_TIMEOUT = 60  # seconds; the server listens after about one second
+ALIVE_TIMEOUT = 5  # seconds an engine may take to confirm its session before it counts as stale
 
 
 class EngineError(Exception):
@@ -46,10 +47,14 @@ def start(name, log_path):
         if proc.poll() is not None:
             raise EngineError(f"engine exited with code {proc.returncode}, see {log_path}")
         if time.monotonic() > deadline:
-            proc.kill()
+            stop(handle)
             raise EngineError(f"engine did not start within {START_TIMEOUT}s, see {log_path}")
         time.sleep(0.1)
-    result = _call(handle, "manage_session", action="init", libraries=["BuiltIn"])
+    try:
+        result = _call(handle, "manage_session", action="init", libraries=["BuiltIn"])
+    except EngineError:
+        stop(handle)
+        raise
     if not result.get("success"):
         stop(handle)
         raise EngineError(f"engine refused the session: {json.dumps(result)[:300]}")
@@ -60,21 +65,36 @@ def alive(handle):
     if not _listening(handle["port"]):
         return False
     try:
-        state = _call(handle, "get_session_state", sections=["summary"])
+        state = _call(handle, "get_session_state", timeout=ALIVE_TIMEOUT, sections=["summary"])
     except EngineError:
         return False
     return state.get("sections", {}).get("summary", {}).get("success") is True
 
 
 def stop(handle):
-    """Only call for a handle that `alive` confirmed, so the pid is still the engine's."""
-    if sys.platform == "win32":
-        os.kill(handle["pid"], signal.SIGTERM)
-    else:
-        os.killpg(handle["pid"], signal.SIGTERM)  # also ends libraries' child processes
+    """Only call for a handle that `alive` confirmed, so the pid is still the engine's.
+
+    ponytail: an engine that hangs (port open, no answer) counts as stale and is left
+    running, because by then its pid may belong to another process. Recording the
+    process start time next to the pid would make ending it safe.
+    """
+    _signal(handle["pid"], signal.SIGTERM)
     deadline = time.monotonic() + 10
-    while _listening(handle["port"]) and time.monotonic() < deadline:
+    while _listening(handle["port"]):
+        if time.monotonic() > deadline:
+            _signal(handle["pid"], getattr(signal, "SIGKILL", signal.SIGTERM))
+            return
         time.sleep(0.1)
+
+
+def _signal(pid, sig):
+    try:
+        if sys.platform == "win32":
+            os.kill(pid, sig)  # ponytail: ends the engine only, library child processes survive
+        else:
+            os.killpg(pid, sig)  # the engine leads its own group: its children end with it
+    except ProcessLookupError:
+        pass
 
 
 def step(handle, keyword, args):
@@ -87,24 +107,23 @@ def step(handle, keyword, args):
         raise_on_failure=False,
     )
     if r.get("status") != "pass":
-        error = r.get("error") or r.get("_text") or "step failed without a message"
+        error = str(r.get("error") or r.get("_text") or "step failed without a message")
         return {"status": "FAIL", "error": error.removeprefix("Keyword execution failed: ")}
     out = r.get("output")
     length = None
     if isinstance(out, dict):  # rf-mcp's own summary of a long or unserialisable value
         length = out.get("_original_length")
-        out = out.get("_value") or out.get("_string_preview") or out.get("_string_repr")
-    elif out is not None and not isinstance(out, str):
-        out = json.dumps(out)
-    out = out if out is None else str(out)
-    return {"status": "PASS", "output": out, "length": length or len(out or "")}
+        out = next((out[k] for k in ("_value", "_string_preview", "_string_repr") if k in out), out)
+    if out is not None and not isinstance(out, str):
+        out = json.dumps(out, default=str)
+    return {"status": "PASS", "output": out, "length": len(out or "") if length is None else length}
 
 
-def _call(handle, tool, **args):
+def _call(handle, tool, timeout=None, **args):
     from fastmcp import Client  # imported here: only session commands pay for it
 
     async def go():
-        async with Client(f"http://127.0.0.1:{handle['port']}/mcp") as client:
+        async with Client(f"http://127.0.0.1:{handle['port']}/mcp", timeout=timeout) as client:
             r = await client.call_tool(
                 tool, {"session_id": handle["session_id"], **args}, raise_on_error=False
             )

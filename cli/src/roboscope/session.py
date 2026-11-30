@@ -23,14 +23,15 @@ def register(commands):
 
     session = commands.add_parser("session", help="start, list and close sessions")
     actions = session.add_subparsers(dest="action", required=True)
-    for action, text in [
-        ("start", "start a session, or replace its engine if that has gone stale"),
-        ("close", "close a session and release its connections"),
+    for action, command, text in [
+        ("start", _start, "start a session, or replace its engine if that has gone stale"),
+        ("close", _close, "close a session and release its connections"),
     ]:
         p = actions.add_parser(action, help=text, parents=[as_json])
         p.add_argument("name", nargs="?", default="default", type=_name)
-        p.set_defaults(run=globals()[f"_{action}"])
-    actions.add_parser("list", help="list sessions", parents=[as_json]).set_defaults(run=_list)
+        p.set_defaults(run=run, command=command)
+    p = actions.add_parser("list", help="list sessions", parents=[as_json])
+    p.set_defaults(run=run, command=_list)
 
     step = commands.add_parser(
         "step",
@@ -41,7 +42,7 @@ def register(commands):
     step.add_argument("--session", default="default", type=_name)
     step.add_argument("keyword")
     step.add_argument("args", nargs="*")
-    step.set_defaults(run=_step)
+    step.set_defaults(run=run, command=_step)
 
 
 def _name(value):
@@ -68,7 +69,7 @@ def _record(name):
 
 def _start(args, engine):
     path = STATE_DIR / f"{args.name}.json"
-    old = json.loads(path.read_text()) if path.exists() else None
+    old = _record(args.name) if path.exists() else None
     if old and engine.alive(old):
         return {"session": args.name, "status": "running"}, f"{args.name} running"
     STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -129,7 +130,7 @@ def _shorten(text, full_length):
 def run(args):
     engine = _engine()
     try:
-        data, text = args.run(args, engine)
+        data, text = args.command(args, engine)
     except (_Refused, engine.EngineError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
