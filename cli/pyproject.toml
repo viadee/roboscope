@@ -9,6 +9,9 @@ license = "Apache-2.0"
 # environment (ADR-0002, ADR-0004).
 dependencies = [
     "robotframework>=7.1",
+    # Session engine (ADR-0003). Pinned to the minor release roboscope/engine.py is built against.
+    "rf-mcp>=0.36,<0.37",
+    "fastmcp>=3.0",  # the client roboscope/engine.py talks to rf-mcp with
 ]
 
 [project.scripts]
@@ -23,6 +26,9 @@ packages = ["src/roboscope"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests that start a real rf-mcp engine run separately: `pytest -m engine`.
+markers = ["engine: starts a real rf-mcp engine process"]
+addopts = "-m 'not engine'"
 filterwarnings = ["error"]
 
 [tool.ruff]
