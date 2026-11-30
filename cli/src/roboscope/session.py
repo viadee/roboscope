@@ -56,14 +56,14 @@ def _engine():
     return importlib.import_module(os.environ.get("ROBOSCOPE_ENGINE", "roboscope.engine"))
 
 
-class _Refused(Exception):
+class Refused(Exception):
     pass
 
 
 def _record(name):
     path = STATE_DIR / f"{name}.json"
     if not path.exists():
-        raise _Refused(f"no session '{name}'. Run: roboscope session start {name}")
+        raise Refused(f"no session '{name}'. Run: roboscope session start {name}")
     return json.loads(path.read_text())
 
 
@@ -103,13 +103,18 @@ def _list(args, engine):
     return rows, text
 
 
-def _step(args, engine):
-    handle = _record(args.session)
+def live_handle(name, engine):
+    handle = _record(name)
     if not engine.alive(handle):
-        raise _Refused(
-            f"session '{args.session}' is stale (its engine is not running). "
-            f"Run: roboscope session start {args.session}"
+        raise Refused(
+            f"session '{name}' is stale (its engine is not running). "
+            f"Run: roboscope session start {name}"
         )
+    return handle
+
+
+def _step(args, engine):
+    handle = live_handle(args.session, engine)
     result = engine.step(handle, args.keyword, args.args)
     if result["status"] == "PASS":
         out = result["output"]
@@ -131,7 +136,7 @@ def run(args):
     engine = _engine()
     try:
         data, text = args.command(args, engine)
-    except (_Refused, engine.EngineError) as e:
+    except (Refused, engine.EngineError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     print(json.dumps(data) if args.json else text)
