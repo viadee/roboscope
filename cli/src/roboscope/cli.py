@@ -4,11 +4,16 @@ import argparse
 import sys
 from importlib.metadata import version
 
-from roboscope import failure_digest, keywords, masking, run, session
+from roboscope import failure_digest, keywords, masking, observe, run, session, targets
 
 
 def main(argv=None):
-    masking.install()  # first: every output below passes through the secret mask
+    try:
+        targets.load()  # the mask reads secret names from the target map: it must be sound
+    except targets.MapError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    masking.install()  # every output below passes through the secret mask
     parser = argparse.ArgumentParser(
         prog="roboscope",
         description=(
@@ -25,6 +30,8 @@ def main(argv=None):
     failure_digest.register(commands)
     session.register(commands)
     run.register(commands)
+    observe.register(commands)
+    targets.register(commands)
     args = sys.argv[1:] if argv is None else argv
     if not args:
         parser.print_help()

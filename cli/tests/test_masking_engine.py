@@ -12,7 +12,8 @@ SECRET = "s3cr3t-Pa55word"
 
 def test_step_uses_a_secret_by_name_without_any_output_showing_it(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "ROBOSCOPE_ENGINE"}
-    env |= {"ROBOSCOPE_SECRETS": "SHOP_PASSWORD", "SHOP_PASSWORD": SECRET}
+    env["SHOP_PASSWORD"] = SECRET
+    (tmp_path / "targets.toml").write_text('[shop]\nsecrets = ["SHOP_PASSWORD"]\n')
 
     def roboscope(*args):
         result = subprocess.run(

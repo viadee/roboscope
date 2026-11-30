@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-from roboscope import masking
+from roboscope import masking, targets
 
 BUDGET = 300  # characters of a return value or error message that reach the agent
 STATE_DIR = Path(".roboscope") / "sessions"
@@ -30,7 +30,7 @@ def register(commands):
         ("close", _close, "close a session and release its connections"),
     ]:
         p = actions.add_parser(action, help=text, parents=[as_json])
-        p.add_argument("name", nargs="?", default="default", type=_name)
+        p.add_argument("name", nargs="?", default="default", type=session_name)
         p.set_defaults(func=run, command=command)
     p = actions.add_parser("list", help="list sessions", parents=[as_json])
     p.set_defaults(func=run, command=_list)
@@ -45,13 +45,13 @@ def register(commands):
             "value is masked as *** in every output."
         ),
     )
-    step.add_argument("--session", default="default", type=_name)
+    step.add_argument("--session", default="default", type=session_name)
     step.add_argument("keyword")
     step.add_argument("args", nargs="*")
     step.set_defaults(func=run, command=_step)
 
 
-def _name(value):
+def session_name(value):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value):
         raise argparse.ArgumentTypeError(f"invalid session name {value!r}")
     return value
@@ -62,14 +62,14 @@ def _engine():
     return importlib.import_module(os.environ.get("ROBOSCOPE_ENGINE", "roboscope.engine"))
 
 
-class _Refused(Exception):
+class Refused(Exception):
     pass
 
 
 def _record(name):
     path = STATE_DIR / f"{name}.json"
     if not path.exists():
-        raise _Refused(f"no session '{name}'. Run: roboscope session start {name}")
+        raise Refused(f"no session '{name}'. Run: roboscope session start {name}")
     return json.loads(path.read_text())
 
 
@@ -110,19 +110,24 @@ def _list(args, engine):
     return rows, text
 
 
-def _step(args, engine):
-    handle = _record(args.session)
+def live_handle(name, engine):
+    handle = _record(name)
     if not engine.alive(handle):
-        raise _Refused(
-            f"session '{args.session}' is stale (its engine is not running). "
-            f"Run: roboscope session start {args.session}"
+        raise Refused(
+            f"session '{name}' is stale (its engine is not running). "
+            f"Run: roboscope session start {name}"
         )
     if missing := sorted(set(handle.get("secrets", [])) - set(masking.available())):
-        raise _Refused(
-            f"secret {', '.join(missing)} was set when session '{args.session}' started but "
+        raise Refused(
+            f"secret {', '.join(missing)} was set when session '{name}' started but "
             "is not declared and set here, so its value cannot be masked"
         )
-    result = engine.step(handle, args.keyword, args.args)
+    return handle
+
+
+def _step(args, engine):
+    handle = live_handle(args.session, engine)
+    result = execute(engine, handle, args.keyword, args.args)
     if result["status"] == "PASS":
         out = result["output"]
         if out is None:
@@ -131,6 +136,28 @@ def _step(args, engine):
         return {"status": "PASS", "output": out}, f"PASS  {out}"
     error = _shorten(result["error"], len(result["error"]))
     return {"status": "FAIL", "error": error}, f"FAIL  {error}"
+
+
+def execute(engine, handle, keyword, args):
+    """Run one keyword in a session behind the target guard rail (`roboscope.targets`).
+
+    Every keyword the CLI runs in a session goes through here, never `engine.step`
+    directly; a refusal raises `targets.Refused`, which `run` reports.
+    """
+
+    def resolve(arg):
+        r = engine.step(handle, "Replace Variables", [arg])
+        if r["status"] != "PASS":
+            return None
+        if r["length"] > len(r["output"] or ""):
+            raise targets.Refused(
+                f"an argument is {r['length']} characters long once resolved, too long to "
+                "check for addresses. Stop and ask the user."
+            )
+        return r["output"]
+
+    targets.check_step(keyword, args, resolve)
+    return engine.step(handle, keyword, args)
 
 
 def _shorten(text, full_length):
@@ -143,7 +170,7 @@ def run(args):
     engine = _engine()
     try:
         data, text = args.command(args, engine)
-    except (_Refused, engine.EngineError) as e:
+    except (Refused, targets.Refused, engine.EngineError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     print(json.dumps(data) if args.json else text)

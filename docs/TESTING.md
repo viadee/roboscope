@@ -14,6 +14,10 @@ The `roboscope` CLI (`cli/`, its own distribution) is integration tier by constr
 tests run the installed `roboscope` command as a subprocess and assert on output and exit code.
 Locally: `uv venv <dir> && uv pip install --python <dir> -e cli pytest`, then run
 `<dir>/bin/python -m pytest cli/tests` with `<dir>/bin` on `PATH`. CI: Gate 9.
+Two opt-in CLI markers: `engine` (a real rf-mcp process; Gate 9 runs it) and `browser`
+(rf-mcp plus a real Chromium through robotframework-browser; needs
+`uv pip install robotframework-browser` and `rfbrowser init chromium`, opt-in like the backend's
+`integration` tier and not run by Gate 9).
 
 Rules of thumb
 

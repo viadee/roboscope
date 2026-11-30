@@ -60,7 +60,8 @@ def test_long_return_value_is_shortened_to_the_budget(roboscope):
     assert out == "PASS  " + "x" * 300 + " ... [1000 chars]\n"
 
 
-def test_engine_side_truncation_still_reports_the_full_length(roboscope):
+def test_engine_side_truncation_still_reports_the_full_length(roboscope, tmp_path):
+    (tmp_path / "targets.toml").write_text("[app]\n")  # a library keyword needs a target map
     roboscope("session", "start")
 
     out = roboscope("step", "Truncated By Engine").stdout
