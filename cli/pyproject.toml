@@ -1,0 +1,32 @@
+[project]
+name = "robotframework-roboscope"
+version = "0.1.0"
+description = "RoboScope harness: the command line tool a coding agent uses to build, run and repair Robot Framework tests."
+requires-python = ">=3.11"
+license = "Apache-2.0"
+# Same floors as the RoboScope backend. No web-server, database or model
+# dependencies: this package is installed into a test project's own
+# environment (ADR-0002, ADR-0004).
+dependencies = [
+    "robotframework>=7.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0"]
+
+[project.scripts]
+roboscope = "roboscope.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/roboscope"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
