@@ -1,6 +1,7 @@
 """`roboscope observe`: the web observer.
 
-Talks to the page only through `engine.step` with Browser's `Evaluate JavaScript`:
+Talks to the page only through `session.execute` (behind the target guard rail) with
+Browser's `Evaluate JavaScript`:
 1. one call reduces the page inside the browser to distinct interactive elements
    (identical snapshots collapsed with a count) and keeps the result in the page;
 2. small calls fetch that result in pieces below the engine's string cap;
@@ -182,7 +183,7 @@ def _observe(args, engine):
     handle = session.live_handle(args.session, engine)
 
     def js(*arguments):
-        r = engine.step(handle, "Evaluate JavaScript", list(arguments))
+        r = session.execute(engine, handle, "Evaluate JavaScript", list(arguments))
         if r["status"] != "PASS":
             raise session.Refused(f"cannot observe the page: {r['error'][:300]}")
         if r["length"] != len(r["output"]):

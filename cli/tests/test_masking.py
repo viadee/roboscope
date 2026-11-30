@@ -13,11 +13,9 @@ import roboscope as roboscope_package
 TESTS_DIR = Path(__file__).resolve().parent
 SECRET = "s3cr3t-Pa55word"
 TOKEN = "tok-" + "0123456789abcdef" * 8  # longer than any line budget of a digest
-SECRETS = {
-    "ROBOSCOPE_SECRETS": "SHOP_PASSWORD, API_TOKEN",
-    "SHOP_PASSWORD": SECRET,
-    "API_TOKEN": TOKEN,
-}
+SECRETS = {"SHOP_PASSWORD": SECRET, "API_TOKEN": TOKEN}
+# The target map declares which environment variables hold secrets.
+TARGET_MAP = '[shop]\nsecrets = ["SHOP_PASSWORD"]\n\n[api]\nsecrets = ["API_TOKEN"]\n'
 
 
 @pytest.fixture
@@ -32,6 +30,8 @@ def env():
 
 @pytest.fixture
 def roboscope(tmp_path, env):
+    (tmp_path / "targets.toml").write_text(TARGET_MAP)
+
     def run(*args):
         result = subprocess.run(
             ["roboscope", *args], check=False, capture_output=True, text=True, env=env, cwd=tmp_path
@@ -76,7 +76,7 @@ def test_secret_cut_off_by_a_budget_leaks_neither_part(roboscope):
     assert roboscope("step", "Cut Without Marker", "abc" + SECRET).stdout == "PASS  abc***\n"
 
 
-def test_step_refuses_when_a_secret_of_the_session_is_missing_here(roboscope, env):
+def test_step_refuses_when_a_secret_of_the_session_is_missing_here(roboscope, env, tmp_path):
     roboscope("session", "start")
     del env["SHOP_PASSWORD"]
 
@@ -84,7 +84,8 @@ def test_step_refuses_when_a_secret_of_the_session_is_missing_here(roboscope, en
     assert result.returncode == 2
     assert "SHOP_PASSWORD" in result.stderr and "cannot be masked" in result.stderr
 
-    env["SHOP_PASSWORD"], env["ROBOSCOPE_SECRETS"] = SECRET, ""
+    env["SHOP_PASSWORD"] = SECRET
+    (tmp_path / "targets.toml").write_text("")  # no longer declared as a secret
     assert roboscope("step", "Set Variable", "x").returncode == 2
 
 

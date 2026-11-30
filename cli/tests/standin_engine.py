@@ -15,6 +15,7 @@ page is open. Returned strings are capped at
 
 import json
 import os
+import re
 from pathlib import Path
 
 STRING_CAP = 1000
@@ -39,6 +40,7 @@ def stop(handle):
 
 
 def step(handle, keyword, args):
+    keyword = keyword.removeprefix("BuiltIn.")
     if keyword == "Set Variable":
         return {"status": "PASS", "output": args[0], "length": len(args[0])}
     if keyword == "Should Be Equal":
@@ -52,6 +54,13 @@ def step(handle, keyword, args):
         return {"status": "PASS", "output": args[0][:12], "length": 12}
     if keyword == "Evaluate JavaScript":
         return _evaluate(args)
+    if keyword == "Replace Variables":  # resolves %{NAME} from the environment, as RF does
+        if "${" in args[0]:
+            return {"status": "FAIL", "error": "Variable not found."}
+        out = re.sub(r"%\{(\w+)\}", lambda m: os.environ[m.group(1)], args[0])
+        return {"status": "PASS", "output": out[:STRING_CAP], "length": len(out)}
+    if keyword in ("Go To", "Click", "Connect"):  # library keywords that touch a target
+        return {"status": "PASS", "output": None, "length": 0}
     return {"status": "FAIL", "error": f"No keyword with name '{keyword}' found."}
 
 

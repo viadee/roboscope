@@ -68,6 +68,7 @@ def roboscope(tmp_path):
             ["roboscope", *args], check=False, capture_output=True, text=True, env=e, cwd=tmp_path
         )
 
+    (tmp_path / "targets.toml").write_text('[site]\ntechnology = "web"\n')  # observe needs one
     run("session", "start")
     return run
 
@@ -196,9 +197,9 @@ def test_secrets_on_the_page_are_masked_in_digest_and_artifact(roboscope, tmp_pa
     secret = "hunter2-very-secret"
     field = element("input", "textbox", secret, attributes={"value": secret, "id": "pw"})
     page = {"items": [field], "matches": {"#pw": [0]}}
-    secrets = {"ROBOSCOPE_SECRETS": "PW", "PW": secret}
+    (tmp_path / "targets.toml").write_text('[site]\nsecrets = ["PW"]\n')
 
-    out = roboscope("observe", page=page, extra_env=secrets).stdout
+    out = roboscope("observe", page=page, extra_env={"PW": secret}).stdout
 
     assert out.splitlines()[1] == 'textbox "***"  #pw'
     full = (tmp_path / ".roboscope" / "observe" / "default.json").read_text()

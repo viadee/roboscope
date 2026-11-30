@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-from roboscope import masking
+from roboscope import masking, targets
 
 BUDGET = 300  # characters of a return value or error message that reach the agent
 STATE_DIR = Path(".roboscope") / "sessions"
@@ -127,7 +127,7 @@ def live_handle(name, engine):
 
 def _step(args, engine):
     handle = live_handle(args.session, engine)
-    result = engine.step(handle, args.keyword, args.args)
+    result = execute(engine, handle, args.keyword, args.args)
     if result["status"] == "PASS":
         out = result["output"]
         if out is None:
@@ -136,6 +136,28 @@ def _step(args, engine):
         return {"status": "PASS", "output": out}, f"PASS  {out}"
     error = _shorten(result["error"], len(result["error"]))
     return {"status": "FAIL", "error": error}, f"FAIL  {error}"
+
+
+def execute(engine, handle, keyword, args):
+    """Run one keyword in a session behind the target guard rail (`roboscope.targets`).
+
+    Every keyword the CLI runs in a session goes through here, never `engine.step`
+    directly; a refusal raises `targets.Refused`, which `run` reports.
+    """
+
+    def resolve(arg):
+        r = engine.step(handle, "Replace Variables", [arg])
+        if r["status"] != "PASS":
+            return None
+        if r["length"] > len(r["output"] or ""):
+            raise targets.Refused(
+                f"an argument is {r['length']} characters long once resolved, too long to "
+                "check for addresses. Stop and ask the user."
+            )
+        return r["output"]
+
+    targets.check_step(keyword, args, resolve)
+    return engine.step(handle, keyword, args)
 
 
 def _shorten(text, full_length):
@@ -148,7 +170,7 @@ def run(args):
     engine = _engine()
     try:
         data, text = args.command(args, engine)
-    except (Refused, engine.EngineError) as e:
+    except (Refused, targets.Refused, engine.EngineError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     print(json.dumps(data) if args.json else text)
