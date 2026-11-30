@@ -1,6 +1,8 @@
 """Repository management service: Git operations, CRUD."""
 
+import io
 import shutil
+import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -211,17 +213,15 @@ def export_branch(local_path: str, branch: str, dest: Path, timeout: int = 120) 
 
     The shared working copy is left as it is (no checkout), so a branch run never
     changes what other runs, the explorer or the editor see. `dest` holds plain files,
-    no `.git`. Returns the exported commit. `branch` must be validated by the caller
-    (RunCreate does): it is placed in a refspec.
+    no `.git`. Returns the exported commit.
     """
-    import io
-    import tarfile
-
     from git import GitCommandError, InvalidGitRepositoryError, NoSuchPathError, Repo
 
     ref = f"refs/remotes/origin/{branch}"
     try:
         repo = Repo(local_path)
+        # Goes into a refspec: refuse anything git would not accept as a branch name.
+        repo.git.check_ref_format("--branch", branch)
         repo.git.fetch("origin", f"+refs/heads/{branch}:{ref}", kill_after_timeout=timeout)
         commit = repo.commit(ref).hexsha
         archive = io.BytesIO()

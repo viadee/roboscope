@@ -3,6 +3,7 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import func, select, update
@@ -18,8 +19,20 @@ logger = logging.getLogger("roboscope.execution")
 # --- Execution Runs ---
 
 
+def branch_checkout(run: ExecutionRun) -> Path:
+    """Where a branch run's files live (#85): inside its output dir, so retention removes
+    them with the run and the failure digest can still read the tested sources."""
+    return Path(run.output_dir) / "checkout"
+
+
 def create_run(db: Session, data: RunCreate, user_id: int) -> ExecutionRun:
     """Create a new execution run."""
+    from src.repos.models import Repository
+
+    branch = data.branch
+    if branch is None:
+        repo = db.get(Repository, data.repository_id)
+        branch = repo.default_branch if repo else "main"
     run = ExecutionRun(
         repository_id=data.repository_id,
         environment_id=data.environment_id,
@@ -27,7 +40,7 @@ def create_run(db: Session, data: RunCreate, user_id: int) -> ExecutionRun:
         runner_type=data.runner_type,
         status=RunStatus.PENDING,
         target_path=data.target_path,
-        branch=data.branch,
+        branch=branch,
         tags_include=data.tags_include,
         tags_exclude=data.tags_exclude,
         variables=json.dumps(data.variables) if data.variables else None,

@@ -37,7 +37,7 @@ def test_heals_are_not_applied_from_a_server_run():
     assert "--apply-heals works on a local output.xml only" in result.stderr
 
 
-def test_branch_run_and_team_keywords_need_the_server_configuration(tmp_path):
+def test_branch_run_and_team_keywords_need_the_server_configuration():
     env = {k: v for k, v in os.environ.items() if not k.startswith("ROBOSCOPE_")}
 
     for args in [("run", "tests", "--branch", "fix"), ("keywords", "click", "--env", "3")]:

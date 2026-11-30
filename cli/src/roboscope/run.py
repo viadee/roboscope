@@ -25,7 +25,7 @@ from roboscope.run_resolver import AdvancedArgError, build_robot_argv, resolve_r
 OUTPUT_DIR = Path(".roboscope") / "run"
 ERROR_LINES = 5
 POLL_SECONDS = 2
-DONE = {"passed", "failed", "error", "cancelled", "timeout"}
+FINISHED = {"passed", "failed", "error", "cancelled", "timeout"}  # server run statuses
 
 
 def register(subparsers):
@@ -156,15 +156,24 @@ def _run_on_server(args, path):
                 "variables": _variables(args) or None,
             },
         )
-        _warn_if_unpushed(args.branch)
+    except server.ServerError as err:
+        print(f"roboscope run: {err}", file=sys.stderr)
+        return 2
+    _warn_if_unpushed(args.branch)
+    try:
         # ponytail: waits as long as the server lets the run take (its timeout_seconds).
-        while run["status"] not in DONE:
+        while run["status"] not in FINISHED:
             time.sleep(POLL_SECONDS)
             run = server.get(f"runs/{run['id']}")
         if run["status"] in ("passed", "failed"):
             digest = server.get(f"runs/{run['id']}/failures")
     except server.ServerError as err:
-        print(f"roboscope run: {err}", file=sys.stderr)
+        # The run goes on without us: name it so its digest can be fetched later.
+        print(
+            f"roboscope run: {err}\n    server run {run['id']} was started; "
+            f"later: roboscope failures --run {run['id']}",
+            file=sys.stderr,
+        )
         return 2
     if run["status"] not in ("passed", "failed"):
         reason = (run.get("error_message") or "no reason given").strip().splitlines()[0]

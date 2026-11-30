@@ -31,10 +31,25 @@ _active_runners: dict[int, "AbstractRunner"] = {}  # type: ignore[name-defined] 
 _active_runners_lock = threading.Lock()
 
 
-def branch_checkout(run: ExecutionRun) -> Path:
-    """Where a branch run's files live: inside its output dir, so retention removes
-    them with the run and the failure digest can still read the tested sources."""
-    return Path(run.output_dir) / "checkout"
+def _export_run_branch(run: ExecutionRun, repo) -> str:
+    """#85 — the directory a run of a non-default branch executes in.
+
+    The branch is run as fetched from origin, in its own copy inside the run's output
+    dir; the shared working copy is not touched. A branch that cannot be fetched fails
+    the run (BranchExportError): silently running another branch would report a result
+    for code that was not tested. Only single runs (web UI, CLI) do this; scheduled and
+    webhook-triggered runs keep running the working copy, as before.
+    """
+    from src.execution.service import branch_checkout
+    from src.repos.service import BranchExportError, export_branch
+
+    if repo.repo_type != "git":
+        raise BranchExportError(
+            f"repository '{repo.name}' is not a Git repository; it has no branch '{run.branch}'"
+        )
+    commit = export_branch(repo.local_path, run.branch, branch_checkout(run))
+    logger.info("run %d: branch %s at %s", run.id, run.branch, commit[:8])
+    return str(branch_checkout(run))
 
 
 def reconcile_interrupted_runs() -> int:
@@ -415,22 +430,12 @@ def execute_test_run(run_id: int) -> dict:
                 _broadcast_run_status(run_id, RunStatus.ERROR)
                 return {"status": "error", "message": "Repository not found"}
 
-            # #85 — a run of another branch than the repository's default executes
-            # that branch as fetched from origin, in its own copy next to the run's
-            # output; the shared working copy is not touched. A branch that cannot be
-            # fetched fails the run: silently running another branch would report a
-            # result for code that was not tested. Scheduled runs keep running the
-            # working copy (their branch field has never been honoured).
             run_root = repo.local_path
-            if (
-                repo.repo_type == "git"
-                and run.branch != repo.default_branch
-                and run.run_type != RunType.SCHEDULED
-            ):
-                from src.repos.service import BranchExportError, export_branch
+            if run.run_type == RunType.SINGLE and run.branch != repo.default_branch:
+                from src.repos.service import BranchExportError
 
                 try:
-                    commit = export_branch(repo.local_path, run.branch, branch_checkout(run))
+                    run_root = _export_run_branch(run, repo)
                 except BranchExportError as e:
                     run.status = RunStatus.ERROR
                     run.error_message = str(e)
@@ -438,8 +443,6 @@ def execute_test_run(run_id: int) -> dict:
                     session.commit()
                     _broadcast_run_status(run_id, RunStatus.ERROR, run)
                     return {"status": "error", "message": run.error_message}
-                run_root = str(branch_checkout(run))
-                logger.info("run %d: branch %s at %s", run.id, run.branch, commit[:8])
                 pre_status, pre_detail = "skipped", "branch run"
             else:
                 # Story REPO-3 — best-effort pre-run sync. Never raises;

@@ -22,6 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import httpx
 import pytest
 import uvicorn
 
@@ -29,6 +30,7 @@ from src.auth.constants import Role
 from src.auth.models import User
 from src.auth.service import hash_password
 from src.environments.models import Environment, EnvironmentKeywordCache
+from src.execution.models import ExecutionRun
 from src.main import app
 from src.repos.models import ProjectMember, Repository
 from src.webhooks.service import create_api_token
@@ -238,6 +240,38 @@ def test_viewer_token_cannot_start_a_run(server, project, db_session):
     assert remote.returncode == 2
     assert remote.stderr.startswith("roboscope run: server refused (403)")
     assert server.audited == []
+
+
+def test_a_run_without_branch_runs_the_repositorys_default_branch(client, project, db_session):
+    project.repo.default_branch = "master"  # a fixed "main" default would fail to fetch
+    db_session.flush()
+    token = user(db_session, Role.EDITOR, project)
+
+    with patch("src.execution.router.dispatch_task", lambda *a: SimpleNamespace(id="x")):
+        resp = client.post(
+            "/api/v1/runs",
+            json={"repository_id": project.repo.id, "target_path": "tests"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["branch"] == "master"
+
+
+def test_a_heal_of_a_branch_run_is_not_applied_to_the_shared_working_copy(
+    server, project, db_session
+):
+    token = user(db_session, Role.EDITOR, project)
+    roboscope("run", "tests", "--branch", "fix", cwd=project.agent, url=server.url, token=token)
+    run_id = db_session.query(ExecutionRun).one().id
+
+    resp = httpx.post(
+        f"{server.url}/api/v1/runs/{run_id}/heal-report/0/apply",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert resp.status_code == 409
+    assert "tested branch 'fix'" in resp.json()["detail"]
 
 
 def test_option_shaped_branch_is_refused(client, project, db_session):
