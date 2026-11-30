@@ -17,8 +17,9 @@ def main(argv=None):
     parser.add_argument(
         "--version", action="version", version=f"roboscope {version('robotframework-roboscope')}"
     )
-    if not (sys.argv[1:] if argv is None else argv):
+    args = sys.argv[1:] if argv is None else argv
+    if not args:
         parser.print_help()
         return 0
-    parser.parse_args(argv)
+    parser.parse_args(args)
     return 0

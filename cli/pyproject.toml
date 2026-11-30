@@ -11,9 +11,6 @@ dependencies = [
     "robotframework>=7.1",
 ]
 
-[project.optional-dependencies]
-test = ["pytest>=8.0"]
-
 [project.scripts]
 roboscope = "roboscope.cli:main"
 
@@ -26,6 +23,7 @@ packages = ["src/roboscope"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 100
