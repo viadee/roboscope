@@ -52,40 +52,45 @@ def register(subparsers):
 
 def run(args):
     sources = _sources(Path.cwd())
+    term = " ".join(args.term).strip()
     if args.doc:
         return _doc(sources, args.doc, args.json)
-    if args.term:
-        return _search(sources, " ".join(args.term), args.json)
+    if term:
+        return _search(sources, term, args.json)
     return _overview(sources, args.json)
 
 
 def _project_files(root):
+    """Suite files before resource files: a suite's own keywords win over imported ones."""
+    found = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(
+        dirnames[:] = [
             d
             for d in dirnames
             if not d.startswith(".")
             and d != "node_modules"
             and not Path(dirpath, d, "pyvenv.cfg").exists()
-        )
-        for name in sorted(filenames):
-            if name.endswith((".robot", ".resource")):
-                yield Path(dirpath, name)
+        ]
+        found += [Path(dirpath, n) for n in filenames if n.endswith((".robot", ".resource"))]
+    return sorted(found, key=lambda path: (path.suffix != ".robot", path))
 
 
 def _library_imports(path):
+    """Library imports of one file as libdoc specs: `name::arg1::arg2`."""
     from robot.api import get_model
     from robot.api.parsing import LibraryImport
 
     for section in get_model(path).sections:
         for statement in section.body:
             if isinstance(statement, LibraryImport) and statement.name:
-                name = statement.name
+                name, args = statement.name, statement.args
                 if "${" in name:
                     continue  # ponytail: variable library names are not resolved
-                if name.endswith(".py") or "/" in name:
+                if name.endswith(".py") or "/" in name or "\\" in name:
                     name = str((path.parent / name).resolve())
-                yield name
+                if any("${" in arg for arg in args):
+                    args = ()  # ponytail: variable arguments are not resolved
+                yield "::".join([name, *args])
 
 
 def _sources(root):
@@ -104,19 +109,19 @@ def _sources(root):
             project.append((label, None, _first_line(error)))
     project = [source for source in project if source[1] != []]
     # Robot Framework prefers other libraries over standard libraries.
-    ordered = [lib for lib in libraries if lib not in STDLIBS] + [
-        lib for lib in libraries if lib in STDLIBS
-    ]
-    return project + [_library(name) for name in ordered]
+    standard = [lib for lib in libraries if lib.split("::")[0] in STDLIBS]
+    ordered = [lib for lib in libraries if lib not in standard] + standard
+    return project + [_library(spec) for spec in ordered]
 
 
-def _library(name):
+def _library(spec):
     from robot.errors import DataError
     from robot.libdocpkg import LibraryDocumentation
 
     try:
-        doc = LibraryDocumentation(name)
+        doc = LibraryDocumentation(spec)
     except DataError as error:
+        name = spec.split("::")[0]
         return (Path(name).stem if name.endswith(".py") else name, None, _first_line(error))
     return (doc.name, _keywords(doc, doc.name), None)
 
@@ -133,11 +138,16 @@ def _norm(text):
     return "".join(text.lower().split()).replace("_", "")
 
 
+def _qualifier(source):
+    """What Robot Framework puts before the dot: library name or resource file stem."""
+    return Path(source).stem if source.endswith((".robot", ".resource")) else source
+
+
 def _first_line(error):
     return (str(error).strip().splitlines() or [type(error).__name__])[0][:MAX_LINE]
 
 
-def _all(sources):
+def _all_keywords(sources):
     return [kw for _, keywords, _ in sources for kw in keywords or []]
 
 
@@ -159,18 +169,18 @@ def _overview(sources, as_json):
 
 def _search(sources, term, as_json):
     words = [_norm(word) for word in term.split()]
-    hits = [kw for kw in _all(sources) if all(word in _norm(kw["name"]) for word in words)]
+    hits = [kw for kw in _all_keywords(sources) if all(word in _norm(kw["name"]) for word in words)]
     shown, rest = hits[:MAX_HITS], max(len(hits) - MAX_HITS, 0)
     if as_json:
         rows = [{key: kw[key] for key in ("name", "source", "args")} for kw in shown]
         print(json.dumps({"hits": rows, "more": rest}))
-        return 0
+        return 0 if hits else 1
     if not hits:
         print(f"No keyword matches '{term}'. Run 'roboscope keywords' for the overview.")
         return 1
     for kw in shown:
-        # Long signatures are shortened in the middle so the source stays visible.
-        room = MAX_LINE - len(kw["name"]) - len(kw["source"]) - 6
+        # Long signatures are cut at the end so the source stays visible.
+        room = max(MAX_LINE - len(kw["name"]) - len(kw["source"]) - 6, 3)
         args = kw["args"] if len(kw["args"]) <= room else kw["args"][: room - 3] + "..."
         print(f"{kw['name']}  {args}  [{kw['source']}]")
     if rest:
@@ -182,11 +192,15 @@ def _doc(sources, name, as_json):
     wanted = _norm(name)
     matches = [
         kw
-        for kw in _all(sources)
-        if wanted in (_norm(kw["name"]), _norm(f"{kw['source']}.{kw['name']}"))
+        for kw in _all_keywords(sources)
+        if wanted in (_norm(kw["name"]), _norm(f"{_qualifier(kw['source'])}.{kw['name']}"))
     ]
     if not matches:
-        print(f"No keyword named '{name}'. Search with 'roboscope keywords {name}'.")
+        message = f"No keyword named '{name}'."
+        if as_json:
+            print(json.dumps({"error": message}))
+        else:
+            print(f"{message} Search with 'roboscope keywords {name}'.")
         return 1
     kw, also_in = matches[0], [match["source"] for match in matches[1:]]
     doc = kw["doc"]
@@ -198,7 +212,7 @@ def _doc(sources, name, as_json):
     print(f"{kw['name']}  [{kw['source']}]")
     print(f"Arguments: {kw['args'] or '(none)'}")
     if also_in:
-        print(f"Also in: {', '.join(also_in)} (Robot Framework uses the first)")
+        print(f"Also in: {', '.join(also_in)} (in resolution order)")
     print()
     print(doc or "(no documentation)")
     return 0

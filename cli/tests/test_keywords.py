@@ -93,18 +93,24 @@ def test_without_arguments_lists_libraries_with_keyword_counts_only(project):
 
 
 def test_overview_follows_resolution_order(project):
-    # Project files, then other libraries, then standard libraries.
+    # Suite files, then resource files, then other libraries, then standard libraries.
     lines = roboscope("keywords", cwd=project).stdout.splitlines()
 
     labels = [line.split("  ")[0] for line in lines]
     assert labels == [
-        "resources/common.resource",
         "tests/orders.robot",
+        "resources/common.resource",
         "OrderLib",
         "BuiltIn",
-        "String",
         "Collections",
+        "String",
     ]
+
+
+def test_blank_term_prints_the_overview(project):
+    result = roboscope("keywords", " ", cwd=project)
+
+    assert result.stdout.splitlines()[0] == "tests/orders.robot  1"
 
 
 def test_search_prints_name_and_signature_project_keywords_first(project):
@@ -176,9 +182,42 @@ def test_doc_prints_the_full_documentation_of_one_keyword(project):
 def test_doc_picks_the_keyword_robot_framework_would_use(project):
     result = roboscope("keywords", "--doc", "Create Order", cwd=project)
 
+    # A suite file's own keyword wins over a resource's and a library's.
+    write(project / "a.resource", "*** Keywords ***\nCreate Order\n    No Operation\n")
+
+    result = roboscope("keywords", "--doc", "Create Order", cwd=project)
+
     lines = result.stdout.splitlines()
     assert lines[0] == "Create Order  [tests/orders.robot]"
-    assert "Also in: OrderLib" in lines[2]
+    assert lines[2] == "Also in: a.resource, OrderLib (in resolution order)"
+
+
+def test_doc_accepts_a_resource_qualified_name(project):
+    result = roboscope("keywords", "--doc", "common.Log Into Shop", cwd=project)
+
+    assert result.stdout.startswith("Log Into Shop  [resources/common.resource]\n")
+
+
+def test_library_import_arguments_are_used(project):
+    write(
+        project / "libs" / "ApiLib.py",
+        """
+        class ApiLib:
+            def __init__(self, url):
+                self.url = url
+
+            def call_api(self):
+                pass
+        """,
+    )
+    write(
+        project / "resources" / "api.resource",
+        "*** Settings ***\nLibrary    ../libs/ApiLib.py    http://localhost\n",
+    )
+
+    result = roboscope("keywords", cwd=project)
+
+    assert "ApiLib  1" in result.stdout.splitlines()
 
 
 def test_doc_accepts_a_library_qualified_name(project):
@@ -244,6 +283,16 @@ def test_json_on_request(project):
         "doc": "Cancels an order.",
         "also_in": [],
     }
+
+
+def test_json_misses_fail_like_text_misses(project):
+    search = roboscope("keywords", "frobnicate", "--json", cwd=project)
+    doc = roboscope("keywords", "--doc", "Frobnicate", "--json", cwd=project)
+
+    assert search.returncode == 1
+    assert json.loads(search.stdout) == {"hits": [], "more": 0}
+    assert doc.returncode == 1
+    assert json.loads(doc.stdout) == {"error": "No keyword named 'Frobnicate'."}
 
 
 def test_help_explains_the_three_levels(project):
