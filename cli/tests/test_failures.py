@@ -123,7 +123,8 @@ def test_fifty_tests_failing_in_the_same_login_keyword_give_one_entry(tmp_path):
     text = roboscope("failures", str(output)).stdout
 
     assert "50 of 50 tests failed, 1 cause" in text
-    assert "50x Login.User 00" in text
+    assert "[1] 50x " in text
+    assert "login.robot:6  Login.User 00" in text
     assert "Login.User 49" not in text
     assert text.count("element is not editable") == 1
     # the user argument differs per test, the failing keyword's locator does not
@@ -219,3 +220,48 @@ def test_unreadable_output_is_an_error(tmp_path):
 
     assert result.returncode == 2
     assert "missing.xml" in result.stderr
+
+
+def test_suite_teardown_failure_points_at_the_teardown_keyword(tmp_path):
+    suite = """\
+    *** Settings ***
+    Library    FakeBrowser.py
+    Suite Teardown    Click    id=close
+
+    *** Test Cases ***
+    Passes
+        No Operation
+    """
+    output = run_suite(tmp_path, suite, "td.robot")
+
+    result = roboscope("failures", str(output))
+
+    assert result.returncode == 0, result.stderr
+    assert "1 of 1 tests failed, 1 cause" in result.stdout
+    assert "suite teardown of Td: FakeBrowser.Click  id=close" in result.stdout
+
+
+def test_long_names_keep_the_location_and_the_budget(tmp_path):
+    name = "Very Long Test Name " * 20
+    keyword = "A Keyword With A Rather Long Descriptive Name " * 3
+    suite = f"""\
+    *** Settings ***
+    Library    FakeBrowser.py
+
+    *** Test Cases ***
+    {name.strip()}
+        {keyword.strip()}    {"x" * 200}
+
+    *** Keywords ***
+    {keyword.strip()}
+        [Arguments]    ${{arg}}
+        Click    css=div.{"y" * 200}    timeout=1s
+    """
+    output = run_suite(tmp_path, suite, "long.robot")
+
+    text = roboscope("failures", str(output)).stdout
+
+    entry = text.split("\n[1] ")[1]
+    assert "long.robot:5" in entry.splitlines()[0]
+    # about 150 tokens per failure at ~4 characters per token
+    assert len(entry) <= 650, entry

@@ -14,9 +14,9 @@ Rules, kept simple and deterministic:
   a `>>` chain) or appears quoted in the failure message. No library knowledge.
   output.xml keeps arguments as written, so when that argument is a bare
   variable, the callers' arguments (nearest first) are tried by the same test.
-- Tokens: approximated as characters / 4. Every rendered line is clipped so one
-  cause stays near 150 tokens (600 characters); at most ten causes are written
-  out, the rest are counted.
+- Tokens: approximated as characters / 4. Every rendered line is clipped (see
+  WIDTH) so one cause stays near 150 tokens; at most ten causes are written out,
+  the rest are counted. JSON carries the same bounded fields.
 """
 
 import json
@@ -36,7 +36,9 @@ MAX_ARGS = 4
 MAX_SCREENSHOTS = 3
 MESSAGE_LINES = 2
 ARG_CHARS = 60
-LINE_CHARS = 110
+# Characters per rendered line of one cause. With indentation and newlines a cause
+# stays under ~650 characters (~160 tokens) in the worst case; typical is well under.
+WIDTH = {"head": 100, "also": 70, "chain": 120, "locator": 70, "message": 80, "screenshot": 80}
 
 _LOCATOR_SHAPE = re.compile(r"^(\(?//|[#\[]|\.[\w-]|[\w -]+[=:](?!//)\S)|\s>>\s")
 _VARIABLE = re.compile(r"^[$@&%]\{.*\}$")
@@ -69,20 +71,24 @@ def build(output_xml):
 def _add(causes, test, out_dir):
     origin = test
     chain = _failing_chain(test)
-    if not chain:  # inherited a failed suite setup
-        for suite in _ancestors(test):
-            if suite.setup.failed:
-                origin = suite.setup
-                chain = [suite.setup, *_failing_chain(suite.setup)]
-                break
+    if not chain:  # inherited a failed suite setup or teardown
+        failed = (
+            kw
+            for suite in _ancestors(test)
+            for part in _fixtures(suite)
+            for kw in part
+            if kw.failed
+        )
+        origin = next(failed, test)
+        chain = [origin, *_failing_chain(origin)] if origin is not test else []
     leaf = chain[-1] if chain else None
-    message = (leaf.message if leaf is not None and leaf.message else test.message).strip()
-    first_line = message.splitlines()[0] if message else ""
-    key = (
-        (leaf.full_name, tuple(leaf.args), first_line)
-        if leaf is not None
-        else (None, (), first_line)
-    )
+    message = test.message
+    key = (None, ())
+    if leaf is not None:
+        message = leaf.message or message
+        key = (leaf.full_name, tuple(leaf.args))
+    message = message.strip()
+    key += (message.splitlines()[0] if message else "",)
     if key in causes:
         causes[key]["count"] += 1
         causes[key]["tests"].append(test.full_name)
@@ -90,29 +96,41 @@ def _add(causes, test, out_dir):
     causes[key] = {
         "count": 1,
         "tests": [test.full_name],
-        "source": _display_path(test.source),
+        "source": str(test.source) if test.source else None,
         "line": test.lineno,
         "chain": [
-            {"name": kw.full_name, "args": [_clip(str(a), ARG_CHARS) for a in kw.args]}
+            {"name": kw.full_name, "args": [_clip(str(a), ARG_CHARS) for a in kw.args[:MAX_ARGS]]}
             for kw in chain[-MAX_CHAIN:]
         ],
-        "suite_setup": origin.parent.full_name if origin is not test else None,
+        # e.g. "suite setup of Shop" when the test inherited a suite fixture's failure
+        "inherited": (
+            f"suite {origin.type.lower()} of {origin.parent.full_name}"
+            if origin is not test
+            else None
+        ),
         "locator": _locator(chain, message),
         "message": _shorten(message),
-        "screenshots": _screenshots(origin, out_dir),
+        "screenshots": _screenshots(origin, out_dir)[:MAX_SCREENSHOTS],
     }
 
 
 def _failing_chain(item):
     """Keywords from below `item` down to the deepest failed keyword."""
-    # Reading `.setup` on a result item creates an empty one, so ask `has_setup` first.
-    setup = [item.setup] if getattr(item, "has_setup", False) else []
-    teardown = [item.teardown] if getattr(item, "has_teardown", False) else []
+    setup, teardown = _fixtures(item)
     for child in [*setup, *getattr(item, "body", ()), *teardown]:
         if getattr(child, "status", None) == "FAIL":
             below = _failing_chain(child)
             return [child, *below] if isinstance(child, Keyword) else below
     return []
+
+
+def _fixtures(item):
+    """Setup and teardown of `item` as two lists of at most one keyword."""
+    # Reading `.setup` on a result item creates an empty one, so ask `has_setup` first.
+    return (
+        [item.setup] if getattr(item, "has_setup", False) else [],
+        [item.teardown] if getattr(item, "has_teardown", False) else [],
+    )
 
 
 def _ancestors(test):
@@ -143,7 +161,7 @@ def _looks_like_locator(arg, message):
 
 def _shorten(message):
     lines = [line.strip() for line in message.splitlines() if line.strip()]
-    kept = [_clip(line, LINE_CHARS) for line in lines[:MESSAGE_LINES]]
+    kept = [_clip(line, WIDTH["message"]) for line in lines[:MESSAGE_LINES]]
     if len(lines) > MESSAGE_LINES:
         kept.append(f"(+{len(lines) - MESSAGE_LINES} lines)")
     return kept
@@ -177,6 +195,10 @@ def _clip(text, limit):
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _clip_left(text, limit):
+    return text if len(text) <= limit else "…" + text[-(limit - 1) :]
+
+
 def render(digest):
     """Compact plain text of a digest built by `build`."""
     head = f"{digest['failed']} of {digest['tests']} tests failed"
@@ -188,34 +210,27 @@ def render(digest):
         out.append(f"log: {digest['log']}")
     for i, cause in enumerate(digest["causes"], 1):
         count = f"{cause['count']}x " if cause["count"] > 1 else ""
-        where = f"{cause['source']}:{cause['line']}" if cause["source"] else ""
-        out.append(_clip(f"[{i}] {count}{cause['tests'][0]}  {where}", LINE_CHARS + 40))
+        where = _clip_left(f"{cause['source']}:{cause['line']}  ", 60) if cause["source"] else ""
+        out.append(_clip(f"[{i}] {count}{where}{cause['tests'][0]}", WIDTH["head"]))
         if cause["count"] > 1:
             more = cause["count"] - len(cause["tests"])
             also = ", ".join(cause["tests"][1:]) + (f" +{more}" if more else "")
-            out.append("    " + _clip(f"also: {also}", LINE_CHARS))
+            out.append("    " + _clip(f"also: {also}", WIDTH["also"]))
         if cause["chain"]:
-            chain = " > ".join(
-                "  ".join([kw["name"], *kw["args"][:MAX_ARGS]]) for kw in cause["chain"]
-            )
-            if cause["suite_setup"]:
-                chain = f"suite setup of {cause['suite_setup']}: {chain}"
-            out.append("    " + _clip_left(chain, LINE_CHARS + 40))
+            chain = " > ".join("  ".join([kw["name"], *kw["args"]]) for kw in cause["chain"])
+            if cause["inherited"]:
+                chain = f"{cause['inherited']}: {chain}"
+            out.append("    " + _clip_left(chain, WIDTH["chain"]))
         if cause["locator"]:
-            out.append("    " + _clip(f"locator: {cause['locator']}", LINE_CHARS))
+            out.append("    " + _clip(f"locator: {cause['locator']}", WIDTH["locator"]))
         out.extend("    " + line for line in cause["message"])
-        if cause["screenshots"]:
-            shots = cause["screenshots"]
-            extra = f" +{len(shots) - MAX_SCREENSHOTS}" if len(shots) > MAX_SCREENSHOTS else ""
-            out.append(f"    screenshots: {', '.join(shots[:MAX_SCREENSHOTS])}{extra}")
+        if shots := cause["screenshots"]:
+            extra = f" +{len(shots) - 1}" if len(shots) > 1 else ""
+            out.append("    screenshot: " + _clip_left(shots[0], WIDTH["screenshot"]) + extra)
     if digest["omitted"]["causes"]:
-        o = digest["omitted"]
-        out.append(f"+{o['causes']} more causes ({o['tests']} tests) not shown")
+        omitted = digest["omitted"]
+        out.append(f"+{omitted['causes']} more causes ({omitted['tests']} tests) not shown")
     return "\n".join(out)
-
-
-def _clip_left(text, limit):
-    return text if len(text) <= limit else "…" + text[-(limit - 1) :]
 
 
 def register(subparsers):
@@ -240,5 +255,7 @@ def _run(args):
     except (DataError, OSError) as err:
         print(f"roboscope failures: cannot read {args.output}: {err}", file=sys.stderr)
         return 2
+    for cause in digest["causes"]:  # relative to where the agent stands, not the server
+        cause["source"] = _display_path(cause["source"])
     print(json.dumps(digest, ensure_ascii=False) if args.json else render(digest))
     return 0
