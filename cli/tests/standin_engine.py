@@ -14,6 +14,8 @@ import json
 import os
 from pathlib import Path
 
+STRING_CAP = 1000
+
 
 class EngineError(Exception):
     pass
@@ -66,5 +68,5 @@ def _evaluate(args):
         out = items[start:end]
     else:  # the page-side reduction
         out = json.dumps({"title": page["title"], "url": page["url"], "length": len(items)})
-    cap = int(os.environ.get("STANDIN_CAP", "1000"))
+    cap = int(os.environ.get("STANDIN_CAP", STRING_CAP))
     return {"status": "PASS", "output": out[:cap], "length": len(out)}

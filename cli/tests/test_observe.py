@@ -98,6 +98,16 @@ def test_element_without_unique_locator_says_so(roboscope):
     ]
 
 
+def test_locator_robot_framework_would_rewrite_is_never_printed(roboscope):
+    # `${AMOUNT}` would be resolved as a variable, so what was verified is not what was printed.
+    pay = element("button", "button", "Pay ${AMOUNT}", "Pay ${AMOUNT}")
+    page = {"items": [pay], "matches": {'role=button[name="Pay ${AMOUNT}"]': [0]}}
+
+    lines = roboscope("observe", page=page).stdout.splitlines()
+
+    assert lines[1] == 'button "Pay ${AMOUNT}"  no unique locator'
+
+
 def rows(n):
     cell = [
         {"tag": "td", "attributes": {}},

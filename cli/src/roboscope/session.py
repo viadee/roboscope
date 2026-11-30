@@ -28,7 +28,7 @@ def register(commands):
         ("close", _close, "close a session and release its connections"),
     ]:
         p = actions.add_parser(action, help=text, parents=[as_json])
-        p.add_argument("name", nargs="?", default="default", type=_name)
+        p.add_argument("name", nargs="?", default="default", type=session_name)
         p.set_defaults(func=run, command=command)
     p = actions.add_parser("list", help="list sessions", parents=[as_json])
     p.set_defaults(func=run, command=_list)
@@ -39,13 +39,13 @@ def register(commands):
         parents=[as_json],
         description="Put `--` before arguments that start with a dash.",
     )
-    step.add_argument("--session", default="default", type=_name)
+    step.add_argument("--session", default="default", type=session_name)
     step.add_argument("keyword")
     step.add_argument("args", nargs="*")
     step.set_defaults(func=run, command=_step)
 
 
-def _name(value):
+def session_name(value):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value):
         raise argparse.ArgumentTypeError(f"invalid session name {value!r}")
     return value

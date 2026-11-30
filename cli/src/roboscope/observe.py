@@ -13,6 +13,7 @@ Talks to the page only through `engine.step` with Browser's `Evaluate JavaScript
 import argparse
 import asyncio
 import json
+import re
 from pathlib import Path
 
 from roboscope import session
@@ -20,8 +21,8 @@ from roboscope.selector_synthesis import AncestorRef, ElementSnapshot, synthesis
 from roboscope.selector_verification import MatchInfo, verify_candidates
 
 BUDGET = 2400  # characters of the digest, about 600 tokens, whatever the page size
-CHUNK = 900  # characters per transfer; rf-mcp 0.36 caps returned strings at 1000
 NAME_MAX = 40  # characters of an element name in the digest
+_RF_SYNTAX = re.compile(r"[$@&%]\{|\\")  # variables and escapes Robot Framework resolves
 ARTIFACT_DIR = Path(".roboscope") / "observe"
 
 HELP = f"""\
@@ -92,6 +93,9 @@ _COLLECT = r"""() => {
     const snap = {tag: el.tagName.toLowerCase(), attributes: attrs(el), text: truncate(el.textContent),
       aria_role: roleOf(el), aria_name: nameOf(el), ancestors,
       in_shadow_dom: shadow || el.getRootNode() instanceof ShadowRoot};
+    // ponytail: identical snapshots collapse; rows that carry a per-row id or testid
+    // (or one on an ancestor) stay distinct and only the budget bounds them. Grouping
+    // by shape would need its own locator pattern per group; region detail is #78.
     const key = JSON.stringify(snap);
     let g = groups.get(key);
     if (!g) groups.set(key, g = {i: groups.size, item: Object.assign(snap, {n: 0})});
@@ -102,7 +106,8 @@ _COLLECT = r"""() => {
   window.__roboscopePage = JSON.stringify([...groups.values()].map(g => g.item))
     .replace(new RegExp('[' + char(127) + '-' + char(65535) + ']', 'g'),
       c => BS + 'u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-  return JSON.stringify({title: document.title, url: location.href, length: window.__roboscopePage.length});
+  return JSON.stringify({title: document.title.slice(0, 200), url: location.href.slice(0, 300),
+    length: window.__roboscopePage.length});
 }"""
 
 _PIECE = "(a) => { const [s, e] = a.split(':'); return window.__roboscopePage.slice(+s, +e); }"
@@ -133,7 +138,7 @@ def register(commands):
         description=HELP,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--session", default="default", type=session._name)
+    p.add_argument("--session", default="default", type=session.session_name)
     p.add_argument("--json", action="store_true", help="print JSON instead of text")
     p.set_defaults(func=session.run, command=_observe)
 
@@ -150,8 +155,9 @@ def _observe(args, engine):
         return r["output"]
 
     page = json.loads(js("${None}", _COLLECT))
-    pieces = range(0, page["length"], CHUNK)
-    items = json.loads("".join(js("${None}", _PIECE, f"arg={i}:{i + CHUNK}") for i in pieces))
+    chunk = engine.STRING_CAP - 100  # room for the engine's own wrapping
+    pieces = range(0, page["length"], chunk)
+    items = json.loads("".join(js("${None}", _PIECE, f"arg={i}:{i + chunk}") for i in pieces))
 
     artifact = ARTIFACT_DIR / f"{args.session}.json"
     header = (
@@ -159,7 +165,7 @@ def _observe(args, engine):
         f"{sum(i['n'] for i in items)} elements, {len(items)} distinct"
     )
     footer = f"full page: {artifact.as_posix()}"
-    lines, rows = [header], []
+    lines, shown = [header], []
     used = len(header) + len(footer) + 80  # room for the "more" line
     for index, item in enumerate(items):
         item["locator"] = _locator(item, index, js)
@@ -169,10 +175,8 @@ def _observe(args, engine):
             break
         used += len(line) + 1
         lines.append(line)
-        rows.append(
-            {k: item[k] for k in ("aria_role", "aria_name", "n", "locator")} | {"tag": item["tag"]}
-        )
-    more = len(items) - len(rows)
+        shown.append(item)
+    more = len(items) - len(shown)
     if more:
         lines.append(f"... {more} more distinct elements, see the full page")
     lines.append(footer)
@@ -184,12 +188,12 @@ def _observe(args, engine):
         "page": {"title": page["title"], "url": page["url"], "distinct": len(items)},
         "elements": [
             {
-                "role": r["aria_role"] or r["tag"],
-                "name": r["aria_name"],
-                "count": r["n"],
-                "locator": r["locator"],
+                "role": i["aria_role"] or i["tag"],
+                "name": i["aria_name"],
+                "count": i["n"],
+                "locator": i["locator"],
             }
-            for r in rows
+            for i in shown
         ],
         "more": more,
         "artifact": artifact.as_posix(),
@@ -214,9 +218,16 @@ def _locator(item, index, js):
     candidates = synthesise_selectors(snap)
     infos = {}
     for c in candidates:
+        if _RF_SYNTAX.search(c.value):
+            # Robot Framework would resolve this before Browser sees it, so the locator
+            # verified would not be the one printed: unverifiable.
+            infos[c.value] = None
+            continue
         try:
             m = json.loads(js(c.value, _PROBE, "all_elements=True", f"arg={index}"))
         except session.Refused:  # e.g. a candidate the engine cannot parse: unverifiable
+            if js("${None}", "() => String(!!window.__roboscopeIds)") != "true":
+                raise session.Refused("the page changed while it was observed") from None
             infos[c.value] = None
             continue
         exact = m["total"] == m["hits"] == item["n"]
