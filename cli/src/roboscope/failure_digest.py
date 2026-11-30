@@ -29,6 +29,8 @@ from robot.errors import DataError
 from robot.result import Keyword
 from robot.utils import unescape
 
+from roboscope import server
+
 MAX_CAUSES = 10
 MAX_TESTS_NAMED = 4
 MAX_CHAIN = 4
@@ -244,14 +246,29 @@ def register(subparsers):
             f"grouped; at most {MAX_CAUSES} causes are written out."
         ),
     )
-    p.add_argument("output", help="path to output.xml")
+    p.add_argument("output", nargs="?", help="path to output.xml (local mode)")
+    p.add_argument(
+        "--run",
+        type=int,
+        metavar="ID",
+        help="digest of team run ID from the RoboScope server in ROBOSCOPE_URL, "
+        "authenticated with the API token in ROBOSCOPE_TOKEN (server mode)",
+    )
     p.add_argument("--json", action="store_true", help="print JSON instead of text")
     p.set_defaults(func=_run)
 
 
 def _run(args):
+    if (args.output is None) == (args.run is None):
+        print("roboscope failures: give an output.xml or --run ID", file=sys.stderr)
+        return 2
     try:
-        digest = build(args.output)
+        digest = (
+            server.get(f"runs/{args.run}/failures") if args.run is not None else build(args.output)
+        )
+    except server.ServerError as err:
+        print(f"roboscope failures: {err}", file=sys.stderr)
+        return 2
     except (DataError, OSError) as err:
         print(f"roboscope failures: cannot read {args.output}: {err}", file=sys.stderr)
         return 2
