@@ -7,6 +7,12 @@ imports, with BuiltIn always present. Everything is read in-process with
 Robot Framework's own libdoc, so it reflects the environment the CLI is
 installed in.
 
+With --env (server mode) the imported libraries come from the cached keyword
+list of that team environment on the RoboScope server instead, so the agent
+writes against what the team runs; project keywords and libraries given as a
+path still come from the local checkout. The server keeps only the short
+documentation of library keywords.
+
 Robot Framework is imported where it is used, so that the other commands do
 not pay for loading it.
 """
@@ -14,13 +20,18 @@ not pay for loading it.
 import argparse
 import json
 import os
+import sys
+import time
 from pathlib import Path
+
+from roboscope import server
 
 # Output budgets (characters are a stand-in for tokens, about 4 per token).
 MAX_SOURCES = 40  # overview lines
 MAX_HITS = 30  # search hits
 MAX_LINE = 160  # one search hit
 MAX_DOC = 4000  # full documentation of one keyword
+BUILD_WAIT = 120  # seconds to wait for the server to build an environment's keyword list
 
 DESCRIPTION = f"""\
 Find keywords available to this project.
@@ -33,7 +44,9 @@ Find keywords available to this project.
 Project keywords come from .robot and .resource files under the current
 directory. Libraries are BuiltIn plus every library those files import, read
 from the Python environment roboscope is installed in. Matching ignores case,
-spaces and underscores. Output is capped: {MAX_SOURCES} sources, {MAX_HITS} hits,
+spaces and underscores. With --env ID the libraries come from team
+environment ID on the RoboScope server in ROBOSCOPE_URL (server mode, API
+token in ROBOSCOPE_TOKEN). Output is capped: {MAX_SOURCES} sources, {MAX_HITS} hits,
 {MAX_DOC} characters of documentation."""
 
 
@@ -46,12 +59,20 @@ def register(subparsers):
     )
     parser.add_argument("term", nargs="*", help="search term, one or more words")
     parser.add_argument("--doc", metavar="NAME", help="print the full documentation of NAME")
+    parser.add_argument(
+        "--env", type=int, metavar="ID", help="libraries of team environment ID (server mode)"
+    )
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     parser.set_defaults(func=run)
 
 
 def run(args):
-    sources = _sources(Path.cwd())
+    try:
+        library = _library if args.env is None else _team_library(_team_keywords(args.env))
+    except server.ServerError as err:
+        print(f"roboscope keywords: {err}", file=sys.stderr)
+        return 2
+    sources = _sources(Path.cwd(), library)
     term = " ".join(args.term).strip()
     if args.doc:
         return _doc(sources, args.doc, args.json)
@@ -93,8 +114,8 @@ def _library_imports(path):
                 yield "::".join([name, *args])
 
 
-def _sources(root):
-    """List of (label, keywords or None, error) in resolution order."""
+def _sources(root, library):
+    """List of (label, keywords or None, error) in resolution order; `library` reads one spec."""
     from robot.errors import DataError
     from robot.libdocpkg import LibraryDocumentation
     from robot.libraries import STDLIBS
@@ -111,7 +132,43 @@ def _sources(root):
     # Robot Framework prefers other libraries over standard libraries.
     standard = [lib for lib in libraries if lib.split("::")[0] in STDLIBS]
     ordered = [lib for lib in libraries if lib not in standard] + standard
-    return project + [_library(spec) for spec in ordered]
+    return project + [library(spec) for spec in ordered]
+
+
+def _team_keywords(env_id):
+    """Library keywords of a team environment, from the server's cache, by library name."""
+    deadline = time.monotonic() + BUILD_WAIT
+    answer = server.get(f"environments/{env_id}/keywords")
+    while answer["status"] == "building" and time.monotonic() < deadline:
+        time.sleep(2)
+        answer = server.get(f"environments/{env_id}/keywords")
+    if not answer["keywords"]:
+        raise server.ServerError(f"environment {env_id} has no keyword list yet; try again")
+    by_library = {}
+    for kw in answer["keywords"]:
+        by_library.setdefault(kw["library"], []).append(
+            {
+                "name": kw["name"],
+                "source": kw["library"],
+                "args": ", ".join(kw["args"]),
+                "doc": kw["shortdoc"],
+            }
+        )
+    return by_library
+
+
+def _team_library(by_library):
+    """Read a library spec from the team environment; a library given as a path stays local."""
+
+    def library(spec):
+        name = spec.split("::")[0]
+        if name.endswith(".py") or "/" in name or "\\" in name:
+            return _library(spec)
+        if name not in by_library:
+            return (name, None, "not installed in the server environment")
+        return (name, by_library[name], None)
+
+    return library
 
 
 def _library(spec):

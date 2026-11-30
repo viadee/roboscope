@@ -11,11 +11,16 @@ shape for the elements inside it; after a region is reduced, probe indices refer
 region's items (-1 stands for a matched element outside it). Without `STANDIN_PAGE` no
 page is open. Returned strings are capped at
 `STANDIN_CAP` characters (default 1000) and report their full length, as rf-mcp does.
+
+DatabaseLibrary's statement keywords run their SQL on the SQLite file named in
+`STANDIN_DB`. `assign` keeps a result in a variable for the same process, where `Evaluate`
+reads it as `$name`, as Robot Framework does.
 """
 
 import json
 import os
 import re
+import sqlite3
 from pathlib import Path
 
 STRING_CAP = 1000
@@ -39,8 +44,24 @@ def stop(handle):
     pass
 
 
-def step(handle, keyword, args):
-    keyword = keyword.removeprefix("BuiltIn.")
+_VARIABLES = {}
+
+
+def step(handle, keyword, args, assign=None):
+    result = _step(keyword.removeprefix("BuiltIn."), args)
+    value = result.pop("value", result.get("output"))
+    if assign and result["status"] == "PASS":
+        _VARIABLES[assign] = value
+    return result
+
+
+def _value(value):
+    out = value if isinstance(value, str) else str(value)
+    cap = int(os.environ.get("STANDIN_CAP", STRING_CAP))
+    return {"status": "PASS", "output": out[:cap], "length": len(out), "value": value}
+
+
+def _step(keyword, args):
     if keyword == "Set Variable":
         return {"status": "PASS", "output": args[0], "length": len(args[0])}
     if keyword == "Should Be Equal":
@@ -59,7 +80,18 @@ def step(handle, keyword, args):
             return {"status": "FAIL", "error": "Variable not found."}
         out = re.sub(r"%\{(\w+)\}", lambda m: os.environ[m.group(1)], args[0])
         return {"status": "PASS", "output": out[:STRING_CAP], "length": len(out)}
-    if keyword in ("Go To", "Click", "Connect"):  # library keywords that touch a target
+    if keyword == "Evaluate":
+        return _value(
+            eval(re.sub(r"\$(\w+)", r"_v['\1']", args[0]), {"json": json, "_v": _VARIABLES})
+        )
+    if keyword in ("Query", "Row Count", "Execute Sql String", "Delete All Rows From Table"):
+        return _sql(keyword, args)
+    if keyword in (
+        "Go To",
+        "Click",
+        "Connect",
+        "Connect To Database",
+    ):  # library keywords that touch a target
         return {"status": "PASS", "output": None, "length": 0}
     return {"status": "FAIL", "error": f"No keyword with name '{keyword}' found."}
 
@@ -96,3 +128,27 @@ def _evaluate(args):
         out = items[start:end]
     cap = int(os.environ.get("STANDIN_CAP", STRING_CAP))
     return {"status": "PASS", "output": out[:cap], "length": len(out)}
+
+
+def _sql(keyword, args):
+    named = dict(a.split("=", 1) for a in args if re.match(r"\w+=", a))
+    statement = next(a for a in args if not re.match(r"\w+=", a))
+    db = sqlite3.connect(os.environ["STANDIN_DB"], isolation_level=None)
+    try:
+        if keyword == "Delete All Rows From Table":
+            db.execute(f"DELETE FROM {statement}")
+            return {"status": "PASS", "output": None, "length": 0}
+        if keyword == "Execute Sql String":
+            db.executescript(statement)
+            return {"status": "PASS", "output": None, "length": 0}
+        cursor = db.execute(statement)
+        rows = cursor.fetchall()
+        if keyword == "Row Count":
+            return _value(len(rows))
+        if named.get("return_dict") == "True":
+            rows = [dict(zip([d[0] for d in cursor.description], r)) for r in rows]
+        return _value(rows)
+    except sqlite3.Error as e:
+        return {"status": "FAIL", "error": f"{type(e).__name__}: {e}"}
+    finally:
+        db.close()

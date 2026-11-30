@@ -1,11 +1,14 @@
 """Pydantic schemas for test execution."""
 
+import re
 from datetime import datetime
 
 from apscheduler.triggers.cron import CronTrigger
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.execution.models import RunnerType, RunStatus, RunType
+
+_BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,255}")
 
 
 class RunCreate(BaseModel):
@@ -14,7 +17,9 @@ class RunCreate(BaseModel):
     run_type: RunType = RunType.SINGLE
     runner_type: RunnerType = RunnerType.SUBPROCESS
     target_path: str = Field(..., min_length=1, max_length=500)
-    branch: str = "main"
+    # None: the repository's default branch. Another branch is run as fetched from
+    # origin (#85), so a fixed "main" default would fail every `master` repository.
+    branch: str | None = None
     tags_include: str | None = None
     tags_exclude: str | None = None
     variables: dict | None = None
@@ -25,6 +30,17 @@ class RunCreate(BaseModel):
     parallel: bool = False
     max_retries: int = Field(default=0, ge=0, le=5)
     timeout_seconds: int = Field(default=3600, ge=30, le=86400)
+
+    @field_validator("branch")
+    @classmethod
+    def _plain_branch_name(cls, value: str | None) -> str | None:
+        # A branch other than the default is fetched with git (#85): never an option.
+        # export_branch re-checks with git itself for runs created elsewhere.
+        if value is None:
+            return None
+        if not _BRANCH.fullmatch(value) or value.startswith("-") or ".." in value:
+            raise ValueError("branch must be a plain Git branch name")
+        return value
 
     @model_validator(mode="after")
     def _v15_3_run_options(self) -> "RunCreate":

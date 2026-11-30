@@ -30,7 +30,7 @@ import sys
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 MAP = Path("targets.toml")
 PROBE_TIMEOUT = 3  # seconds per address
@@ -40,9 +40,12 @@ HEADER = """\
 #   library     the Robot Framework library      secrets NAMES of environment variables
 #   addresses   the only addresses a session may touch: host, host:port or a URL;
 #               * matches within one part of a host name; a port, or a scheme without
-#               a port, limits the port; paths are ignored.
+#               a port, limits the port; paths are ignored. file:PATH names an SQLite
+#               database file, relative to this directory.
+#   writes      true lets a database target take writing statements (clean-up);
+#               without it the target is read-only.
 """
-FIELDS = ["technology", "access", "library", "addresses", "secrets"]
+FIELDS = ["technology", "access", "library", "addresses", "secrets", "writes"]
 
 # An address inside any argument: a URL with a host. `jdbc:postgresql://h` counts too, and
 # so do the forms a browser also accepts for web URLs: `https:host`, `https:\\host`.
@@ -102,6 +105,8 @@ def load():
             value = target.get(key, [])
             if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
                 raise MapError(f'{MAP}: {name}.{key} must be a list of strings, like ["a"]')
+        if not isinstance(target.get("writes", False), bool):
+            raise MapError(f"{MAP}: {name}.writes must be true or false")
         for address in target.get("addresses", []):
             if not _readable(address):
                 raise MapError(f"{MAP}: {name}.addresses: {address!r} is not an address")
@@ -109,10 +114,21 @@ def load():
 
 
 def _readable(address):
+    if is_file(address):
+        return bool(urlsplit(address).path)
     try:
         return bool(_host_port(address)[0])
     except ValueError:
         return False
+
+
+def is_file(address):
+    """A `file:` address names a database file, not a host (`roboscope.database`)."""
+    return address.lower().startswith("file:")
+
+
+def file_path(address):
+    return Path(unquote(urlsplit(address).path))
 
 
 def secret_names():
@@ -162,19 +178,33 @@ def check_step(keyword, args, resolve):
             "addresses. Write the value literally or as a variable; if that is not possible, "
             "stop and ask the user."
         )
-    allowed = [_host_port(a) for t in data.values() for a in t.get("addresses", [])]
+    allowed = [allowed_host_ports(t) for t in data.values()]
+    allowed = [a for host_ports in allowed for a in host_ports]
     for arg in args:
         if _VARIABLE.search(_CONSTANT.sub("", arg)) and "${{" not in arg:
             arg = resolve(arg) or arg
         for address in _addresses(arg):
             try:
-                host, port = _host_port(address)
+                host = _host_port(address)[0]
             except ValueError:
-                host, port = address, None  # unreadable: matches no allowed address
-            if host and not any(
-                _host_matches(host, h) and (None in (p, port) or p == port) for h, p in allowed
-            ):
+                host = address  # unreadable: matches no allowed address
+            if host and not address_allowed(address, allowed):
                 raise Refused(FOREIGN.format(address=address, map=MAP))
+
+
+def allowed_host_ports(target):
+    return [_host_port(a) for a in target.get("addresses", []) if not is_file(a)]
+
+
+def address_allowed(address, host_ports):
+    """Whether `address` (host, host:port or URL) matches one of `host_ports`."""
+    try:
+        host, port = _host_port(address)
+    except ValueError:
+        return False
+    return bool(host) and any(
+        _host_matches(host, h) and (None in (p, port) or p == port) for h, p in host_ports
+    )
 
 
 def _host_matches(host, pattern):
@@ -231,6 +261,10 @@ def register(commands):
         help="an address the agent may touch (repeat for several)",
     )  # fmt: skip
     add.add_argument(
+        "--writes", action="store_true", default=None,
+        help="allow writing statements (clean-up) on this database target",
+    )  # fmt: skip
+    add.add_argument(
         "--secret", action="append", dest="secrets", type=_secret,
         help="NAME of an environment variable holding a secret (repeat for several)",
     )  # fmt: skip
@@ -269,7 +303,8 @@ def _line(name, target):
     get = target.get
     line = f"{name}  {get('technology', '?')}  {get('library', '?')}  {get('access', '?')}"
     line += "  " + " ".join(get("addresses", [])) if get("addresses") else ""
-    return line + (f"  secrets: {' '.join(get('secrets'))}" if get("secrets") else "")
+    line += f"  secrets: {' '.join(get('secrets'))}" if get("secrets") else ""
+    return line + ("  writes allowed" if get("writes") else "")
 
 
 def _read(args):
@@ -330,6 +365,8 @@ def _facts(args):
 
 
 def _probe(address):
+    if is_file(address):
+        return "file exists" if file_path(address).is_file() else "file missing"
     host, port = _host_port(address)
     if "*" in host:
         return "pattern, not probed"

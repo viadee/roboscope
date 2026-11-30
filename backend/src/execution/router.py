@@ -509,7 +509,11 @@ def get_run_failure_digest(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY, f"cannot read output.xml: {err}"
         ) from None
-    checkout = Path(db.get(Repository, run.repository_id).local_path).absolute()
+    from src.execution.service import branch_checkout
+
+    checkout = branch_checkout(run).absolute()  # a branch run's own copy (#85)
+    if not checkout.is_dir():
+        checkout = Path(db.get(Repository, run.repository_id).local_path).absolute()
     places = [(c, "source") for c in digest["causes"]]
     if digest["heals"]:
         places += [(e, "file") for e in digest["heals"]["entries"]]
@@ -566,6 +570,15 @@ def apply_heal_patch(
         raise HTTPException(status_code=404, detail="Run not found")
     if not run.output_dir:
         raise HTTPException(status_code=404, detail="Run has no output directory")
+    from src.execution.service import branch_checkout
+
+    if branch_checkout(run).is_dir():
+        # #85: the shared working copy holds another branch than the one this run tested.
+        raise HTTPException(
+            status_code=409,
+            detail=f"Run {run.id} tested branch '{run.branch}': apply the heal on that "
+            "branch and push it",
+        )
 
     audit_path = Path(run.output_dir) / "heal_audit.jsonl"
     output_xml = Path(run.output_dir) / "output.xml"

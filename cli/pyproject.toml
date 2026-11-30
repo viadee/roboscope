@@ -30,11 +30,14 @@ testpaths = ["tests"]
 # Tests that start a real rf-mcp engine run separately: `pytest -m engine`.
 # Tests that also drive a real Chromium through Browser: `pytest -m browser`; they need
 # robotframework-browser and `rfbrowser init chromium`, which Gate 9 does not install.
+# Tests that connect a real rf-mcp engine to SQLite through DatabaseLibrary: `pytest -m database`;
+# they need robotframework-databaselibrary, which Gate 9 does not install either.
 markers = [
     "engine: starts a real rf-mcp engine process",
     "browser: starts a real rf-mcp engine and a Chromium through robotframework-browser",
+    "database: starts a real rf-mcp engine with DatabaseLibrary on an SQLite file",
 ]
-addopts = "-m 'not engine and not browser'"
+addopts = "-m 'not engine and not browser and not database'"
 filterwarnings = ["error"]
 
 [tool.ruff]

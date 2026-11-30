@@ -20,7 +20,7 @@ from src.environments.models import Environment, EnvironmentPackage
 from src.environments.service import resolve_env_vars
 from src.environments.tasks import _is_browser_package
 from src.environments.venv_utils import check_rfbrowser_initialized
-from src.execution.models import ExecutionRun, RunnerType, RunStatus
+from src.execution.models import ExecutionRun, RunnerType, RunStatus, RunType
 from src.execution.runners.subprocess_runner import SubprocessRunner
 
 logger = logging.getLogger("roboscope.execution.tasks")
@@ -29,6 +29,27 @@ logger = logging.getLogger("roboscope.execution.tasks")
 # Allows cancel_run() to actually kill the spawned process.
 _active_runners: dict[int, "AbstractRunner"] = {}  # type: ignore[name-defined]  # noqa: F821
 _active_runners_lock = threading.Lock()
+
+
+def _export_run_branch(run: ExecutionRun, repo) -> str:
+    """#85 — the directory a run of a non-default branch executes in.
+
+    The branch is run as fetched from origin, in its own copy inside the run's output
+    dir; the shared working copy is not touched. A branch that cannot be fetched fails
+    the run (BranchExportError): silently running another branch would report a result
+    for code that was not tested. Only single runs (web UI, CLI) do this; scheduled and
+    webhook-triggered runs keep running the working copy, as before.
+    """
+    from src.execution.service import branch_checkout
+    from src.repos.service import BranchExportError, export_branch
+
+    if repo.repo_type != "git":
+        raise BranchExportError(
+            f"repository '{repo.name}' is not a Git repository; it has no branch '{run.branch}'"
+        )
+    commit = export_branch(repo.local_path, run.branch, branch_checkout(run))
+    logger.info("run %d: branch %s at %s", run.id, run.branch, commit[:8])
+    return str(branch_checkout(run))
 
 
 def reconcile_interrupted_runs() -> int:
@@ -409,13 +430,28 @@ def execute_test_run(run_id: int) -> dict:
                 _broadcast_run_status(run_id, RunStatus.ERROR)
                 return {"status": "error", "message": "Repository not found"}
 
-            # Story REPO-3 — best-effort pre-run sync. Never raises;
-            # on failure the run continues with whatever's on disk.
-            # The helper itself flips `sync_status` (see review fix M2)
-            # so the REPO-2 auto-sync scheduler can't race us.
-            from src.repos.service import sync_for_run
+            run_root = repo.local_path
+            if run.run_type == RunType.SINGLE and run.branch != repo.default_branch:
+                from src.repos.service import BranchExportError
 
-            pre_status, pre_detail = sync_for_run(repo, session)
+                try:
+                    run_root = _export_run_branch(run, repo)
+                except BranchExportError as e:
+                    run.status = RunStatus.ERROR
+                    run.error_message = str(e)
+                    run.finished_at = datetime.now(UTC)
+                    session.commit()
+                    _broadcast_run_status(run_id, RunStatus.ERROR, run)
+                    return {"status": "error", "message": run.error_message}
+                pre_status, pre_detail = "skipped", "branch run"
+            else:
+                # Story REPO-3 — best-effort pre-run sync. Never raises;
+                # on failure the run continues with whatever's on disk.
+                # The helper itself flips `sync_status` (see review fix M2)
+                # so the REPO-2 auto-sync scheduler can't race us.
+                from src.repos.service import sync_for_run
+
+                pre_status, pre_detail = sync_for_run(repo, session)
             if pre_status == "ok":
                 logger.info(
                     "pre-run sync for repo %d (%s): %s",
@@ -434,7 +470,7 @@ def execute_test_run(run_id: int) -> dict:
                     pre_detail,
                 )
 
-            runner.prepare(repo.local_path, run.target_path, env_config)
+            runner.prepare(run_root, run.target_path, env_config)
 
             # Parse variables
             variables = json.loads(run.variables) if run.variables else None
@@ -510,7 +546,7 @@ def execute_test_run(run_id: int) -> dict:
 
             # Execute
             result = runner.execute(
-                repo_path=repo.local_path,
+                repo_path=run_root,
                 target_path=run.target_path,
                 output_dir=output_dir,
                 variables=variables,

@@ -106,7 +106,8 @@ def _signal(pid, sig):
         pass
 
 
-def step(handle, keyword, args):
+def step(handle, keyword, args, assign=None):
+    """Run one keyword; `assign` names a variable (`${assign}`) that keeps its full value."""
     r = _call(
         handle,
         "execute_step",
@@ -114,6 +115,7 @@ def step(handle, keyword, args):
         arguments=args,
         detail_level="minimal",
         raise_on_failure=False,
+        **({"assign_to": assign} if assign else {}),
     )
     if r.get("status") != "pass":
         error = str(r.get("error") or r.get("_text") or "step failed without a message")
