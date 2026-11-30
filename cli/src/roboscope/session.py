@@ -145,10 +145,22 @@ def _step(args, engine):
 def execute(engine, handle, keyword, args, assign=None):
     """Run one keyword in a session behind the target guard rail (`roboscope.targets`).
 
-    Every keyword the CLI runs in a session goes through here, never `engine.step`
-    directly; a refusal raises `targets.Refused`, which `run` reports.
+    Every keyword the CLI runs in a session goes through here (or `probe`), never
+    `engine.step` directly; a refusal raises `targets.Refused`, which `run` reports.
     """
+    return _guarded(engine, handle, keyword, args, args, assign)
 
+
+def probe(engine, handle, locator, script, *args):
+    """`Evaluate JavaScript` with `locator` on the already-open page. A locator is matched
+    on the page, never visited, so a URL in its text (a link's name) is not checked as an
+    address; the script and the other arguments are. Only the observer calls this with
+    candidate locators it synthesised; `roboscope step` always goes through `execute`."""
+    keyword = "Evaluate JavaScript"
+    return _guarded(engine, handle, keyword, [locator, script, *args], [script, *args])
+
+
+def _guarded(engine, handle, keyword, args, checked, assign=None):
     def resolve(arg):
         r = engine.step(handle, "Replace Variables", [arg])
         if r["status"] != "PASS":
@@ -160,8 +172,8 @@ def execute(engine, handle, keyword, args, assign=None):
             )
         return r["output"]
 
-    targets.check_step(keyword, args, resolve)
-    connection = database.check_step(keyword, args, resolve, handle)
+    targets.check_step(keyword, checked, resolve)
+    connection = database.check_step(keyword, checked, resolve, handle)
     result = engine.step(handle, keyword, args, assign)
     if connection and result["status"] == "PASS":
         _remember(handle, "databases", {**handle.get("databases", {}), **connection})

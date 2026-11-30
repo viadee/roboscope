@@ -109,6 +109,21 @@ def test_locator_robot_framework_would_rewrite_is_never_printed(roboscope):
     assert lines[1] == 'button "Pay ${AMOUNT}"  no unique locator'
 
 
+def test_a_url_shown_on_the_page_is_a_locator_not_an_address(roboscope):
+    # Probing a locator matches elements on the open page; it visits nothing.
+    url = "https://docs.example.com/guide"
+    docs = element("a", "link", url, url, {"href": "/guide"})
+    page = {"items": [docs], "matches": {f'role=link[name="{url}"]': [0]}}
+
+    result = roboscope("observe", page=page)
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout.splitlines()[1] == f'link "{url}"  role=link[name="{url}"]'
+    # An ordinary step still may not touch the address.
+    go = roboscope("step", "Go To", url)
+    assert go.returncode == 2 and "not an allowed address" in go.stderr
+
+
 def rows(n):
     cell = [
         {"tag": "td", "attributes": {}},

@@ -1,6 +1,7 @@
 """`roboscope observe`: the web observer.
 
-Talks to the page only through `session.execute` (behind the target guard rail) with
+Talks to the page only through `session.execute` and `session.probe` (behind the target
+guard rail) with
 Browser's `Evaluate JavaScript`:
 1. one call reduces the page inside the browser to distinct interactive elements
    (identical snapshots collapsed with a count) and keeps the result in the page;
@@ -194,8 +195,11 @@ def _observe(args, engine):
         return database.observe(args, engine)
     handle = session.live_handle(args.session, engine)
 
-    def js(*arguments):
-        r = session.execute(engine, handle, "Evaluate JavaScript", list(arguments))
+    def js(*arguments, probe=False):
+        if probe:  # a synthesised candidate locator, matched on the open page
+            r = session.probe(engine, handle, *arguments)
+        else:
+            r = session.execute(engine, handle, "Evaluate JavaScript", list(arguments))
         if r["status"] != "PASS":
             raise session.Refused(f"cannot observe the page: {r['error'][:300]}")
         if r["length"] != len(r["output"]):
@@ -301,7 +305,7 @@ def _locators(item, index, js):
             infos[c.value] = None
             continue
         try:
-            m = json.loads(js(c.value, _PROBE, "all_elements=True", f"arg={index}"))
+            m = json.loads(js(c.value, _PROBE, "all_elements=True", f"arg={index}", probe=True))
         except session.Refused:  # e.g. a candidate the engine cannot parse: unverifiable
             if js("${None}", "() => String(!!window.__roboscopeIds)") != "true":
                 raise session.Refused("the page changed while it was observed") from None
