@@ -4,7 +4,7 @@ import argparse
 import sys
 from importlib.metadata import version
 
-from roboscope import failure_digest, keywords
+from roboscope import failure_digest, keywords, session
 
 
 def main(argv=None):
@@ -22,6 +22,7 @@ def main(argv=None):
     commands = parser.add_subparsers(title="commands")
     keywords.register(commands)
     failure_digest.register(commands)
+    session.register(commands)
     args = sys.argv[1:] if argv is None else argv
     if not args:
         parser.print_help()

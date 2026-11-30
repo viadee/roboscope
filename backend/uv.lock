@@ -2744,7 +2744,7 @@ wheels = [
 
 [[package]]
 name = "rf-mcp"
-version = "0.35.0"
+version = "0.36.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -2756,9 +2756,9 @@ dependencies = [
     { name = "robotframework" },
     { name = "tomlkit" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/85/03/2f762b4ebf4c2f88d22e8a79da74acce7680e44e120a778357c2dcde6c9a/rf_mcp-0.35.0.tar.gz", hash = "sha256:566593c7e63ccb5aedebf4902ebfeb20ad8ed55f46139a06c4e018b2ce2ae42d", size = 881039, upload-time = "2026-07-24T12:21:42.275Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/20/c0aa6ac66a556782e6410e80738b2833ed365e121e0b41b6d76854a833b8/rf_mcp-0.36.0.tar.gz", hash = "sha256:d3d8c19a24836edd480915b3a3311b4bd9bdf821be683eaf5b792f5a27fa96ab", size = 920737, upload-time = "2026-09-26T15:26:56.177Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/21/47/1484bd014e7cbef74998357467de060e2b84cd1ebe2225c8a4f125d5778a/rf_mcp-0.35.0-py3-none-any.whl", hash = "sha256:4cef69b3e4e357dce5467a53635d02875cea3851b0c05a90f2e3e2d6166dfb12", size = 946488, upload-time = "2026-07-24T12:21:40.638Z" },
+    { url = "https://files.pythonhosted.org/packages/53/f9/55525ca19399b45083af4b0ddbc34a107c5c5ff156e16c6d53920e97d414/rf_mcp-0.36.0-py3-none-any.whl", hash = "sha256:bf11451cb94ba51192551cd6bb89f49d5fdf0f60cf764857c8bdd5cf6bd6f203", size = 984030, upload-time = "2026-09-26T15:26:53.213Z" },
 ]
 
 [[package]]
@@ -2815,6 +2815,7 @@ dependencies = [
     { name = "rf-mcp" },
     { name = "robotframework" },
     { name = "robotframework-datadriver" },
+    { name = "robotframework-roboscope" },
     { name = "robotframework-roboscopeheal" },
     { name = "robotframework-roboview" },
     { name = "slowapi" },
@@ -2889,6 +2890,7 @@ requires-dist = [
     { name = "roboscope-backend", extras = ["postgres", "docker"], marker = "extra == 'all'" },
     { name = "robotframework", specifier = ">=7.1" },
     { name = "robotframework-datadriver", specifier = ">=1.11,<2" },
+    { name = "robotframework-roboscope", editable = "../cli" },
     { name = "robotframework-roboscopeheal", editable = "vendor/robotframework-roboscopeheal" },
     { name = "robotframework-roboview", specifier = ">=0.0.4" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
@@ -2941,6 +2943,23 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/83/17/34141292d0d9d552d2d2bc7107a9c66111d10b932cd594fcaa3dfaf44a72/robotframework_robocop-8.8.0.tar.gz", hash = "sha256:8da173558587e0d0b3f51ac0bd9d333414a7c28565563d4a93d829f10652dedb", size = 986646, upload-time = "2026-08-12T17:05:30.181Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e6/aa/a5b2dafdf44a354c9bd0ad595d5f56ea546f666346724161f6b443c81b92/robotframework_robocop-8.8.0-py3-none-any.whl", hash = "sha256:06ab647064e9f2ceeb3a956e9aa7af9488b629f546c4ac0a721228626199a90d", size = 328912, upload-time = "2026-08-12T17:05:28.957Z" },
+]
+
+[[package]]
+name = "robotframework-roboscope"
+version = "0.1.0"
+source = { editable = "../cli" }
+dependencies = [
+    { name = "fastmcp" },
+    { name = "rf-mcp" },
+    { name = "robotframework" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastmcp", specifier = ">=3.0" },
+    { name = "rf-mcp", specifier = ">=0.36,<0.37" },
+    { name = "robotframework", specifier = ">=7.1" },
 ]
 
 [[package]]
