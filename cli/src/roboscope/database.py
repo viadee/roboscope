@@ -7,8 +7,9 @@ The guard (`check_step`, called by `session.execute` for every step):
   connection alias belongs to. The two custom-connect keywords and DatabaseLibrary
   config files are refused: the addresses in them cannot be checked.
 - A statement that writes runs only when every target it may reach has `writes = true`.
-  A statement reads when each of its statements starts like a query and names no writing
-  command outside string literals and comments. SQL that opens another database
+  A statement reads when it is one statement that starts like a query and names no
+  writing command outside string literals and comments; dollar quoting and MySQL's
+  `/*! */` comments count as writes. SQL that opens another database
   (`ATTACH`, `dblink`, ...) is refused on every target.
   ponytail: functions with side effects (`SELECT nextval(...)`), the contents of an SQL
   script file and Python run through `Evaluate` are not seen; a read-only database
@@ -43,10 +44,11 @@ _RENAMED = {
     "dbCharset": "db_charset", "dbDriver": "odbc_driver", "dbConfigFile": "config_file",
     "driverMode": "oracle_driver_mode",
 }  # fmt: skip
-# Custom connection parameters that would replace the address the guard checked.
+# Custom connection parameters that would replace the address the guard checked, or run
+# SQL it never sees (pymysql's init_command= runs at connect time).
 _OVERRIDE = re.compile(
     r"database|db|dbname|dsn|host|hostaddr|hostname|server|port|service_name|path|uri|url"
-    r"|\w*file|\w*socket",  # pymysql's read_default_file= and unix_socket= replace the host
+    r"|\w*file|\w*socket|init_command",  # pymysql's read_default_file= and unix_socket= replace the host
     re.IGNORECASE,
 )
 _SQL_ARGS = {"select_statement", "selectStatement", "sql_string", "sqlString"}
@@ -65,12 +67,20 @@ _KINDS = {
 }
 _NAMED = re.compile(r"([A-Za-z_]\w*)=(.*)", re.DOTALL)
 _VARIABLE = re.compile(r"[$@&%]\{")
-# String literals, quoted names and comments, read once as standard SQL and once with
-# backslash escapes (MySQL, Postgres E'...'): a statement reads only if it reads both ways.
+# String literals, quoted names and comments, read as standard SQL, with backslash escapes
+# (MySQL, Postgres E'...') and with MySQL's `#` comments: a statement reads only if it reads
+# every way. Lexings the guard does not model (Postgres dollar quotes, MySQL's executable
+# `/*! */` comments) and more than one statement fail closed as writes (`_UNCLEAR`).
 _QUOTED = r"\"(?:[^\"]|\"\")*\"|`[^`]*`|\[[^\]]*\]|--[^\n]*|/\*.*?\*/"
 _LITERALS = [
-    re.compile(rf"'(?:{chars})*'|{_QUOTED}", re.DOTALL) for chars in (r"[^']|''", r"[^'\\]|''|\\.")
+    re.compile(rf"'(?:{chars})*'|{_QUOTED}{extra}", re.DOTALL)
+    for chars, extra in [
+        (r"[^']|''", ""),
+        (r"[^'\\]|''|\\.", ""),
+        (r"[^'\\]|''|\\.", r"|#[^\n]*"),
+    ]
 ]
+_UNCLEAR = re.compile(r"\$(?:[A-Za-z_]\w*)?\$|/\*!|;(?!\s*$)")
 # Reaches another database, whatever the target allows.
 _ELSEWHERE = re.compile(
     r"\b(attach|dblink\w*|openrowset|opendatasource|openquery|load_extension)\b", re.IGNORECASE
@@ -180,6 +190,8 @@ def _split(args):
 
 
 def reads_only(sql):
+    if _UNCLEAR.search(sql):
+        return False
     return all(_reads(literals.sub(" ", sql)) for literals in _LITERALS)
 
 
@@ -194,8 +206,8 @@ def _connect(positional, named, value):
         name = _RENAMED.get(name, name)
         if name not in _CONNECT_PARAMS and _OVERRIDE.fullmatch(name):
             raise targets.Refused(
-                f"{name}= would replace the address the guard checks. Name the database "
-                "only through db_host, db_port and db_name."
+                f"{name}= would replace the address or the SQL the guard checks. Name the "
+                "database only through db_host, db_port and db_name."
             )
         params[name] = v
     params = {k: value(v) for k, v in params.items()}

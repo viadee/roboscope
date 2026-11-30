@@ -169,6 +169,38 @@ def test_writing_statement_on_a_read_only_target_is_refused(roboscope, tmp_path)
         assert roboscope("step", "Query", sql).returncode == 0, sql
 
 
+def test_sql_whose_dialect_reading_is_unclear_counts_as_a_write(roboscope, tmp_path):
+    """Postgres dollar quotes, MySQL `#` comments and `/*! */` executable comments read
+    differently than the guard's literal stripping; on a read-only target they fail closed."""
+    make_db(tmp_path / "orders.db")
+    connect(roboscope)
+
+    for sql in [
+        "SELECT $a$ ' $a$; DELETE FROM orders; SELECT ' x",  # Postgres runs the DELETE
+        "SELECT $$ ' $$; DELETE FROM orders; SELECT ' x",
+        "SELECT 1 # '\nINTO OUTFILE '/tmp/x' -- '",  # MySQL: # comments out the quote
+        "SELECT 1 /*!, (DELETE FROM orders) */",  # MySQL executes /*! ... */
+        "SELECT 1; SELECT 2",  # more than one statement
+        "SELECT 'a'; SELECT 'b'",
+    ]:
+        result = roboscope("step", "Query", sql)
+        assert result.returncode == 2 and "read-only" in result.stderr, sql
+    assert count(tmp_path / "orders.db") == 300
+    # One statement with a trailing semicolon, and a $1 parameter, still read.
+    for sql in ["SELECT COUNT(*) FROM orders;", "SELECT '$1 #x' AS note"]:
+        assert roboscope("step", "Query", sql).returncode == 0, sql
+
+    # pymysql runs init_command= as SQL when it connects.
+    (tmp_path / "targets.toml").write_text(
+        DB_TARGET + '\n[my]\ntechnology = "database"\naddresses = ["db.test.local:3306"]\n'
+    )
+    init = roboscope(
+        "step", "Connect To Database", "pymysql", "o", "u", "p", "db.test.local", "3306",
+        "init_command=DELETE FROM orders",
+    )  # fmt: skip
+    assert init.returncode == 2 and "init_command=" in init.stderr
+
+
 def test_with_write_permission_clean_up_statements_work(roboscope, tmp_path):
     make_db(tmp_path / "orders.db")
     (tmp_path / "targets.toml").write_text(DB_TARGET + "writes = true\n")
