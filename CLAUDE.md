@@ -55,6 +55,18 @@ Web-based Robot Framework test management (Git, GUI execution, reports, environm
 - **Phase 5 — Scale/Reporting**: PDF report export (CSV/JSON result export shipped in 0.14.0); distributed execution (N workers, K8s runner); Prometheus `/metrics`.
 - **Phase 6 — Quality**: saved run templates; Jira plugin; Helm chart.
 
-## BMAD
+## Agent skills
 
-BMAD Method v6 (`bmm` + `core`) at `_bmad/`; skills under `.claude/skills/bmad-*`, output in `_bmad-output/`. Run `/bmad-help` to orient on the workflow and which skill fits. Typical new-phase flow: PRD → architecture → epics/stories → dev-story → qa/e2e → code-review → retrospective.
+Matt Pocock skills (plugin `mattpocock-skills`) are the default workflow for new work: grill, then TDD, then code review.
+
+### Issue tracker
+
+GitHub Issues on `viadee/roboscope` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root, created lazily. See `docs/agents/domain.md`.
