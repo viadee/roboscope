@@ -123,6 +123,7 @@ def server(client, db_session, tmp_path):
         patch("src.execution.tasks._broadcast_run_status"),
         patch("src.reports.tasks.parse_report"),
         patch("src.config.settings.REPORTS_DIR", str(tmp_path / "reports")),
+        patch("src.config.settings.WORKSPACE_DIR", str(tmp_path / "workspace")),
         patch(
             "src.audit.middleware._log_audit_in_background",
             lambda **kw: audited.append(kw),
@@ -272,6 +273,84 @@ def test_a_heal_of_a_branch_run_is_not_applied_to_the_shared_working_copy(
 
     assert resp.status_code == 409
     assert "tested branch 'fix'" in resp.json()["detail"]
+
+
+def test_branch_checkout_is_not_run_output_and_is_removed_when_the_run_ends(
+    server, project, db_session, tmp_path
+):
+    token = user(db_session, Role.EDITOR, project)
+
+    red = roboscope(
+        "run", "tests", "--branch", "fix", cwd=project.agent, url=server.url, token=token
+    )
+    failing = roboscope(
+        "run", "tests", "--branch", "nope", cwd=project.agent, url=server.url, token=token
+    )
+
+    assert red.returncode == 1 and failing.returncode == 2, red.stderr + failing.stderr
+    # Reports, their ZIP and retention see only what robot wrote, never the source tree.
+    for run in db_session.query(ExecutionRun).all():
+        if run.output_dir and Path(run.output_dir).exists():
+            assert not list(Path(run.output_dir).rglob("*.robot")), run.output_dir
+    assert not list((tmp_path / "workspace").rglob("*.robot"))
+    # The digest still names sources relative to the project, after the checkout is gone.
+    again = roboscope(
+        "failures", "--run", str(db_session.query(ExecutionRun).first().id),
+        cwd=project.agent, url=server.url, token=token,
+    )  # fmt: skip
+    assert "tests/shop.robot:2  Tests.Shop.Checkout Works" in again.stdout, again.stderr
+
+
+def test_branch_with_a_link_out_of_the_checkout_fails_the_run_and_leaves_nothing(
+    server, project, db_session, tmp_path
+):
+    token = user(db_session, Role.EDITOR, project)
+    git(project.agent, "checkout", "-q", "-b", "links")
+    (project.agent / "tests" / "passwd").symlink_to("/etc/passwd")
+    git(project.agent, "add", ".")
+    git(project.agent, "commit", "-q", "-m", "link")
+    git(project.agent, "push", "-q", "origin", "links")
+
+    remote = roboscope(
+        "run", "tests", "--branch", "links", cwd=project.agent, url=server.url, token=token
+    )
+
+    assert remote.returncode == 2
+    assert "error: branch 'links' cannot be written out" in remote.stderr, remote.stderr
+    assert not [p for p in (tmp_path / "workspace").rglob("*") if not p.is_dir()]
+
+
+def test_a_branch_is_run_whatever_run_type_the_client_names(server, project, db_session):
+    token = user(db_session, Role.EDITOR, project)
+    headers = {"Authorization": f"Bearer {token}"}
+    body = {"repository_id": project.repo.id, "target_path": "tests", "branch": "fix"}
+
+    folder = httpx.post(f"{server.url}/api/v1/runs", json={**body, "run_type": "folder"},
+                        headers=headers)  # fmt: skip
+
+    assert folder.status_code == 201, folder.text
+    run = db_session.get(ExecutionRun, folder.json()["id"])
+    assert (run.branch, run.status) == ("fix", "failed")  # fix is red, main is green
+    # Batch and scheduled runs run the working copy (webhooks, schedules): never with
+    # another branch than the default, so no run records a branch it did not run.
+    for run_type in ("batch", "scheduled"):
+        refused = httpx.post(f"{server.url}/api/v1/runs", json={**body, "run_type": run_type},
+                             headers=headers)  # fmt: skip
+        assert refused.status_code == 422, (run_type, refused.text)
+        assert "branch" in refused.text
+
+
+def test_a_branch_that_is_not_on_origin_names_the_default_branch(server, project, db_session):
+    project.repo.default_branch = "fix"  # as for a `master` repository asked for `main`
+    db_session.flush()
+    token = user(db_session, Role.EDITOR, project)
+
+    remote = roboscope(
+        "run", "tests", "--branch", "trunk", cwd=project.agent, url=server.url, token=token
+    )
+
+    assert remote.returncode == 2
+    assert "default branch is 'fix'" in remote.stderr, remote.stderr
 
 
 def test_option_shaped_branch_is_refused(client, project, db_session):

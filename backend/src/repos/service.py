@@ -208,12 +208,18 @@ class BranchExportError(Exception):
     """The branch could not be fetched or written out; the message is user-facing."""
 
 
-def export_branch(local_path: str, branch: str, dest: Path, timeout: int = 120) -> str:
+def export_branch(
+    local_path: str,
+    branch: str,
+    dest: Path,
+    timeout: int = 120,
+    default_branch: str | None = None,
+) -> str:
     """Fetch `origin/<branch>` into the repository and write its files to `dest`.
 
     The shared working copy is left as it is (no checkout), so a branch run never
     changes what other runs, the explorer or the editor see. `dest` holds plain files,
-    no `.git`. Returns the exported commit.
+    no `.git`. Returns the exported commit. On any error `dest` is removed again.
     """
     from git import GitCommandError, InvalidGitRepositoryError, NoSuchPathError, Repo
 
@@ -227,10 +233,15 @@ def export_branch(local_path: str, branch: str, dest: Path, timeout: int = 120) 
         archive = io.BytesIO()
         repo.archive(archive, ref, format="tar")
     except (GitCommandError, InvalidGitRepositoryError, NoSuchPathError, ValueError):
-        raise BranchExportError(f"branch '{branch}' cannot be fetched from origin") from None
+        hint = f"; the repository's default branch is '{default_branch}'" if default_branch else ""
+        raise BranchExportError(f"branch '{branch}' cannot be fetched from origin{hint}") from None
     archive.seek(0)
-    with tarfile.open(fileobj=archive) as tar:
-        tar.extractall(dest, filter="data")  # repo content: no links out of dest
+    try:
+        with tarfile.open(fileobj=archive) as tar:
+            tar.extractall(dest, filter="data")  # repo content: no links out of dest
+    except (tarfile.TarError, OSError) as e:  # FilterError: a link or path out of dest
+        shutil.rmtree(dest, ignore_errors=True)
+        raise BranchExportError(f"branch '{branch}' cannot be written out: {e}") from None
     return commit
 
 

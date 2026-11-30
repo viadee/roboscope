@@ -20,9 +20,23 @@ logger = logging.getLogger("roboscope.execution")
 
 
 def branch_checkout(run: ExecutionRun) -> Path:
-    """Where a branch run's files live (#85): inside its output dir, so retention removes
-    them with the run and the failure digest can still read the tested sources."""
-    return Path(run.output_dir) / "checkout"
+    """Where a branch run's files live while it runs (#85). Outside the run's output dir,
+    so reports, their ZIP and retention never carry the source tree; the task removes it
+    when the run ends. The path stays known, so the failure digest can still make the
+    tested sources relative to it afterwards."""
+    from src.config import settings
+
+    return Path(settings.WORKSPACE_DIR) / ".branch-runs" / f"run_{run.id}"
+
+
+# Runs created by webhooks (batch) and schedules run the shared working copy, as before
+# #85; POST /runs refuses them a branch other than the default.
+WORKING_COPY_RUN_TYPES = (RunType.BATCH, RunType.SCHEDULED)
+
+
+def runs_own_branch(run: ExecutionRun, default_branch: str) -> bool:
+    """Whether the run executes its branch in its own checkout rather than the working copy."""
+    return run.run_type not in WORKING_COPY_RUN_TYPES and run.branch != default_branch
 
 
 def create_run(db: Session, data: RunCreate, user_id: int) -> ExecutionRun:

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import shutil
 import threading
 import uuid
 from datetime import UTC, datetime
@@ -20,7 +21,7 @@ from src.environments.models import Environment, EnvironmentPackage
 from src.environments.service import resolve_env_vars
 from src.environments.tasks import _is_browser_package
 from src.environments.venv_utils import check_rfbrowser_initialized
-from src.execution.models import ExecutionRun, RunnerType, RunStatus, RunType
+from src.execution.models import ExecutionRun, RunnerType, RunStatus
 from src.execution.runners.subprocess_runner import SubprocessRunner
 
 logger = logging.getLogger("roboscope.execution.tasks")
@@ -34,11 +35,11 @@ _active_runners_lock = threading.Lock()
 def _export_run_branch(run: ExecutionRun, repo) -> str:
     """#85 — the directory a run of a non-default branch executes in.
 
-    The branch is run as fetched from origin, in its own copy inside the run's output
-    dir; the shared working copy is not touched. A branch that cannot be fetched fails
-    the run (BranchExportError): silently running another branch would report a result
-    for code that was not tested. Only single runs (web UI, CLI) do this; scheduled and
-    webhook-triggered runs keep running the working copy, as before.
+    The branch is run as fetched from origin, in its own copy (`branch_checkout`,
+    removed when the run ends); the shared working copy is not touched. A branch that
+    cannot be fetched fails the run (BranchExportError): silently running another branch
+    would report a result for code that was not tested. Runs started through POST /runs
+    do this; scheduled and webhook-triggered runs keep running the working copy, as before.
     """
     from src.execution.service import branch_checkout
     from src.repos.service import BranchExportError, export_branch
@@ -47,7 +48,9 @@ def _export_run_branch(run: ExecutionRun, repo) -> str:
         raise BranchExportError(
             f"repository '{repo.name}' is not a Git repository; it has no branch '{run.branch}'"
         )
-    commit = export_branch(repo.local_path, run.branch, branch_checkout(run))
+    commit = export_branch(
+        repo.local_path, run.branch, branch_checkout(run), default_branch=repo.default_branch
+    )
     logger.info("run %d: branch %s at %s", run.id, run.branch, commit[:8])
     return str(branch_checkout(run))
 
@@ -431,7 +434,9 @@ def execute_test_run(run_id: int) -> dict:
                 return {"status": "error", "message": "Repository not found"}
 
             run_root = repo.local_path
-            if run.run_type == RunType.SINGLE and run.branch != repo.default_branch:
+            from src.execution.service import runs_own_branch
+
+            if runs_own_branch(run, repo.default_branch):
                 from src.repos.service import BranchExportError
 
                 try:
@@ -656,3 +661,7 @@ def execute_test_run(run_id: int) -> dict:
             with _active_runners_lock:
                 _active_runners.pop(run_id, None)
             runner.cleanup()
+            from src.execution.service import branch_checkout
+
+            # A branch run's own checkout (#85) ends with the run, whatever its outcome.
+            shutil.rmtree(branch_checkout(run), ignore_errors=True)
