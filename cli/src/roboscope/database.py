@@ -8,9 +8,11 @@ The guard (`check_step`, called by `session.execute` for every step):
   config files are refused: the addresses in them cannot be checked.
 - A statement that writes runs only when every target it may reach has `writes = true`.
   A statement reads when each of its statements starts like a query and names no writing
-  command outside string literals and comments.
-  ponytail: functions with side effects (`SELECT nextval(...)`) and Python run through
-  `Evaluate` are not seen; a read-only database account is the hard guarantee.
+  command outside string literals and comments. SQL that opens another database
+  (`ATTACH`, `dblink`, ...) is refused on every target.
+  ponytail: functions with side effects (`SELECT nextval(...)`), the contents of an SQL
+  script file and Python run through `Evaluate` are not seen; a read-only database
+  account is the hard guarantee.
 
 Data comes back like the web observer's: reduced on the far side into a Robot Framework
 variable, then fetched in pieces below the engine's string cap.
@@ -43,7 +45,8 @@ _RENAMED = {
 }  # fmt: skip
 # Custom connection parameters that would replace the address the guard checked.
 _OVERRIDE = re.compile(
-    r"database|db|dbname|dsn|host|hostaddr|hostname|server|port|service_name|path|uri|url",
+    r"database|db|dbname|dsn|host|hostaddr|hostname|server|port|service_name|path|uri|url"
+    r"|\w*file|\w*socket",  # pymysql's read_default_file= and unix_socket= replace the host
     re.IGNORECASE,
 )
 _SQL_ARGS = {"select_statement", "selectStatement", "sql_string", "sqlString"}
@@ -62,8 +65,15 @@ _KINDS = {
 }
 _NAMED = re.compile(r"([A-Za-z_]\w*)=(.*)", re.DOTALL)
 _VARIABLE = re.compile(r"[$@&%]\{")
-_LITERAL = re.compile(
-    r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|\[[^\]]*\]|--[^\n]*|/\*.*?\*/", re.DOTALL
+# String literals, quoted names and comments, read once as standard SQL and once with
+# backslash escapes (MySQL, Postgres E'...'): a statement reads only if it reads both ways.
+_QUOTED = r"\"(?:[^\"]|\"\")*\"|`[^`]*`|\[[^\]]*\]|--[^\n]*|/\*.*?\*/"
+_LITERALS = [
+    re.compile(rf"'(?:{chars})*'|{_QUOTED}", re.DOTALL) for chars in (r"[^']|''", r"[^'\\]|''|\\.")
+]
+# Reaches another database, whatever the target allows.
+_ELSEWHERE = re.compile(
+    r"\b(attach|dblink\w*|openrowset|opendatasource|openquery|load_extension)\b", re.IGNORECASE
 )
 _READ = re.compile(r"(select|with|values|explain|show|describe|desc)\b", re.IGNORECASE)
 _WRITE = re.compile(
@@ -110,9 +120,13 @@ def is_query(keyword):
 def check_step(keyword, args, resolve, handle):
     """Raise targets.Refused unless the step may run. For a connect, return the
     connection it makes as `{alias: {"target", "module"}}`."""
+
+    def value(arg):
+        return (resolve(arg) or arg) if arg is not None and _VARIABLE.search(arg) else arg
+
     kind = _KINDS.get(_normal(keyword))
     if kind is None:
-        if "keyword" in _normal(keyword) and any(_KINDS.get(_normal(a)) for a in args):
+        if "keyword" in _normal(keyword) and any(_KINDS.get(_normal(value(a))) for a in args):
             raise targets.Refused(
                 "run database keywords as steps of their own, not through "
                 f"{keyword}, so the guard can check them"
@@ -124,14 +138,16 @@ def check_step(keyword, args, resolve, handle):
             "db_host and db_port (db_name for sqlite3)."
         )
 
-    def value(arg):
-        return (resolve(arg) or arg) if arg is not None and _VARIABLE.search(arg) else arg
-
     positional, named = _split(args)
     if kind == "connect":
         return _connect(positional, named, value)
     sql = next((named[k] for k in _SQL_ARGS if k in named), positional[0] if positional else None)
     sql = value(sql)
+    if sql is not None and any(_ELSEWHERE.search(lit.sub(" ", sql)) for lit in _LITERALS):
+        raise targets.Refused(
+            f"`{sql[:80]}` reaches a database that is not in {targets.MAP}. Connect to each "
+            "database with Connect To Database, or stop and ask the user."
+        )
     if kind == "write":
         what = keyword
     elif sql is not None and not reads_only(sql):
@@ -164,7 +180,10 @@ def _split(args):
 
 
 def reads_only(sql):
-    code = _LITERAL.sub(" ", sql)
+    return all(_reads(literals.sub(" ", sql)) for literals in _LITERALS)
+
+
+def _reads(code):
     statements = [s.strip() for s in code.split(";") if s.strip()]
     return bool(statements) and all(_READ.match(s) and not _WRITE.search(s) for s in statements)
 

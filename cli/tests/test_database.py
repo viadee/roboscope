@@ -43,6 +43,7 @@ def roboscope(tmp_path):
         "ROBOSCOPE_ENGINE": "standin_engine",
         "PYTHONPATH": str(TESTS_DIR),
         "STANDIN_DB": str(tmp_path / "orders.db"),
+        "KW": "Execute Sql String",
     }
 
     def run(*args):
@@ -151,8 +152,14 @@ def test_writing_statement_on_a_read_only_target_is_refused(roboscope, tmp_path)
         assert "Stop and ask the user" in result.stderr and "writes = true" in result.stderr
     assert count(tmp_path / "orders.db") == 300
 
+    # A string read with backslash escapes hides nothing.
+    hidden = roboscope("step", "Query", "SELECT E'\\''; DELETE FROM orders; -- '")
+    assert hidden.returncode == 2 and "read-only" in hidden.stderr
+
     wrapped = roboscope("step", "Run Keyword And Return Status", "Execute Sql String", "x")
     assert wrapped.returncode == 2 and "steps of their own" in wrapped.stderr
+    env_wrapped = roboscope("step", "Run Keyword", "%{KW}", "DELETE FROM orders")
+    assert env_wrapped.returncode == 2 and "steps of their own" in env_wrapped.stderr
 
     # Reading statements run, also when they mention a write in a string or a comment.
     for sql in [
@@ -173,6 +180,12 @@ def test_with_write_permission_clean_up_statements_work(roboscope, tmp_path):
     assert count(tmp_path / "orders.db") == 10
     listing = roboscope("targets").stdout
     assert listing == "orders-db  database  ?  ?  file:orders.db  writes allowed\n"
+
+    # Writes stay inside the target: no statement opens another database.
+    for sql in ["ATTACH DATABASE 'prod.db' AS p", "SELECT * FROM dblink('host=db.prod', 'x')"]:
+        result = roboscope("step", "Execute Sql String", sql)
+        assert result.returncode == 2 and "reaches a database" in result.stderr, sql
+    assert roboscope("step", "Query", "SELECT 'attach me' AS note").returncode == 0
 
 
 def test_a_write_reaching_a_read_only_connection_is_refused(roboscope, tmp_path):
@@ -222,6 +235,10 @@ def test_connect_only_to_a_database_target_address(roboscope, tmp_path):
 
     for step, reason in [
         (("Connect To Database", "sqlite3", "orders.db", "database=prod.db"), "database="),
+        (
+            ("Connect To Database", "pymysql", "o", "db_host=db.test.local", "read_default_file=x"),
+            "=",
+        ),
         (("Connect To Database", "config_file=prod.cfg"), "config file"),
         (("Connect To Database Using Custom Params", "sqlite3", "database='x'"), "hides"),
         (("Connect To Database Using Custom Connection String", "psycopg2", "x"), "hides"),

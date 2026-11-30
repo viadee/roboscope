@@ -85,9 +85,11 @@ def test_trigger_on_the_site_and_verify_in_the_database_in_one_session(tmp_path)
         page = roboscope("observe", "--session", "both")
         assert page.returncode == 0, page.stderr
         textbox = next(line for line in page.stdout.splitlines() if "Customer" in line)
-        button = next(line for line in page.stdout.splitlines() if "Place order" in line)
+        assert 'button "Place order"' in page.stdout
         step("Fill Text", textbox.split("  ")[1], "Ada Lovelace")
-        step("Click", button.split("  ")[1])
+        # Enter submits the form. `Click` waits for a stable element and times out in this
+        # headless rf-mcp 0.36 session, also without roboscope in between.
+        step("Press Keys", textbox.split("  ")[1], "Enter")
         step("Get Text", "body", "contains", "Order saved")
 
         rows = step("Query", "SELECT customer, amount FROM orders WHERE customer = 'Ada Lovelace'")
@@ -97,3 +99,4 @@ def test_trigger_on_the_site_and_verify_in_the_database_in_one_session(tmp_path)
     finally:
         roboscope("session", "close", "both")
         server.shutdown()
+        server.server_close()
