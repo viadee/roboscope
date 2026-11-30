@@ -10,6 +10,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 URL_VAR = "ROBOSCOPE_URL"
 TOKEN_VAR = "ROBOSCOPE_TOKEN"
@@ -36,6 +37,8 @@ def _send(path, data=None):
         raise ServerError(f"server mode needs {URL_VAR} and {TOKEN_VAR} in the environment")
     if not base.startswith(("http://", "https://")):
         raise ServerError(f"{URL_VAR} must start with http:// or https://")
+    # Messages name the server without any user:password@ in ROBOSCOPE_URL.
+    shown = urlsplit(base)._replace(netloc=urlsplit(base).netloc.rpartition("@")[2]).geturl()
     request = urllib.request.Request(f"{base.rstrip('/')}/api/v1/{path}", data=data)
     if data is not None:
         request.add_header("Content-Type", "application/json")
@@ -47,10 +50,10 @@ def _send(path, data=None):
     except urllib.error.HTTPError as err:
         raise ServerError(f"server refused ({err.code}): {_detail(err)}") from None
     except (urllib.error.URLError, OSError) as err:
-        raise ServerError(f"cannot reach {base}: {getattr(err, 'reason', err)}") from None
+        raise ServerError(f"cannot reach {shown}: {getattr(err, 'reason', err)}") from None
     except ValueError:
         raise ServerError(
-            f"{base} did not answer with JSON; is {URL_VAR} a RoboScope server?"
+            f"{shown} did not answer with JSON; is {URL_VAR} a RoboScope server?"
         ) from None
 
 

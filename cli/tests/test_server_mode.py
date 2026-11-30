@@ -67,3 +67,17 @@ def test_unreachable_server_is_one_line(tmp_path):
     assert result.stderr.startswith("roboscope failures: cannot reach http://127.0.0.1:9")
     assert result.stderr.count("\n") == 1
     assert "rbs_secret" not in result.stderr
+
+
+def test_credentials_in_the_server_url_are_never_printed():
+    env = {
+        **os.environ,
+        "ROBOSCOPE_URL": "http://alice:pw-in-url@127.0.0.1:9",
+        "ROBOSCOPE_TOKEN": "rbs_secret",
+    }
+
+    result = roboscope("failures", "--run", "7", env=env)
+
+    assert result.returncode == 2
+    assert result.stderr.startswith("roboscope failures: cannot reach http://127.0.0.1:9")
+    assert "pw-in-url" not in result.stderr and "alice" not in result.stderr
