@@ -104,7 +104,7 @@ Backend (mutmut, `--rerun-all`, all 25 configured modules, 2517 mutants in one o
 | `src/debug/output_xml_walker.py` | 47 | 28 | 63 % |
 | `src/recording/v2_payload_translator.py` | 100 | 61 | 62 % |
 | `src/ai/patch_extractor.py` | 17 | 11 | 61 % |
-| `src/execution/resolver.py` | 92 | 63 | 59 % |
+| `src/execution/resolver.py` (since moved to `cli/src/roboscope/run_resolver.py`, no longer mutated) | 92 | 63 | 59 % |
 | `src/recording/selector_synthesis.py` | 156 | 125 | 56 % |
 | `src/execution/modifiers/registry.py` | 83 | 74 | 53 % |
 | `src/ai/encryption.py` | 3 | 3 | 50 % |

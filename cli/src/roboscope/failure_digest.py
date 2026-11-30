@@ -36,11 +36,20 @@ MAX_TESTS_NAMED = 4
 MAX_CHAIN = 4
 MAX_ARGS = 4
 MAX_SCREENSHOTS = 3
+MAX_ERRORS = 5
 MESSAGE_LINES = 2
 ARG_CHARS = 60
 # Characters per rendered line of one cause. With indentation and newlines a cause
 # stays under ~650 characters (~160 tokens) in the worst case; typical is well under.
-WIDTH = {"head": 100, "also": 70, "chain": 120, "locator": 70, "message": 80, "screenshot": 80}
+WIDTH = {
+    "error": 150,
+    "head": 100,
+    "also": 70,
+    "chain": 120,
+    "locator": 70,
+    "message": 80,
+    "screenshot": 80,
+}
 
 _LOCATOR_SHAPE = re.compile(r"^(\(?//|[#\[]|\.[\w-]|[\w -]+[=:](?!//)\S)|\s>>\s")
 _VARIABLE = re.compile(r"^[$@&%]\{.*\}$")
@@ -61,12 +70,21 @@ def build(output_xml):
     shown, hidden = ordered[:MAX_CAUSES], ordered[MAX_CAUSES:]
     log = output_xml.parent / "log.html"
     stats = result.statistics.total
+    # Errors outside any test (a library or resource that fails to import, invalid data):
+    # robot reports them in output.xml's <errors>, and the tests may still pass.
+    errors = [m.message.strip().splitlines()[0] for m in result.errors if m.level == "ERROR"]
     return {
         "tests": stats.total,
         "failed": stats.failed,
+        "skipped": stats.skipped,
         "log": str(log) if log.exists() else None,
+        "errors": errors[:MAX_ERRORS],
         "causes": shown,
-        "omitted": {"causes": len(hidden), "tests": sum(c["count"] for c in hidden)},
+        "omitted": {
+            "causes": len(hidden),
+            "tests": sum(c["count"] for c in hidden),
+            "errors": len(errors[MAX_ERRORS:]),
+        },
         "heals": heal_suggestions.collect(output_xml, result),
     }
 
@@ -212,9 +230,16 @@ def render(digest):
     if digest["failed"]:
         n = len(digest["causes"]) + digest["omitted"]["causes"]
         head += f", {n} cause{'' if n == 1 else 's'}"
+    errors = digest.get("errors", [])  # absent from a server older than this field
+    if errors:
+        n = len(errors) + digest["omitted"]["errors"]
+        head += f", {n} error{'' if n == 1 else 's'}"
     out = [head]
     if digest["log"]:
         out.append(f"log: {digest['log']}")
+    out += ["error: " + _clip_left(e, WIDTH["error"]) for e in errors]
+    if errors and digest["omitted"]["errors"]:
+        out.append(f"+{digest['omitted']['errors']} more errors not shown")
     for i, cause in enumerate(digest["causes"], 1):
         count = f"{cause['count']}x " if cause["count"] > 1 else ""
         where = _where(cause["source"], cause["line"]) + "  " if cause["source"] else ""

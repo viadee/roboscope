@@ -6,6 +6,7 @@ only (path, tags, variables, dry run); no freeform robot options. Every run writ
 to the same directory, so the last run is always at OUTPUT_DIR.
 """
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -62,25 +63,26 @@ def _run(args):
         print(f"roboscope run: {err}", file=sys.stderr)
         return 2
     output = OUTPUT_DIR / "output.xml"
-    output.unlink(missing_ok=True)  # a stale file must not pass for this run's result
+    shutil.rmtree(OUTPUT_DIR, ignore_errors=True)  # nothing stale may pass for this run
     argv = build_robot_argv(spec, python=sys.executable, output_dir=str(OUTPUT_DIR))
     # Captured, never inherited: robot's console output would bypass the secret mask.
     done = subprocess.run(argv, capture_output=True, text=True, check=False)
     try:
         digest = failure_digest.build(output)
     except (DataError, OSError):
-        errors = (done.stderr or done.stdout).strip().splitlines()[:ERROR_LINES]
+        lines = (done.stderr or done.stdout).strip().splitlines()
+        errors = [line for line in lines if not line.startswith("Try --help")][:ERROR_LINES]
         print("roboscope run: robot did not run:", *errors, sep="\n    ", file=sys.stderr)
         return 2
     digest["output"] = str(output)
     digest["dry_run"] = args.dryrun
+    red = bool(digest["failed"] or digest["errors"])
     head = "dry run: " if args.dryrun else ""
-    if digest["failed"]:
+    if red or args.json:
         failure_digest.show(digest, args.json, head=head)
-        return 1
-    if args.json:
-        failure_digest.show(digest, as_json=True)
     else:
-        n = digest["tests"]
-        print(f"{head}{n} test{'' if n == 1 else 's'} passed  output: {output}")
-    return 0
+        passed, skipped = digest["tests"] - digest["skipped"], digest["skipped"]
+        line = f"{head}{passed} test{'' if passed == 1 else 's'} passed"
+        line += f", {skipped} skipped" if skipped else ""
+        print(f"{line}  output: {output}")
+    return 1 if red else 0

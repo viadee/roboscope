@@ -92,6 +92,36 @@ def test_clean_dry_run_prints_one_short_line(tmp_path):
     assert result.stdout == "dry run: 2 tests passed  output: .roboscope/run/output.xml\n"
 
 
+def test_errors_robot_reports_outside_tests_make_the_run_red(tmp_path):
+    write(
+        tmp_path,
+        """\
+        *** Settings ***
+        Library    NoSuchLib
+
+        *** Test Cases ***
+        Passes
+            Log    ok
+        """,
+    )
+
+    for extra in [(), ("--dryrun",)]:
+        result = roboscope(tmp_path, "run", "suite.robot", *extra)
+
+        assert result.returncode == 1, result.stdout
+        assert "0 of 1 tests failed, 1 error" in result.stdout
+        assert "No module named 'NoSuchLib'" in result.stdout
+
+
+def test_skipped_tests_are_not_counted_as_passed(tmp_path):
+    write(tmp_path, SUITE.split("\nFails")[0] + "\nSkipped\n    Skip    later\n")
+
+    result = roboscope(tmp_path, "run", "suite.robot")
+
+    assert result.returncode == 0
+    assert result.stdout.startswith("1 test passed, 1 skipped  output:")
+
+
 def test_tags_and_variables_select_and_feed_the_run(tmp_path):
     write(
         tmp_path,
