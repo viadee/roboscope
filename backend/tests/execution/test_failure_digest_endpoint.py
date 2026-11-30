@@ -174,6 +174,47 @@ def test_run_without_output_xml_is_404(client, db_session, team_run, admin_user)
     assert "output.xml" in resp.json()["detail"]
 
 
+def test_digest_masks_the_run_environments_secret_values(
+    client, db_session, tmp_path, team_run, admin_user
+):
+    from src.encryption import encrypt_value
+    from src.environments.models import Environment, EnvironmentVariable
+
+    secret = "s3cr3t-Pa55word"
+    env = Environment(name="team", created_by=admin_user.id)
+    db_session.add(env)
+    db_session.flush()
+    db_session.add_all(
+        [
+            EnvironmentVariable(
+                environment_id=env.id, key="SHOP_PW", value=encrypt_value(secret), is_secret=True
+            ),
+            EnvironmentVariable(environment_id=env.id, key="SHOP_USER", value="buyer"),
+        ]
+    )
+    suite = tmp_path / "secret" / "login.robot"
+    suite.parent.mkdir()
+    suite.write_text(
+        "*** Test Cases ***\nLogin Works\n    Should Be Equal    buyer:%{SHOP_PW}    guess\n"
+    )
+    out = tmp_path / "runs" / "secret"
+    subprocess.run(
+        [sys.executable, "-m", "robot", "--outputdir", str(out), str(suite)],
+        check=False,
+        capture_output=True,
+        env={**os.environ, "SHOP_PW": secret},
+    )
+    team_run.environment_id = env.id
+    team_run.output_dir = str(out)
+    db_session.flush()
+
+    resp = client.get(ENDPOINT.format(team_run.id), headers=auth_header(admin_user))
+
+    assert resp.status_code == 200, resp.text
+    assert secret not in resp.text
+    assert "buyer:*** != guess" in resp.text  # a non-secret value stays readable
+
+
 @pytest.fixture
 def server(client):
     """The app (with the test DB from `client`) on a real localhost port."""

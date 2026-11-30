@@ -520,7 +520,39 @@ def get_run_failure_digest(
     for item, key in places:
         if item[key] and Path(item[key]).is_relative_to(checkout):
             item[key] = str(Path(item[key]).relative_to(checkout))
-    return digest
+    return _mask_secrets(digest, _secret_values(db, run.environment_id))
+
+
+def _secret_values(db: Session, environment_id: int | None) -> list[str]:
+    """Plaintext values of the environment's `is_secret` variables: the CLI can mask only
+    names its own target map declares, so the server masks the team's secrets."""
+    if environment_id is None:
+        return []
+    from src.environments.models import EnvironmentVariable
+    from src.environments.service import decrypt_variable_value
+
+    rows = db.execute(
+        select(EnvironmentVariable).where(
+            EnvironmentVariable.environment_id == environment_id,
+            EnvironmentVariable.is_secret.is_(True),
+        )
+    ).scalars()
+    return [decrypt_variable_value(v) for v in rows]
+
+
+def _mask_secrets(value, secrets: list[str]):
+    """Every string in a JSON-shaped value with the secrets masked (keys stay as they are)."""
+    if not secrets:
+        return value
+    from roboscope.masking import mask_values
+
+    if isinstance(value, str):
+        return mask_values(value, secrets)
+    if isinstance(value, dict):
+        return {k: _mask_secrets(v, secrets) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_secrets(v, secrets) for v in value]
+    return value
 
 
 class HealPatchApplyResponse(BaseModel):

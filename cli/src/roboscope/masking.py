@@ -43,6 +43,13 @@ def _patterns():
     return _compile(frozenset(values))
 
 
+def mask_values(text, values):
+    """`text` with the given secret values masked, cut-off forms included. For a caller
+    that knows the secrets itself rather than from this environment (the server)."""
+    pattern = _compile(frozenset(set(values) - {None, ""}))
+    return pattern.sub(MASK, text) if pattern else text
+
+
 @functools.cache
 def _compile(values):
     # ponytail: masks line by line, so a secret containing a newline is not found, and a
