@@ -116,7 +116,7 @@ mkdir -p "$DIST/wheels"
 
 # Helper: extract dependencies from pyproject.toml (works with Python 3.10+)
 _read_deps() {
-  cd "$ROOT/backend"
+  cd "${1:-$ROOT/backend}"
   python3 -c "
 import pathlib
 try:
@@ -163,6 +163,9 @@ REQ_FILE="$DEPS_FILE"
 # distribution `robotframework-roboscope` (ADR-0004), built the same way.
 PIPDL_REQ_FILE=$(mktemp)
 grep -v '^robotframework-roboscope' "$REQ_FILE" > "$PIPDL_REQ_FILE"
+# Stripping the CLI line also drops its own pins (e.g. rf-mcp's upper bound),
+# so download its dependencies explicitly or the --no-index install misses them.
+(_read_deps "$ROOT/cli") >> "$PIPDL_REQ_FILE"
 
 # Download platform-specific binary wheels
 for pyver in 3.10 3.11 3.12 3.13 3.14; do

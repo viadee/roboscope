@@ -7,8 +7,8 @@ failure digest works on a real output.xml produced here.
 
 import io
 
-from robot import run
 from roboscope.failure_digest import build
+from robot import run
 
 SUITE = """\
 *** Test Cases ***
