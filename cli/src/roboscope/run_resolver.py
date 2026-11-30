@@ -1,5 +1,8 @@
 """Single source of truth for building the ``robot`` command line.
 
+Pure module shared with the server (ADR-0004): the backend runners and gate and
+``roboscope run`` all import it from here. Standard library only.
+
 Story EXEC.1 (Epic EXEC). Both the subprocess and Docker runners build their
 ``robot`` invocation through :func:`build_robot_argv` here, so the argument
 sequence can never drift between runners and validation happens in exactly one

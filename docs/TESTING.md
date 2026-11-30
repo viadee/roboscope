@@ -47,7 +47,7 @@ literally named `src`, which this backend is.
 
 ```bash
 make mutation-backend                                     # all configured modules (minutes)
-cd backend && .venv/bin/mutmut run --paths-to-mutate src/execution/resolver.py --rerun-all
+cd backend && .venv/bin/mutmut run --paths-to-mutate src/encryption.py --rerun-all
 cd backend && .venv/bin/mutmut results                    # summary
 cd backend && .venv/bin/mutmut show <id>                  # the surviving diff
 cd backend && .venv/bin/mutmut html && open html/index.html

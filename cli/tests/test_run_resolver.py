@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.execution.resolver import (
+from roboscope.run_resolver import (
     AdvancedArgError,
     build_robot_argv,
     resolve_run_spec,
