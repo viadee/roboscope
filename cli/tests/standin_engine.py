@@ -43,7 +43,7 @@ def step(handle, keyword, args):
         if "${" in args[0]:
             return {"status": "FAIL", "error": "Variable not found."}
         out = re.sub(r"%\{(\w+)\}", lambda m: os.environ[m.group(1)], args[0])
-        return {"status": "PASS", "output": out, "length": len(out)}
+        return {"status": "PASS", "output": out[:1000], "length": len(out)}  # rf-mcp caps
     if keyword in ("Go To", "Click", "Connect"):  # library keywords that touch a target
         return {"status": "PASS", "output": None, "length": 0}
     return {"status": "FAIL", "error": f"No keyword with name '{keyword}' found."}

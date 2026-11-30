@@ -142,7 +142,14 @@ def execute(engine, handle, keyword, args):
 
     def resolve(arg):
         r = engine.step(handle, "Replace Variables", [arg])
-        return r["output"] if r["status"] == "PASS" else None
+        if r["status"] != "PASS":
+            return None
+        if r["length"] > len(r["output"] or ""):
+            raise targets.Refused(
+                f"an argument is {r['length']} characters long once resolved, too long to "
+                "check for addresses. Stop and ask the user."
+            )
+        return r["output"]
 
     targets.check_step(keyword, args, resolve)
     return engine.step(handle, keyword, args)

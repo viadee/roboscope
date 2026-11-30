@@ -7,15 +7,20 @@ it with `tomllib`; `roboscope targets add` appends tables as text, so a human's 
 and layout survive.
 
 The guard (`check_step`) decides before a step runs whether it may touch a target:
-- BuiltIn keywords that run no other keyword, evaluate no Python and import nothing
-  touch no target and always run, with or without a target map.
+- BuiltIn keywords that run no other keyword, evaluate no Python (no `Evaluate`, no
+  `Should Be True`, no `... If`, no inline `${{ }}`) and import nothing touch no target
+  and always run, with or without a target map.
 - Every other step needs a target map, and every address in its arguments must be an
   allowed address of some target. Arguments that use variables are checked as the
-  engine resolves them.
+  engine resolves them; inline Python in such a step is refused.
+
+What it cannot see: an address that is not in the arguments (a link clicked on an allowed
+page, a redirect, a keyword from a resource file that opens its own address), and a bare
+`name.domain` passed positionally (`Connect To Database  ...  db.prod  5432`), which looks
+like a CSS locator or a file name. Named arguments (`db_host=`, `url=`) and URLs are seen.
 """
 
 import argparse
-import fnmatch
 import functools
 import json
 import os
@@ -34,13 +39,18 @@ HEADER = """\
 #   technology  web, database, api, ...         access  the agreed access approach
 #   library     the Robot Framework library      secrets NAMES of environment variables
 #   addresses   the only addresses a session may touch: host, host:port or a URL;
-#               * matches part of a host name; a port, or a scheme without a port,
-#               limits the port; paths are ignored.
+#               * matches within one part of a host name; a port, or a scheme without
+#               a port, limits the port; paths are ignored.
 """
 FIELDS = ["technology", "access", "library", "addresses", "secrets"]
 
-# An address inside any argument: a URL with a host. `jdbc:postgresql://h` counts too.
-_URL = re.compile(r"[a-z][a-z0-9+.-]*://[^\s'\"<>`]+", re.IGNORECASE)
+# An address inside any argument: a URL with a host. `jdbc:postgresql://h` counts too, and
+# so do the forms a browser also accepts for web URLs: `https:host`, `https:\\host`.
+_URL = re.compile(
+    r"[a-z][a-z0-9+.-]*:[/\\]{2}[^\s'\"<>`]+|(?<![a-z0-9+.-])(?:https?|wss?):[^\s'\"<>`]+",
+    re.IGNORECASE,
+)
+_WEB_SCHEME = re.compile(r"^((?:https?|wss?):)/*", re.IGNORECASE)
 # A named argument whose name says it holds an address: host=, db_host=, remote_url=, ...
 _NAMED = re.compile(r"([A-Za-z_]\w*)=(.+)", re.DOTALL)
 _ADDRESS_NAME = re.compile(r"host|url|uri|server|address|endpoint|dsn", re.IGNORECASE)
@@ -52,6 +62,7 @@ _DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
 _TOUCHES_TARGETS = re.compile(
     r"runkeyword|waituntilkeywordsucceeds|repeatkeyword|evaluate|callmethod|import"
     r"|reloadlibrary|setlibrarysearchorder"
+    r"|shouldbetrue|shouldnotbetrue|if$|unless$"  # evaluate their conditions as Python
 )
 
 NO_MAP = (
@@ -89,7 +100,17 @@ def load():
             value = target.get(key, [])
             if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
                 raise MapError(f'{MAP}: {name}.{key} must be a list of strings, like ["a"]')
+        for address in target.get("addresses", []):
+            if not _readable(address):
+                raise MapError(f"{MAP}: {name}.addresses: {address!r} is not an address")
     return data
+
+
+def _readable(address):
+    try:
+        return bool(_host_port(address)[0])
+    except ValueError:
+        return False
 
 
 def secret_names():
@@ -126,29 +147,44 @@ def _normal(keyword):
 def check_step(keyword, args, resolve):
     """Raise Refused unless the step may run. `resolve(arg)` returns the argument with its
     variables resolved by the engine, or None when they cannot be resolved."""
-    if _normal(keyword) in _builtin_without_targets():
+    inline_python = any("${{" in arg for arg in args)  # runs inside any keyword
+    if _normal(keyword) in _builtin_without_targets() and not inline_python:
         return
     data = load()
     if data is None:
         raise Refused(NO_MAP.format(map=MAP))
+    if inline_python and _normal(keyword) not in _builtin_without_targets():
+        # It cannot be resolved ahead without running it twice.
+        raise Refused(
+            "inline Python ${{ }} in a step that may touch a target cannot be checked for "
+            "addresses. Write the value literally or as a variable; if that is not possible, "
+            "stop and ask the user."
+        )
     allowed = [_host_port(a) for t in data.values() for a in t.get("addresses", [])]
     for arg in args:
-        # Inline Python (`${{ }}`) is not resolved ahead: it would run twice.
         if _VARIABLE.search(arg) and "${{" not in arg:
             arg = resolve(arg) or arg
         for address in _addresses(arg):
-            host, port = _host_port(address)
+            try:
+                host, port = _host_port(address)
+            except ValueError:
+                host, port = address, None  # unreadable: matches no allowed address
             if host and not any(
-                fnmatch.fnmatchcase(host, h) and p in (None, port) for h, p in allowed
+                _host_matches(host, h) and (None in (p, port) or p == port) for h, p in allowed
             ):
                 raise Refused(FOREIGN.format(address=address, map=MAP))
+
+
+def _host_matches(host, pattern):
+    # `*` stays within one part of a host name: `*.test.local` never matches `a.b.test.local`
+    return re.fullmatch(re.escape(pattern).replace(r"\*", "[^.]*"), host) is not None
 
 
 def _addresses(arg):
     found = _URL.findall(arg)
     named = _NAMED.fullmatch(arg)
     value = named.group(2) if named else arg
-    if "://" not in value and (
+    if not _URL.search(value) and (
         (named and _ADDRESS_NAME.search(named.group(1))) or _BARE.fullmatch(value)
     ):
         found.append(value)
@@ -156,13 +192,12 @@ def _addresses(arg):
 
 
 def _host_port(address):
-    """(host, port) of an address; port is None when the address leaves it open."""
+    """(host, port) of an address as a browser reads it; port is None when the address
+    leaves it open. Raises ValueError for an address that cannot be read."""
+    # Browsers read `\` as `/` and accept `https:host` without slashes.
+    address = _WEB_SCHEME.sub(r"\1//", address.replace("\\", "/"))
     parts = urlsplit(address if "://" in address else f"//{address}")
-    try:
-        port = parts.port
-    except ValueError:
-        port = None
-    return parts.hostname, port or _DEFAULT_PORTS.get(parts.scheme)
+    return parts.hostname, parts.port or _DEFAULT_PORTS.get(parts.scheme)
 
 
 # --- commands ---------------------------------------------------------------------
@@ -181,10 +216,10 @@ def register(commands):
     actions = p.add_subparsers(dest="action")
     p.set_defaults(func=run, command=_read)
     add = actions.add_parser(
-        "add",
-        help=f"add a target to {MAP}; change or remove one by editing the file",
-        parents=[as_json],
+        "add", help=f"add a target to {MAP}; change or remove one by editing the file"
     )
+    # SUPPRESS: a `--json` given before `add` must survive the subcommand's default.
+    add.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print JSON")
     add.add_argument("name", type=_name)
     add.add_argument("--technology", help="web, database, api, ...")
     add.add_argument("--access", help="the access approach agreed with the user")
@@ -194,7 +229,7 @@ def register(commands):
         help="an address the agent may touch (repeat for several)",
     )  # fmt: skip
     add.add_argument(
-        "--secret", action="append", dest="secrets",
+        "--secret", action="append", dest="secrets", type=_secret,
         help="NAME of an environment variable holding a secret (repeat for several)",
     )  # fmt: skip
     add.set_defaults(command=_add)
@@ -216,8 +251,14 @@ def _name(value):
     return value
 
 
+def _secret(value):
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
+        raise argparse.ArgumentTypeError(f"{value!r} is not an environment variable name")
+    return value
+
+
 def _address(value):
-    if not _host_port(value)[0]:
+    if not _readable(value):
         raise argparse.ArgumentTypeError(f"{value!r} is not a host, host:port or URL")
     return value
 
@@ -243,7 +284,7 @@ def _add(args):
         raise MapError(f"{args.name} is already in {MAP}; edit the file to change it")
     target = {k: getattr(args, k) for k in FIELDS if getattr(args, k)}
     old = MAP.read_text(encoding="utf-8") if MAP.exists() else HEADER
-    table = "".join(f"{k} = {json.dumps(v)}\n" for k, v in target.items())
+    table = "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in target.items())
     text = f"{old.rstrip()}\n\n[{args.name}]\n{table}"
     try:
         tomllib.loads(text)

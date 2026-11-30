@@ -221,3 +221,75 @@ def test_arguments_with_variables_are_checked_as_the_engine_resolves_them(robosc
     refused = roboscope("step", "Go To", "%{PROD_URL}/login")
     assert refused.returncode == 2
     assert refused.stderr.startswith("error: https://shop.prod.example/login is not an allowed")
+
+    # A value the engine returns shortened cannot be checked.
+    env["PAD"] = "x" * 5000
+    long = roboscope("step", "Go To", "%{PAD} https://shop.test.local")
+    assert long.returncode == 2 and "too long to check" in long.stderr
+
+
+def test_python_inside_a_step_needs_a_target_map_and_is_not_guessed_at(roboscope):
+    roboscope("session", "start")
+    # BuiltIn keywords that evaluate Python can open connections: they need a map.
+    for step in [
+        ("Should Be True", "__import__('urllib.request')"),
+        ("Set Variable If", "True", "a", "b"),
+        ("Set Variable", "${{ 1 + 1 }}"),
+    ]:
+        result = roboscope("step", *step)
+        assert result.returncode == 2 and "no target map" in result.stderr, step
+
+    add_shop(roboscope)
+    result = roboscope("step", "Go To", "${{ 'https://' + 'evil.example' }}")
+    assert result.returncode == 2 and "inline Python" in result.stderr
+
+
+def test_addresses_are_read_as_a_browser_reads_them(roboscope):
+    add_shop(roboscope)
+    roboscope("targets", "add", "db", "--address", "postgresql://db.internal:5432")
+    roboscope("session", "start")
+
+    for address in [
+        "http://evil.example\\@shop.test.local",
+        "https:evil.example",
+        "https:\\\\evil.example",
+        "http://[bad",
+    ]:
+        result = roboscope("step", "Go To", address)
+        assert result.returncode == 2 and "Stop and ask" in result.stderr, address
+    # `*` matches within one part of a host name only.
+    assert roboscope("step", "Go To", "https://x.y.cdn.test.local").returncode == 2
+    # An address without a port matches a map address with one: the host decides.
+    assert roboscope("step", "Connect", "db_host=db.internal").returncode == 0
+
+
+def test_a_map_with_an_unusable_address_is_rejected(roboscope, tmp_path):
+    (tmp_path / "targets.toml").write_text('[shop]\naddresses = ["http://"]\n')
+
+    result = roboscope("targets")
+    assert result.returncode == 2
+    assert "shop.addresses" in result.stderr and "http://" in result.stderr
+
+
+def test_targets_add_takes_json_on_either_side_and_unicode(roboscope, tmp_path):
+    out = roboscope("targets", "--json", "add", "crm", "--access", "UI 🙂").stdout
+    assert json.loads(out) == {"crm": {"access": "UI 🙂"}}
+    assert roboscope("targets", "add", "erp", "--secret", "not a name").returncode == 2
+
+
+def test_only_session_execute_runs_keywords_in_the_engine():
+    # Every keyword the CLI runs passes the guard rail; observers included (#77).
+    import ast
+
+    import roboscope as package
+
+    calls = [
+        f"{path.name}:{node.lineno}"
+        for path in Path(package.__file__).parent.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "step"
+        and ast.unparse(node.func.value) == "engine"
+    ]
+    assert len(calls) == 2 and all(c.startswith("session.py:") for c in calls), calls
