@@ -86,8 +86,8 @@ def collect(output_xml, result):
     return {
         "confirmed": sum(e["outcome"] == "confirmed" for e in entries),
         "suspect": sum(e["outcome"] == "suspect" for e in entries),
-        "entries": entries[:MAX_HEALS],
-        "omitted": len(entries[MAX_HEALS:]),
+        "entries": entries,  # all of them, so `apply` sees every one; see `trim`
+        "omitted": 0,
     }
 
 
@@ -131,8 +131,9 @@ def _files(result):
         calls.visit(model)
         seen[path] = calls.found
         for name in calls.resources:
-            candidate = path.parent / name
-            if candidate.is_file():
+            name = name.replace("${CURDIR}", str(path.parent))
+            candidate = path.parent / name  # an absolute name replaces the parent
+            if "{" not in name and candidate.is_file():
                 todo.append(candidate)
     return seen
 
@@ -143,7 +144,7 @@ class _Calls(ModelVisitor):
         self.resources = []
 
     def visit_ResourceImport(self, node):
-        if node.name and "{" not in node.name:
+        if node.name:
             self.resources.append(node.name)
 
     def visit_KeywordCall(self, node):
@@ -194,10 +195,10 @@ def _locate(entry, files):
 
 
 def _drop_conflicts(entries):
-    """Two different swaps for the same call: apply neither."""
+    """Different swaps for the same call, confirmed or not: apply none of them."""
     seen = {}
     for entry in entries:
-        if entry["after"] is not None:
+        if entry["file"] and entry["reason"] is None:
             seen.setdefault((entry["file"], entry["line"]), []).append(entry)
     for same in seen.values():
         if len(same) > 1:
@@ -246,6 +247,12 @@ def _write(path, text):
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+def trim(heals):
+    """Bound the entries for output: at most MAX_HEALS, the rest counted."""
+    heals["omitted"] = len(heals["entries"][MAX_HEALS:])
+    heals["entries"] = heals["entries"][:MAX_HEALS]
 
 
 def render(heals, where, clip):

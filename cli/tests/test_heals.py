@@ -21,12 +21,13 @@ from pathlib import Path
 from robot.libraries.BuiltIn import BuiltIn
 
 HEALS = {"id=old-login": "[data-testid=login]", "#gone": "#here", "id=old-buy": "text=Buy"}
+HEALS_PER_TEST = {("id=old-buy", "Other Buy Works"): "id=buy-now"}
 
 def heal_click(selector, *args):
-    healed = HEALS.get(selector)
+    variables = BuiltIn().get_variables()
+    healed = HEALS_PER_TEST.get((selector, variables["${TEST NAME}"]), HEALS.get(selector))
     if healed is None:
         return
-    variables = BuiltIn().get_variables()
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "test_name": variables["${TEST NAME}"],
@@ -43,7 +44,7 @@ def heal_click(selector, *args):
 SUITE = """\
 *** Settings ***
 Library    FakeHeal.py
-Resource    shop.resource
+Resource    ${CURDIR}/shop.resource
 
 *** Test Cases ***
 Login Works
@@ -114,6 +115,17 @@ def test_swap_recorded_by_a_passing_and_a_failing_test_is_suspect(tmp_path):
 
     assert "heals: 2 confirmed, 1 suspect" in result.stdout
     assert "applied 2 heals" in result.stdout
+    assert (tmp_path / "shop.resource").read_bytes() == resource_before
+
+
+def test_confirmed_swap_on_a_line_a_failed_test_healed_differently_is_not_applied(tmp_path):
+    suite = SUITE.replace("Checkout Works\n", "Other Buy Works\n    Buy\n\nCheckout Works\n")
+    output = run(tmp_path, suite)
+    resource_before = (tmp_path / "shop.resource").read_bytes()
+
+    result = roboscope("failures", str(output), "--apply-heals")
+
+    assert "Click  id=old-buy -> id=buy-now  not applicable: conflicting heals" in result.stdout
     assert (tmp_path / "shop.resource").read_bytes() == resource_before
 
 
@@ -188,6 +200,21 @@ def test_heals_from_an_earlier_run_in_the_same_directory_are_ignored(tmp_path):
 
     assert "id=ancient" not in text
     assert "heals: 2 confirmed, 1 suspect" in text
+
+
+def test_more_than_ten_heals_are_counted_but_all_confirmed_are_applied(tmp_path):
+    heals = "".join(f'"{i}": "id=new-{i}", ' for i in range(12))
+    (tmp_path / "FakeHeal.py").write_text(FAKE_HEAL.replace("HEALS = {", "HEALS = {" + heals))
+    calls = "".join(f"    Heal Click    {i}\n" for i in range(12))
+    suite = "*** Settings ***\nLibrary    FakeHeal.py\n\n*** Test Cases ***\nMany\n" + calls
+    output = run_suite(tmp_path, suite, "shop.robot")
+
+    result = roboscope("failures", str(output), "--apply-heals")
+
+    assert "heals: 12 confirmed, 0 suspect" in result.stdout
+    assert "+2 more heals not shown" in result.stdout
+    assert "applied 12 heals" in result.stdout
+    assert (tmp_path / "shop.robot").read_text().count("id=new-") == 12
 
 
 def test_no_heal_section_without_an_audit_file(tmp_path):

@@ -275,8 +275,10 @@ def _run(args):
     )
     for cause in digest["causes"]:  # relative to where the agent stands, not the server
         cause["source"] = _display_path(cause["source"])
-    for entry in digest["heals"]["entries"] if digest["heals"] else []:
-        entry["file"] = _display_path(entry["file"])
+    if digest["heals"]:
+        heal_suggestions.trim(digest["heals"])
+        for entry in digest["heals"]["entries"]:
+            entry["file"] = _display_path(entry["file"])
     if args.apply_heals:
         digest["applied"] = [f"{_display_path(e['file'])}:{e['line']}" for e in applied]
     text = json.dumps(digest, ensure_ascii=False) if args.json else render(digest)
