@@ -25,6 +25,9 @@ from src.repos.models import Repository
 from src.webhooks.service import create_api_token, revoke_token
 from tests.conftest import auth_header
 
+# Every test runs Robot Framework as a real subprocess.
+pytestmark = pytest.mark.slow
+
 ENDPOINT = "/api/v1/runs/{}/failures"
 ROBOSCOPE = str(Path(sys.executable).parent / "roboscope")
 
@@ -171,7 +174,6 @@ def server_mode(run_id, url, token, cwd):
     )
 
 
-@pytest.mark.slow
 def test_server_mode_prints_exactly_what_local_mode_prints(
     server, db_session, team_run, admin_user
 ):
@@ -187,7 +189,6 @@ def test_server_mode_prints_exactly_what_local_mode_prints(
     assert token not in remote.stdout + remote.stderr
 
 
-@pytest.mark.slow
 def test_server_mode_refusal_is_one_line_without_traceback(
     server, db_session, team_run, admin_user
 ):

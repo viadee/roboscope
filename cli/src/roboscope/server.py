@@ -25,8 +25,11 @@ def get(path):
     base, token = os.environ.get(URL_VAR), os.environ.get(TOKEN_VAR)
     if not base or not token:
         raise ServerError(f"server mode needs {URL_VAR} and {TOKEN_VAR} in the environment")
-    url = f"{base.rstrip('/')}/api/v1/{path}"
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    if not base.startswith(("http://", "https://")):
+        raise ServerError(f"{URL_VAR} must start with http:// or https://")
+    request = urllib.request.Request(f"{base.rstrip('/')}/api/v1/{path}")
+    # Unredirected: a redirect to another host must not carry the token.
+    request.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             return json.load(response)
