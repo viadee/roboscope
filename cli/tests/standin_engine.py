@@ -45,6 +45,8 @@ def step(handle, keyword, args):
     if keyword == "Truncated By Engine":
         # rf-mcp caps long strings itself and reports the original length.
         return {"status": "PASS", "output": "y" * 100, "length": 5000}
+    if keyword == "Cut Without Marker":
+        return {"status": "PASS", "output": args[0][:12], "length": 12}
     if keyword == "Evaluate JavaScript":
         return _evaluate(args)
     return {"status": "FAIL", "error": f"No keyword with name '{keyword}' found."}

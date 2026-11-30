@@ -16,7 +16,7 @@ import json
 import re
 from pathlib import Path
 
-from roboscope import session
+from roboscope import masking, session
 from roboscope.selector_synthesis import AncestorRef, ElementSnapshot, synthesise_selectors
 from roboscope.selector_verification import MatchInfo, verify_candidates
 
@@ -183,7 +183,7 @@ def _observe(args, engine):
 
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     (ARTIFACT_DIR / ".gitignore").write_text("*\n")
-    artifact.write_text(json.dumps({**page, "items": items}, indent=1))
+    artifact.write_text(masking.mask(json.dumps({**page, "items": items}, indent=1)))
     data = {
         "page": {"title": page["title"], "url": page["url"], "distinct": len(items)},
         "elements": [

@@ -56,8 +56,8 @@ TWO_SAVES = {
 def roboscope(tmp_path):
     env = {**os.environ, "ROBOSCOPE_ENGINE": "standin_engine", "PYTHONPATH": str(TESTS_DIR)}
 
-    def run(*args, page=None, cap=None):
-        e = dict(env)
+    def run(*args, page=None, cap=None, extra_env=None):
+        e = {**env, **(extra_env or {})}
         if page is not None:
             path = tmp_path / "page.json"
             path.write_text(json.dumps({"title": "Orders", "url": "file:///site/", **page}))
@@ -190,6 +190,19 @@ def test_full_page_artifact_holds_every_element_and_stays_out_of_git(roboscope, 
     ]
     assert full["items"][1]["ancestors"][2] == {"tag": "table", "attributes": {"id": "orders"}}
     assert (folder / ".gitignore").read_text() == "*\n"
+
+
+def test_secrets_on_the_page_are_masked_in_digest_and_artifact(roboscope, tmp_path):
+    secret = "hunter2-very-secret"
+    field = element("input", "textbox", secret, attributes={"value": secret, "id": "pw"})
+    page = {"items": [field], "matches": {"#pw": [0]}}
+    secrets = {"ROBOSCOPE_SECRETS": "PW", "PW": secret}
+
+    out = roboscope("observe", page=page, extra_env=secrets).stdout
+
+    assert out.splitlines()[1] == 'textbox "***"  #pw'
+    full = (tmp_path / ".roboscope" / "observe" / "default.json").read_text()
+    assert secret not in full and "***" in full
 
 
 def test_json_output(roboscope):

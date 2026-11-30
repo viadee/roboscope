@@ -13,6 +13,8 @@ import re
 import sys
 from pathlib import Path
 
+from roboscope import masking
+
 BUDGET = 300  # characters of a return value or error message that reach the agent
 STATE_DIR = Path(".roboscope") / "sessions"
 
@@ -37,7 +39,11 @@ def register(commands):
         "step",
         help="execute one Robot Framework keyword in a session",
         parents=[as_json],
-        description="Put `--` before arguments that start with a dash.",
+        description=(
+            "Put `--` before arguments that start with a dash. Pass a secret by name as "
+            "%{NAME}; the session must be started with NAME in its environment, and the "
+            "value is masked as *** in every output."
+        ),
     )
     step.add_argument("--session", default="default", type=session_name)
     step.add_argument("keyword")
@@ -75,7 +81,8 @@ def _start(args, engine):
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     (STATE_DIR / ".gitignore").write_text("*\n")
     handle = engine.start(args.name, STATE_DIR / f"{args.name}.log")
-    path.write_text(json.dumps(handle))
+    # The engine resolves %{NAME} from this environment; steps must be able to mask it.
+    path.write_text(json.dumps({**handle, "secrets": masking.available()}))
     if old:
         text = f"{args.name} restarted (stale engine replaced)"
         return {"session": args.name, "status": "restarted"}, text
@@ -109,6 +116,11 @@ def live_handle(name, engine):
         raise Refused(
             f"session '{name}' is stale (its engine is not running). "
             f"Run: roboscope session start {name}"
+        )
+    if missing := sorted(set(handle.get("secrets", [])) - set(masking.available())):
+        raise Refused(
+            f"secret {', '.join(missing)} was set when session '{name}' started but "
+            "is not declared and set here, so its value cannot be masked"
         )
     return handle
 

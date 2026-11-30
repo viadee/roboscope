@@ -4,10 +4,11 @@ import argparse
 import sys
 from importlib.metadata import version
 
-from roboscope import failure_digest, keywords, observe, session
+from roboscope import failure_digest, keywords, masking, observe, session
 
 
 def main(argv=None):
+    masking.install()  # first: every output below passes through the secret mask
     parser = argparse.ArgumentParser(
         prog="roboscope",
         description=(

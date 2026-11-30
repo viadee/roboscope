@@ -241,6 +241,7 @@ python3 -c "import fastapi; print(f'  ✓ fastapi {fastapi.__version__}')"
 python3 -c "import uvicorn; print(f'  ✓ uvicorn {uvicorn.__version__}')"
 python3 -c "import sqlalchemy; print(f'  ✓ sqlalchemy {sqlalchemy.__version__}')"
 python3 -c "import pydantic; print(f'  ✓ pydantic {pydantic.__version__}')"
+python3 -c "import roboscope.failure_digest; print('  ✓ roboscope (CLI package)')"
 
 # Verify our app imports cleanly
 python3 -c "
