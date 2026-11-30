@@ -182,23 +182,30 @@ def test_selector_used_on_two_lines_is_not_applied(tmp_path):
     assert snapshot(tmp_path) != before  # the other confirmed heal was applied
 
 
-def test_heals_from_an_earlier_run_in_the_same_directory_are_ignored(tmp_path):
+def test_heals_from_an_earlier_or_a_later_run_in_the_same_directory_are_ignored(tmp_path):
     output = run(tmp_path)
-    stale = {
-        "timestamp": datetime(2020, 1, 1, tzinfo=UTC).isoformat(),
+    record = {
         "test_name": "Login Works",
         "keyword": "Click",
-        "original_selector": "id=ancient",
         "healed_selector": "id=other",
         "confidence": 0.9,
         "source": "transposition",
     }
+    earlier = {**record, "timestamp": datetime(2020, 1, 1, tzinfo=UTC).isoformat()}
+    later = {**record, "timestamp": datetime.now(UTC).isoformat()}
     audit = Path(output).parent / "heal_audit.jsonl"
-    audit.write_text(json.dumps(stale) + "\n" + audit.read_text())
+    audit.write_text(
+        json.dumps({**earlier, "original_selector": "id=ancient"})
+        + "\n"
+        + audit.read_text()
+        + json.dumps({**later, "original_selector": "id=future"})
+        + "\n"
+    )
 
     text = roboscope("failures", str(output)).stdout
 
     assert "id=ancient" not in text
+    assert "id=future" not in text
     assert "heals: 2 confirmed, 1 suspect" in text
 
 
@@ -215,6 +222,24 @@ def test_more_than_ten_heals_are_counted_but_all_confirmed_are_applied(tmp_path)
     assert "+2 more heals not shown" in result.stdout
     assert "applied 12 heals" in result.stdout
     assert (tmp_path / "shop.robot").read_text().count("id=new-") == 12
+
+
+def test_same_literal_selector_in_a_test_that_did_not_record_the_heal_is_not_patched(tmp_path):
+    suite = SUITE.replace(
+        "Checkout Works\n",
+        "Other Login Works\n    Fail    before the heal\n    Heal Click    id=old-login\n\n"
+        "Checkout Works\n",
+    ).replace("    Heal Click    id=old-login\n", "    Heal Click    ${LOGIN}\n", 1)
+    suite = suite.replace(
+        "*** Test Cases ***", "*** Variables ***\n${LOGIN}    id=old-login\n\n*** Test Cases ***"
+    )
+    output = run(tmp_path, suite)
+
+    result = roboscope("failures", str(output), "--apply-heals")
+
+    assert "id=old-login -> [data-testid=login]  not applicable: line not found" in result.stdout
+    assert (tmp_path / "shop.robot").read_text().count("Heal Click    id=old-login") == 1
+    assert "[data-testid=login]" not in (tmp_path / "shop.robot").read_text()
 
 
 def test_no_heal_section_without_an_audit_file(tmp_path):

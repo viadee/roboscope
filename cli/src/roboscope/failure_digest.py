@@ -277,6 +277,7 @@ def _run(args):
         cause["source"] = _display_path(cause["source"])
     if digest["heals"]:
         heal_suggestions.trim(digest["heals"])
+        digest["heals"]["audit"] = _display_path(digest["heals"]["audit"])
         for entry in digest["heals"]["entries"]:
             entry["file"] = _display_path(entry["file"])
     if args.apply_heals:

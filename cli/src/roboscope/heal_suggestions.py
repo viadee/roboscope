@@ -42,15 +42,17 @@ def collect(output_xml, result):
     audit = Path(output_xml).parent / AUDIT
     if not audit.is_file():
         return None
-    started = result.suite.start_time
-    started = started.astimezone() if started else None
+    # Robot Framework writes naive local times: right when the CLI runs where the run ran.
+    started, ended = (
+        t.astimezone() if t else None for t in (result.suite.start_time, result.suite.end_time)
+    )
     tests = {}
     for test in result.suite.all_tests:
         tests.setdefault(test.name, []).append(test)
     groups = {}
     for record in _records(audit):
-        if started and record["timestamp"] < started:
-            continue  # written by an earlier run into the same output directory
+        if not (started and ended and started <= record["timestamp"] <= ended):
+            continue  # written by another run into the same output directory
         key = (record["keyword"], record["original_selector"], record["healed_selector"])
         entry = groups.setdefault(
             key,
@@ -62,8 +64,10 @@ def collect(output_xml, result):
                 "confidence": record["confidence"],
                 "source": record["source"],
                 "statuses": set(),
+                "names": set(),
             },
         )
+        entry["names"].add(record["test_name"])
         for test in tests.get(record["test_name"], []):
             entry["tests"].append(test.full_name)
             entry["statuses"].add(test.status)
@@ -84,6 +88,7 @@ def collect(output_xml, result):
         _locate(entry, files)
     _drop_conflicts(entries)
     return {
+        "audit": str(audit),
         "confirmed": sum(e["outcome"] == "confirmed" for e in entries),
         "suspect": sum(e["outcome"] == "suspect" for e in entries),
         "entries": entries,  # all of them, so `apply` sees every one; see `trim`
@@ -140,8 +145,14 @@ def _files(result):
 
 class _Calls(ModelVisitor):
     def __init__(self):
-        self.found = []  # (keyword, first argument token)
+        self.found = []  # (keyword, first argument token, enclosing test case or None)
         self.resources = []
+        self.test = None
+
+    def visit_TestCase(self, node):
+        self.test = node.name
+        self.generic_visit(node)
+        self.test = None
 
     def visit_ResourceImport(self, node):
         if node.name:
@@ -150,7 +161,7 @@ class _Calls(ModelVisitor):
     def visit_KeywordCall(self, node):
         arg = node.get_token(Token.ARGUMENT)
         if node.keyword and arg is not None:
-            self.found.append((normalize(node.keyword), arg))
+            self.found.append((normalize(node.keyword), arg, self.test))
 
 
 def _locate(entry, files):
@@ -159,13 +170,15 @@ def _locate(entry, files):
         normalize(f"Heal {entry['keyword']}"),
         normalize(f"RoboScopeHeal.Heal {entry['keyword']}"),
     }
+    tests = entry.pop("names")
 
     def hits(selector):
         return [
             (path, token)
             for path, calls in files.items()
-            for name, token in calls
-            if name in names and unescape(token.value) == selector
+            for name, token, test in calls
+            # a call written in a test case counts only in a test that recorded the heal
+            if name in names and unescape(token.value) == selector and test in (None, *tests)
         ]
 
     entry.update(file=None, line=None, before=None, after=None, reason=None)
@@ -260,6 +273,7 @@ def render(heals, where, clip):
     out = [f"heals: {heals['confirmed']} confirmed, {heals['suspect']} suspect"]
     if any(e["after"] is not None for e in heals["entries"]):
         out[0] += "; write the confirmed diffs with --apply-heals"
+    out.append(f"heal audit: {heals['audit']}")
     for i, e in enumerate(heals["entries"], 1):
         at = where(e["file"], e["line"]) + "  " if e["file"] else ""
         test = e["tests"][0] if e["tests"] else "?"
