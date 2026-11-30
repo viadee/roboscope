@@ -263,7 +263,7 @@ def test_observing_a_region_lists_only_its_elements_with_detail(roboscope):
         '  also role=textbox[name="Customer"], //*[@id="order-form"]//input\n'
         'button "Save"  #order-form button.btn\n'
         '  button class="btn"  disabled\n'
-        "full region: .roboscope/observe/default-region.json\n"
+        "full region: .roboscope/observe/region/default.json\n"
     )
 
 
@@ -280,7 +280,7 @@ def test_region_detail_in_json_and_the_full_page_artifact_is_kept(roboscope, tmp
     }
     folder = tmp_path / ".roboscope" / "observe"
     assert len(json.loads((folder / "default.json").read_text())["items"]) == 4
-    assert len(json.loads((folder / "default-region.json").read_text())["items"]) == 2
+    assert len(json.loads((folder / "region" / "default.json").read_text())["items"]) == 2
 
 
 def test_a_region_that_matches_nothing_is_an_error(roboscope):

@@ -17,6 +17,8 @@ CARDS = (Path(__file__).resolve().parent / "site" / "cards.html").as_uri()
 
 
 def roboscope(cwd, *args):
+    # The guard rail needs a target map; the fixture pages are file URLs without a host.
+    (cwd / "targets.toml").write_text('[site]\ntechnology = "web"\n')
     env = {k: v for k, v in os.environ.items() if k != "ROBOSCOPE_ENGINE"}
     result = subprocess.run(
         ["roboscope", *args], check=False, capture_output=True, text=True, cwd=cwd, env=env
@@ -96,10 +98,25 @@ def test_shadow_dom_elements_are_listed_and_their_locators_drive_the_page(tmp_pa
             'button "Confirm"  #card-b >> role=button[name="Confirm"]',
             '  button class="confirm"  also #card-b >> text="Confirm", #card-b button.confirm',
         ]
-        assert region.stdout.splitlines()[-1] == "full region: .roboscope/observe/web-region.json"
+        assert region.stdout.splitlines()[-1] == "full region: .roboscope/observe/region/web.json"
 
         form = roboscope(tmp_path, "observe", "--session", "web", "#order-form").stdout
         assert '  input type="checkbox" name="express"  checked' in form
         assert '  button class="btn" type="submit"  disabled' in form
+
+        one = roboscope(tmp_path, "observe", "--session", "web", '[data-testid="customer"]')
+        assert one.stdout.splitlines()[1:3] == [
+            'textbox "Customer"  [data-testid="customer"]',
+            (
+                '  input name="customer" data-testid="customer"  value="Acme" required'
+                '  also role=textbox[name="Customer"]'
+            ),
+        ]
+
+        missing = roboscope(tmp_path, "observe", "--session", "web", "#nope")
+        assert (missing.returncode, missing.stderr) == (
+            2,
+            "error: region #nope matches no element on the page\n",
+        )
     finally:
         roboscope(tmp_path, "session", "close", "web")

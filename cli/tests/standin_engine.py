@@ -80,7 +80,8 @@ def _evaluate(args):
         _observed = page.get("regions", {}).get(selector, {"items": [], "matches": {}})
     items = json.dumps(_observed["items"])
     if "arg" not in named:
-        roots = {} if _observed is page else {"roots": int(bool(_observed["items"]))}
+        # A region the page lists exists even if it holds no interactive element.
+        roots = {} if _observed is page else {"roots": int(selector in page.get("regions", {}))}
         out = json.dumps(
             {"title": page["title"], "url": page["url"], "length": len(items), **roots}
         )

@@ -25,9 +25,14 @@ BUDGET = 2400  # characters of the digest, about 600 tokens, whatever the page s
 NAME_MAX = 40  # characters of an element name in the digest
 _RF_SYNTAX = re.compile(r"[$@&%]\{|\\")  # variables and escapes Robot Framework resolves
 ARTIFACT_DIR = Path(".roboscope") / "observe"
-# Attributes a region's detail line shows, in the element's own order.
-DETAIL_ATTRIBUTES = {"id", "name", "type", "href", "placeholder", "title", "alt", "aria-label"}
-DETAIL_ATTRIBUTES |= {"class", "data-testid", "data-test-id", "data-qa", "data-test"}
+# The identifying attributes a region's detail line shows.
+DETAIL_ATTRIBUTES = {"id", "name", "type", "href", "placeholder", "title", "alt", "aria-label"} | {
+    "class",
+    "data-testid",
+    "data-test-id",
+    "data-qa",
+    "data-test",
+}
 
 HELP = f"""\
 Print a digest of the current web page in a session that has a Browser page open.
@@ -39,8 +44,8 @@ locator that matches exactly those elements followed by `>> nth=<i>`: replace <i
 with 0 to count-1 to address one of them. Elements inside open shadow roots are
 listed too; their locators may chain through the host, e.g. `#card >> button`.
 
-With a REGION locator (a form, a table row, a component), only the elements inside
-the region are listed, each followed by a detail line: tag and identifying
+With a REGION locator (a form, a table row, a component, or a single element), only
+the elements inside it, and the element itself if interactive, are listed, each followed by a detail line: tag and identifying
 attributes, live state (value, checked, disabled, readonly, required; never the
 value of a password field) and up to two further verified locators after "also".
 Locators are still verified against the whole page.
@@ -200,20 +205,21 @@ def _observe(args, engine):
     pieces = range(0, page["length"], chunk)
     items = json.loads("".join(js("${None}", _PIECE, f"arg={i}:{i + chunk}") for i in pieces))
 
+    scope = "region" if args.region else "page"
     region = f"  region {_short(args.region, 120)}" if args.region else ""
-    artifact = ARTIFACT_DIR / (f"{args.session}-region.json" if region else f"{args.session}.json")
+    artifact = ARTIFACT_DIR / ("region" if args.region else "") / f"{args.session}.json"
     header = (
         f'page "{_short(page["title"], 60)}"  {_short(page["url"], 120)}{region}  '
         f"{sum(i['n'] for i in items)} elements, {len(items)} distinct"
     )
-    footer = f"full {'region' if region else 'page'}: {artifact.as_posix()}"
+    footer = f"full {scope}: {artifact.as_posix()}"
     lines, shown = [header], []
     used = len(header) + len(footer) + 80  # room for the "more" line
     for index, item in enumerate(items):
         found = _locators(item, index, js)
         item["locator"] = found[0] if found else None
         line = _line(item)
-        if region:
+        if args.region:
             item["also"] = found[1:3]
             line += "\n" + _detail(item)
         if used + len(line) + 1 > BUDGET:
@@ -225,10 +231,10 @@ def _observe(args, engine):
         shown.append(item)
     more = len(items) - len(shown)
     if more:
-        lines.append(f"... {more} more distinct elements, see the full page")
+        lines.append(f"... {more} more distinct elements, see the full {scope}")
     lines.append(footer)
 
-    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    artifact.parent.mkdir(parents=True, exist_ok=True)
     (ARTIFACT_DIR / ".gitignore").write_text("*\n")
     artifact.write_text(masking.mask(json.dumps({**page, "items": items}, indent=1)))
     data = {
@@ -239,7 +245,7 @@ def _observe(args, engine):
                 "name": i["aria_name"],
                 "count": i["n"],
                 "locator": i["locator"],
-                **({"detail": _detail_data(i)} if region else {}),
+                **({"detail": _detail_data(i)} if args.region else {}),
             }
             for i in shown
         ],
@@ -264,13 +270,19 @@ def _locators(item, index, js):
         in_shadow_dom=item["in_shadow_dom"],
     )
     candidates = synthesise_selectors(snap)
-    # The copied synthesis chains a shadow element through its host with an inner part
-    # (`[aria-label=...]`) that misses fields named by their label; chain the testid,
-    # role and text candidates through the same host too, ranked just below themselves.
-    hosts = {c.value.split(" >> ")[0] for c in candidates if " >> " in c.value}
+    # ponytail: the copied synthesis (`_shadow_chain`) chains a shadow element through its
+    # host with an inner `[aria-label=...]` that misses fields named by their label, so the
+    # testid, role and text candidates are chained through that host here as well. This
+    # leans on the copy's `host >> inner` css format and strategy names; move it into
+    # `_shadow_chain` once the backend imports synthesis from this package (ADR-0004).
+    hosts = [
+        c.value.split(" >> ")[0]
+        for c in candidates
+        if item["in_shadow_dom"] and c.strategy == "css" and " >> " in c.value
+    ]
     candidates += [
         c.model_copy(update={"value": f"{h} >> {c.value}", "quality_score": c.quality_score - 1})
-        for h in sorted(hosts)
+        for h in hosts
         for c in candidates
         if c.strategy in ("testid", "aria", "text")
     ]
