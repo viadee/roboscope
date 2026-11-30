@@ -205,6 +205,90 @@ def test_secrets_on_the_page_are_masked_in_digest_and_artifact(roboscope, tmp_pa
     assert secret not in full and "***" in full
 
 
+def note_in_card(card):
+    root = [{"tag": "label", "attributes": {}}, {"tag": "div", "attributes": {"class": "card"}}]
+    host = {"tag": "order-card", "attributes": {"id": card}, "is_shadow_host": True}
+    note = element("input", "textbox", "Note", attributes={"name": "note"}, ancestors=[*root, host])
+    return note | {"in_shadow_dom": True}
+
+
+def test_element_in_shadow_dom_gets_a_locator_chained_through_its_host(roboscope):
+    # Both components hold an identical field; only the host tells them apart.
+    page = {
+        "items": [note_in_card("card-a"), note_in_card("card-b")],
+        "matches": {
+            'role=textbox[name="Note"]': [0, 1],
+            '#card-a >> role=textbox[name="Note"]': [0],
+            '#card-b >> role=textbox[name="Note"]': [1],
+        },
+    }
+
+    lines = roboscope("observe", page=page).stdout.splitlines()
+
+    assert lines[1:3] == [
+        'textbox "Note"  #card-a >> role=textbox[name="Note"]',
+        'textbox "Note"  #card-b >> role=textbox[name="Note"]',
+    ]
+
+
+ORDER_FORM = {
+    **TWO_SAVES,
+    "regions": {
+        "#order-form": {
+            "items": [
+                CUSTOMER | {"state": {"value": "Acme", "required": True}},
+                SAVE_ORDER | {"state": {"disabled": True}},
+            ],
+            "matches": {
+                '[data-testid="customer"]': [0],
+                'role=textbox[name="Customer"]': [0],
+                '//*[@id="order-form"]//input': [0],
+                'role=button[name="Save"]': [1, -1],
+                "#order-form button.btn": [1],
+            },
+        }
+    },
+}
+
+
+def test_observing_a_region_lists_only_its_elements_with_detail(roboscope):
+    result = roboscope("observe", "#order-form", page=ORDER_FORM)
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout == (
+        'page "Orders"  file:///site/  region #order-form  2 elements, 2 distinct\n'
+        'textbox "Customer"  [data-testid="customer"]\n'
+        '  input name="customer" data-testid="customer"  value="Acme" required'
+        '  also role=textbox[name="Customer"], //*[@id="order-form"]//input\n'
+        'button "Save"  #order-form button.btn\n'
+        '  button class="btn"  disabled\n'
+        "full region: .roboscope/observe/default-region.json\n"
+    )
+
+
+def test_region_detail_in_json_and_the_full_page_artifact_is_kept(roboscope, tmp_path):
+    roboscope("observe", page=ORDER_FORM)
+    result = roboscope("observe", "#order-form", "--json", page=ORDER_FORM)
+
+    customer = json.loads(result.stdout)["elements"][0]
+    assert customer["detail"] == {
+        "tag": "input",
+        "attributes": {"name": "customer", "data-testid": "customer"},
+        "state": {"value": "Acme", "required": True},
+        "also": ['role=textbox[name="Customer"]', '//*[@id="order-form"]//input'],
+    }
+    folder = tmp_path / ".roboscope" / "observe"
+    assert len(json.loads((folder / "default.json").read_text())["items"]) == 4
+    assert len(json.loads((folder / "default-region.json").read_text())["items"]) == 2
+
+
+def test_a_region_that_matches_nothing_is_an_error(roboscope):
+    result = roboscope("observe", "#nope", page=ORDER_FORM)
+
+    assert result.returncode == 2
+    assert result.stderr == "error: region #nope matches no element on the page\n"
+
+
 def test_json_output(roboscope):
     result = roboscope("observe", "--json", page=rows(3))
 

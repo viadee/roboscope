@@ -6,7 +6,10 @@ PYTHONPATH. A handle with `"alive": false` plays a stale engine.
 `Evaluate JavaScript` plays an open web page described by the JSON file named in
 `STANDIN_PAGE`: `{"title", "url", "items", "matches"}`. `items` is what the page-side
 reduction produces; `matches` maps a locator to the item index of every element it
-matches. Without `STANDIN_PAGE` no page is open. Returned strings are capped at
+matches. Optional `regions` maps a region locator to the same `{"items", "matches"}`
+shape for the elements inside it; after a region is reduced, probe indices refer to the
+region's items (-1 stands for a matched element outside it). Without `STANDIN_PAGE` no
+page is open. Returned strings are capped at
 `STANDIN_CAP` characters (default 1000) and report their full length, as rf-mcp does.
 """
 
@@ -52,23 +55,34 @@ def step(handle, keyword, args):
     return {"status": "FAIL", "error": f"No keyword with name '{keyword}' found."}
 
 
+_observed = None  # what the last reduction covered: the page or one region of it
+
+
 def _evaluate(args):
+    global _observed
     if "STANDIN_PAGE" not in os.environ:
         return {"status": "FAIL", "error": "Error: Browser has no open page"}
     page = json.loads(Path(os.environ["STANDIN_PAGE"]).read_text())
     selector = args[0]
     named = dict(a.split("=", 1) for a in args[2:])
-    items = json.dumps(page["items"])
-    if selector != "${None}":  # a locator probe for item `arg`
-        hits = page["matches"].get(selector, [])
+    if selector == "${None}" and "arg" not in named:  # reduce the whole page
+        _observed = page
+    elif "arg" not in named:  # reduce the region the locator names
+        _observed = page.get("regions", {}).get(selector, {"items": [], "matches": {}})
+    items = json.dumps(_observed["items"])
+    if "arg" not in named:
+        roots = {} if _observed is page else {"roots": int(bool(_observed["items"]))}
+        out = json.dumps(
+            {"title": page["title"], "url": page["url"], "length": len(items), **roots}
+        )
+    elif selector != "${None}":  # a locator probe for item `arg`
+        hits = _observed["matches"].get(selector, [])
         n = len(hits)
         out = json.dumps(
             {"total": n, "visible": n, "actionable": n, "hits": hits.count(int(named["arg"]))}
         )
-    elif "arg" in named:  # one piece of the reduced page, `arg=<start>:<end>`
+    else:  # one piece of the reduced page, `arg=<start>:<end>`
         start, end = map(int, named["arg"].split(":"))
         out = items[start:end]
-    else:  # the page-side reduction
-        out = json.dumps({"title": page["title"], "url": page["url"], "length": len(items)})
     cap = int(os.environ.get("STANDIN_CAP", STRING_CAP))
     return {"status": "PASS", "output": out[:cap], "length": len(out)}
