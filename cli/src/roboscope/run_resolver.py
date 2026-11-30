@@ -148,6 +148,8 @@ class ResolvedRunSpec:
     prerebot_modifiers: tuple[str, ...] = ()
     python_paths: tuple[str, ...] = ()
     variable_files: tuple[str, ...] = ()
+    # Robot Framework's own --dryrun: checks keywords and argument counts, runs nothing.
+    dry_run: bool = False
     audit_payload: dict = field(default_factory=dict)
 
 
@@ -247,6 +249,7 @@ def resolve_run_spec(
     python_paths: Iterable[str] | None = None,
     variable_files: Iterable[str] | None = None,
     repo_root: str | None = None,
+    dry_run: bool = False,
 ) -> ResolvedRunSpec:
     """Validate and normalise run inputs into an immutable :class:`ResolvedRunSpec`.
 
@@ -291,6 +294,7 @@ def resolve_run_spec(
         prerebot_modifiers=prerebot_t,
         python_paths=pythonpaths_t,
         variable_files=varfiles_t,
+        dry_run=dry_run,
     )
     # Runner-independent flag portion — used for parity assertions and for the
     # audit trail (EXEC.3 will persist this on the AuditLog).
@@ -305,7 +309,7 @@ def robot_flag_args(spec: ResolvedRunSpec) -> list[str]:
     asserts. Excludes the Python executable and the Z1 output/console prefix
     (those are runner/path specific).
     """
-    flags: list[str] = []
+    flags: list[str] = ["--dryrun"] if spec.dry_run else []
     for tag in spec.tags_include:
         flags += ["--include", tag]
     for tag in spec.tags_exclude:

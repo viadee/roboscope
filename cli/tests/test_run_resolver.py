@@ -158,3 +158,11 @@ def test_build_robot_argv_never_emits_xunit():
     spec = resolve_run_spec(target_path="s.robot", advanced_args=["--randomize", "all"])
     argv = build_robot_argv(spec, python="python", output_dir="/out")
     assert "--xunit" not in argv and "-x" not in argv
+
+
+def test_dry_run_is_a_resolver_lever():
+    # Ticket #81: Robot Framework's own --dryrun, emitted only when asked for.
+    plain = resolve_run_spec(target_path="s.robot")
+    assert "--dryrun" not in build_robot_argv(plain, python="python", output_dir="/out")
+    spec = resolve_run_spec(target_path="s.robot", dry_run=True)
+    assert spec.audit_payload["robot_flags"][0] == "--dryrun"

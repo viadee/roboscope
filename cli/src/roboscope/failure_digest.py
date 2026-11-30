@@ -289,9 +289,13 @@ def _run(args):
     except (DataError, OSError) as err:
         print(f"roboscope failures: cannot read {args.output}: {err}", file=sys.stderr)
         return 2
-    applied = (
-        heal_suggestions.apply(digest["heals"]) if args.apply_heals and digest["heals"] else []
-    )
+    show(digest, args.json, args.apply_heals)
+    return 0
+
+
+def show(digest, as_json=False, apply_heals=False, head=""):
+    """Print a digest built by `build` (or fetched from a server), paths relative to here."""
+    applied = heal_suggestions.apply(digest["heals"]) if apply_heals and digest["heals"] else []
     for cause in digest["causes"]:  # relative to where the agent stands, not the server
         cause["source"] = _display_path(cause["source"])
     if digest["heals"]:
@@ -299,10 +303,9 @@ def _run(args):
         digest["heals"]["audit"] = _display_path(digest["heals"]["audit"])
         for entry in digest["heals"]["entries"]:
             entry["file"] = _display_path(entry["file"])
-    if args.apply_heals:
+    if apply_heals:
         digest["applied"] = [f"{_display_path(e['file'])}:{e['line']}" for e in applied]
-    text = json.dumps(digest, ensure_ascii=False) if args.json else render(digest)
-    if args.apply_heals and not args.json:
+    text = json.dumps(digest, ensure_ascii=False) if as_json else head + render(digest)
+    if apply_heals and not as_json:
         text += f"\napplied {len(applied)} heals" + "".join(f"\n    {a}" for a in digest["applied"])
     print(text)
-    return 0
