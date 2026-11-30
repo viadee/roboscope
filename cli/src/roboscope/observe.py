@@ -17,7 +17,7 @@ import json
 import re
 from pathlib import Path
 
-from roboscope import masking, session
+from roboscope import database, masking, session
 from roboscope.selector_synthesis import AncestorRef, ElementSnapshot, synthesise_selectors
 from roboscope.selector_verification import MatchInfo, verify_candidates
 
@@ -141,10 +141,17 @@ def register(commands):
     )
     p.add_argument("--session", default="default", type=session.session_name)
     p.add_argument("--json", action="store_true", help="print JSON instead of text")
+    p.add_argument(
+        "--target",
+        help="digest of this connected database target instead (tables and columns, "
+        f"{database.SCHEMA_BUDGET} characters at most)",
+    )
     p.set_defaults(func=session.run, command=_observe)
 
 
 def _observe(args, engine):
+    if args.target:
+        return database.observe(args, engine)
     handle = session.live_handle(args.session, engine)
 
     def js(*arguments):
