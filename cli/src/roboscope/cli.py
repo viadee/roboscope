@@ -4,6 +4,8 @@ import argparse
 import sys
 from importlib.metadata import version
 
+from roboscope import failure_digest
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
@@ -17,9 +19,11 @@ def main(argv=None):
     parser.add_argument(
         "--version", action="version", version=f"roboscope {version('robotframework-roboscope')}"
     )
+    commands = parser.add_subparsers(dest="command")
+    failure_digest.register(commands)
     args = sys.argv[1:] if argv is None else argv
     if not args:
         parser.print_help()
         return 0
-    parser.parse_args(args)
-    return 0
+    parsed = parser.parse_args(args)
+    return parsed.run(parsed) if parsed.command else 0
