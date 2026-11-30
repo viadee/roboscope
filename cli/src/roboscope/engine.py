@@ -44,6 +44,8 @@ def start(name, log_path):
     proc = subprocess.Popen(
         [sys.executable, "-m", "robotmcp.server", "--transport", "http"]
         + ["--host", "127.0.0.1", "--port", str(port)],
+        # A step could print the server API token as %{ROBOSCOPE_TOKEN}; the engine never needs it.
+        env={k: v for k, v in os.environ.items() if k != "ROBOSCOPE_TOKEN"},
         stdin=subprocess.DEVNULL,
         stdout=relay.stdin,
         stderr=relay.stdin,

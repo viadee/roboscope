@@ -6,7 +6,8 @@ never need to know about secrets. `tests/test_masking.py` fails when a module wr
 these streams (raw file descriptors, child processes that inherit them).
 
 Secrets are environment variables whose names the target map declares (`secrets` per
-target in `targets.toml`, read only through `secret_names()`). Steps and test files refer
+target in `targets.toml`, read only through `secret_names()`), and the server API token
+(ROBOSCOPE_TOKEN), which the engine never receives. Steps and test files refer
 to them by name as `%{NAME}`; Robot Framework resolves that inside the engine, which inherits the
 environment of `roboscope session start`.
 """
@@ -18,7 +19,7 @@ import os
 import re
 import sys
 
-from roboscope import targets
+from roboscope import server, targets
 
 MASK = "***"
 # Where output gets cut (`…`, `...`, ` ... [n chars]`, or just the end of a line): a secret
@@ -36,7 +37,9 @@ def secret_names():
 
 
 def _patterns():
-    values = {os.environ.get(name) for name in secret_names()} - {None, ""}
+    # The server API token is a secret whether or not the target map declares it.
+    names = [*secret_names(), server.TOKEN_VAR]
+    values = {os.environ.get(name) for name in names} - {None, ""}
     return _compile(frozenset(values))
 
 

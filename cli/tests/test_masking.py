@@ -182,3 +182,12 @@ def test_the_bypass_check_recognises_each_bypass(tmp_path):
     assert sorted({b.split()[0] for b in _bypasses(bypass)}) == [
         f"bypass.py:{n}" for n in range(2, 10)
     ]
+
+
+def test_the_server_api_token_is_masked_like_a_declared_secret(roboscope, env):
+    env["ROBOSCOPE_TOKEN"] = "rbs_" + "f00d" * 10
+    roboscope("session", "start")
+
+    result = roboscope("step", "Set Variable", "rbs_" + "f00d" * 10)
+
+    assert result.stdout == "PASS  ***\n"

@@ -40,3 +40,21 @@ def test_step_uses_a_secret_by_name_without_any_output_showing_it(tmp_path):
         assert "*** != x" in log and SECRET not in log
     finally:
         roboscope("session", "close", "sec")
+
+
+def test_the_engine_never_holds_the_server_api_token(tmp_path):
+    token = "rbs_engine_must_not_see_this"
+    env = {k: v for k, v in os.environ.items() if k != "ROBOSCOPE_ENGINE"}
+    env["ROBOSCOPE_TOKEN"] = token
+
+    def roboscope(*args):
+        return subprocess.run(
+            ["roboscope", *args], check=False, capture_output=True, text=True, cwd=tmp_path, env=env
+        )
+
+    try:
+        assert roboscope("session", "start", "tok").returncode == 0
+        got = roboscope("step", "--session", "tok", "Set Variable", "%{ROBOSCOPE_TOKEN=absent}")
+        assert got.stdout == "PASS  absent\n", got.stdout + got.stderr
+    finally:
+        roboscope("session", "close", "tok")
