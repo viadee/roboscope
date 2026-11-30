@@ -253,6 +253,11 @@ def test_extended_variable_syntax_is_python_and_is_refused_with_or_without_a_map
         ("Log", "${x}[${y.upper()}]"),  # nested inside item access
         ("Log", "%{HOME=${a.b}}"),  # inside an environment variable's default
         ("Log", "${1.real}"),
+        # Resolved once unescaped by the keyword itself.
+        ("Replace Variables", '\\${TEMPDIR.__class__(__import__("os").getcwd())}'),
+        ("Get Variable Value", "\\${x.upper()}"),
+        ("Log", "${${n}}"),  # the inner value could be an expression
+        ("Log", "${SPACE * 999999999}"),
     ]
     for step in python:
         result = roboscope("step", *step)
@@ -268,11 +273,15 @@ def test_extended_variable_syntax_is_python_and_is_refused_with_or_without_a_map
         result = roboscope("step", *step)
         assert result.returncode == 2 and "extended variable syntax" in result.stderr, step
 
-    # Plain names, item access, numbers, environment variables, `${SPACE * n}` and escapes run.
-    for arg in ["${x}", "${my var}[0]", "${d}[${k}]", "${-1.5}", "%{HOME=a.b}", "${SPACE * 4}"]:
+    # Plain names, item access, numbers, environment variables, `${SPACE * n}` and `$`s run.
+    for arg in [
+        "${x}", "${my var}[0]", "${d}[${k}]", "${-1.5}", "%{HOME=a.b}", "${SPACE * 4}",
+        "\\${x}", "$", "$5.00",
+    ]:  # fmt: skip
         result = roboscope("step", "Should Be Equal", arg, arg)
         assert "extended variable syntax" not in result.stderr, arg
-    assert roboscope("step", "Set Variable", "\\${a.b}").returncode == 0
+    # Evaluate's own `$name` syntax is Python by design and needs the map, nothing more.
+    assert roboscope("step", "Evaluate", "$x.upper()").returncode != 2
 
 
 def test_addresses_are_read_as_a_browser_reads_them(roboscope):

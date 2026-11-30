@@ -180,6 +180,8 @@ def test_sql_whose_dialect_reading_is_unclear_counts_as_a_write(roboscope, tmp_p
         "SELECT $$ ' $$; DELETE FROM orders; SELECT ' x",
         "SELECT 1 # '\nINTO OUTFILE '/tmp/x' -- '",  # MySQL: # comments out the quote
         "SELECT 1 /*!, (DELETE FROM orders) */",  # MySQL executes /*! ... */
+        "WITH x AS (SELECT $é$'$é$), d AS (DELETE FROM orders RETURNING 1) SELECT 1 --'",
+        "SELECT 1 --1 INTO OUTFILE '/tmp/p'",  # MySQL: 1 - -1, no comment
         "SELECT 1; SELECT 2",  # more than one statement
         "SELECT 'a'; SELECT 'b'",
     ]:
@@ -187,7 +189,7 @@ def test_sql_whose_dialect_reading_is_unclear_counts_as_a_write(roboscope, tmp_p
         assert result.returncode == 2 and "read-only" in result.stderr, sql
     assert count(tmp_path / "orders.db") == 300
     # One statement with a trailing semicolon, and a $1 parameter, still read.
-    for sql in ["SELECT COUNT(*) FROM orders;", "SELECT '$1 #x' AS note"]:
+    for sql in ["SELECT COUNT(*) FROM orders;", "SELECT '$1 #x' AS note -- a note\n"]:
         assert roboscope("step", "Query", sql).returncode == 0, sql
 
     # pymysql runs init_command= as SQL when it connects.

@@ -69,10 +69,11 @@ _BARE = re.compile(r"(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?", re.IGNORECASE)
 _VARIABLE = re.compile(r"[$@&%]\{")
 # Robot Framework's constants hold no address; resolving them would cost an engine call.
 _CONSTANT = re.compile(r"\$\{(none|true|false|empty|space|-?\d+)\}", re.IGNORECASE)
-# The inside of `${...}` that Robot Framework resolves without evaluating Python, once
-# nested variables are taken out: a name, a number, or `SPACE * 4`.
+# The inside of `${...}` that Robot Framework resolves without evaluating Python: a name,
+# a number, or `SPACE * 4`. A name built from another variable (`${${n}}`) is not plain:
+# the inner value could be an expression.
 _PLAIN = re.compile(
-    r"[\w ]+|[-+]?(?:\d[\d_]*(?:\.\d+)?(?:e[-+]?\d+)?|0[xob][\da-f_]+)|\w+ *\* *\d+",
+    r"[\w ]+|[-+]?(?:\d[\d_]*(?:\.\d+)?(?:e[-+]?\d+)?|0[xob][\da-f_]+)|space *\* *\d{1,3}",
     re.IGNORECASE,
 )
 EXTENDED = (
@@ -166,11 +167,15 @@ def _secret_names(path, mtime, size):  # the arguments only key the cache
 
 
 @functools.cache
-def _builtin_without_targets():
+def _builtin_names():
     from robot.running import TestLibrary
 
-    names = {_normal(k.name) for k in TestLibrary.from_name("BuiltIn").keywords}
-    return {n for n in names if not _TOUCHES_TARGETS.search(n)}
+    return frozenset(_normal(k.name) for k in TestLibrary.from_name("BuiltIn").keywords)
+
+
+@functools.cache
+def _builtin_without_targets():
+    return {n for n in _builtin_names() if not _TOUCHES_TARGETS.search(n)}
 
 
 def _normal(keyword):
@@ -185,9 +190,15 @@ def check_step(keyword, args, resolve):
         check_variables(arg)
         # Browser's secret keywords (Fill Secret, ...) resolve a whole `$name` argument
         # themselves, through Robot Framework's variable lookup: extended syntax included.
+        # (BuiltIn's own `$name` users, Evaluate and the like, run Python only with a map.)
         named = _NAMED.fullmatch(arg)
         for value in {arg, named.group(2) if named else arg}:
-            if value[:1] == "$" and value[1:2] not in ("{", "") and not _PLAIN.fullmatch(value[1:]):
+            if (
+                value[:1] == "$"
+                and value[1:2] not in ("{", "")
+                and not _PLAIN.fullmatch(value[1:])
+                and _normal(keyword) not in _builtin_names()
+            ):
                 raise Refused(EXTENDED.format(variable=value))
     inline_python = any("${{" in arg for arg in args)  # runs inside any keyword
     if _normal(keyword) in _builtin_without_targets() and not inline_python:
@@ -217,10 +228,13 @@ def check_step(keyword, args, resolve):
 
 
 def check_variables(text):
-    """Raise Refused for extended variable syntax anywhere in `text`, nested ones too."""
+    """Raise Refused for extended variable syntax anywhere in `text`, nested ones too.
+    An escaped `\\${...}` counts as well: `Replace Variables`, `Get Variable Value` and
+    the like resolve the text once it is unescaped.
+    ponytail: fails closed, so a literal `\\${a.b}` is refused too."""
     i = 0
     while i < len(text):
-        if text[i] == "\\":
+        if text[i] == "\\" and text[i + 1 : i + 2] not in tuple("$@&%"):
             i += 2
             continue
         if text[i] in "$@&%" and text.startswith("{", i + 1):
@@ -235,12 +249,8 @@ def check_variables(text):
                 end += 1
             body = text[i + 2 : end - 1]
             if not body.startswith("{"):  # inline Python ${{ }} has its own rules
-                check_variables(body)
-                name, nested = body, None
-                while nested != name:  # nested variables were checked above
-                    nested, name = name, re.sub(r"[$@&%]\{[^{}]*\}", "x", name)
-                if text[i] == "%":
-                    name = name.split("=", 1)[0]
+                check_variables(body)  # an environment variable's default, `%{X=${y}}`
+                name = body.split("=", 1)[0] if text[i] == "%" else body
                 if not _PLAIN.fullmatch(name):
                     raise Refused(EXTENDED.format(variable=text[i:end]))
             i = end

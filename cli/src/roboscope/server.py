@@ -38,7 +38,8 @@ def _send(path, data=None):
     if not base.startswith(("http://", "https://")):
         raise ServerError(f"{URL_VAR} must start with http:// or https://")
     # Messages name the server without any user:password@ in ROBOSCOPE_URL.
-    shown = urlsplit(base)._replace(netloc=urlsplit(base).netloc.rpartition("@")[2]).geturl()
+    parts = urlsplit(base)
+    shown = parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
     request = urllib.request.Request(f"{base.rstrip('/')}/api/v1/{path}", data=data)
     if data is not None:
         request.add_header("Content-Type", "application/json")

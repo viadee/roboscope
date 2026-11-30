@@ -80,7 +80,11 @@ _LITERALS = [
         (r"[^'\\]|''|\\.", r"|#[^\n]*"),
     ]
 ]
-_UNCLEAR = re.compile(r"\$(?:[A-Za-z_]\w*)?\$|/\*!|;(?!\s*$)")
+# Postgres dollar quotes (tags may be any letters), MySQL's executable comments and its
+# `--x`, which is a comment elsewhere but `- -x` in MySQL, and a second statement.
+# ponytail: read on the raw SQL, so `SELECT 'a;b'` or `'--x'` in a literal also counts as
+# a write; a lexer per dialect would let those through.
+_UNCLEAR = re.compile(r"\$(?:[^\W\d]\w*)?\$|/\*!|--(?![\s-]|$)|;(?!\s*$)")
 # Reaches another database, whatever the target allows.
 _ELSEWHERE = re.compile(
     r"\b(attach|dblink\w*|openrowset|opendatasource|openquery|load_extension)\b", re.IGNORECASE
