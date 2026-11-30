@@ -2815,6 +2815,7 @@ dependencies = [
     { name = "rf-mcp" },
     { name = "robotframework" },
     { name = "robotframework-datadriver" },
+    { name = "robotframework-roboscope" },
     { name = "robotframework-roboscopeheal" },
     { name = "robotframework-roboview" },
     { name = "slowapi" },
@@ -2889,6 +2890,7 @@ requires-dist = [
     { name = "roboscope-backend", extras = ["postgres", "docker"], marker = "extra == 'all'" },
     { name = "robotframework", specifier = ">=7.1" },
     { name = "robotframework-datadriver", specifier = ">=1.11,<2" },
+    { name = "robotframework-roboscope", editable = "../cli" },
     { name = "robotframework-roboscopeheal", editable = "vendor/robotframework-roboscopeheal" },
     { name = "robotframework-roboview", specifier = ">=0.0.4" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
@@ -2942,6 +2944,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/83/17/34141292d0d9d552d
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e6/aa/a5b2dafdf44a354c9bd0ad595d5f56ea546f666346724161f6b443c81b92/robotframework_robocop-8.8.0-py3-none-any.whl", hash = "sha256:06ab647064e9f2ceeb3a956e9aa7af9488b629f546c4ac0a721228626199a90d", size = 328912, upload-time = "2026-08-12T17:05:28.957Z" },
 ]
+
+[[package]]
+name = "robotframework-roboscope"
+version = "0.1.0"
+source = { editable = "../cli" }
+dependencies = [
+    { name = "robotframework" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "robotframework", specifier = ">=7.1" }]
 
 [[package]]
 name = "robotframework-roboscopeheal"
