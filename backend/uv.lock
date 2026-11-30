@@ -2951,6 +2951,7 @@ version = "0.1.0"
 source = { editable = "../cli" }
 dependencies = [
     { name = "fastmcp" },
+    { name = "pydantic" },
     { name = "rf-mcp" },
     { name = "robotframework" },
 ]
@@ -2958,6 +2959,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastmcp", specifier = ">=3.0" },
+    { name = "pydantic", specifier = ">=2" },
     { name = "rf-mcp", specifier = ">=0.36,<0.37" },
     { name = "robotframework", specifier = ">=7.1" },
 ]
