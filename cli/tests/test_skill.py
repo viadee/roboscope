@@ -25,7 +25,7 @@ def test_writes_a_claude_code_skill_and_an_agents_md_section(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stdout == f"wrote {SKILL.as_posix()}\nwrote AGENTS.md\n"
     skill = (tmp_path / SKILL).read_text()
-    assert skill.startswith("---\nname: roboscope\ndescription: ")
+    assert skill.startswith('---\nname: roboscope\ndescription: "')
     agents = (tmp_path / "AGENTS.md").read_text()
     assert agents.startswith(BEGIN) and agents.rstrip().endswith(END)
     body = skill.split("---\n", 2)[2]
@@ -63,6 +63,29 @@ def test_appends_the_section_to_an_existing_agents_md(tmp_path):
     assert text.count(BEGIN) == text.count(END) == 1
 
 
+def test_keeps_the_line_endings_of_an_existing_agents_md(tmp_path):
+    (tmp_path / "AGENTS.md").write_bytes(b"# Mine\r\nRules.\r\n")
+
+    roboscope(tmp_path, "skill")
+    roboscope(tmp_path, "skill")
+
+    data = (tmp_path / "AGENTS.md").read_bytes()
+    assert data.startswith(b"# Mine\r\nRules.\r\n\r\n" + BEGIN.encode() + b"\r\n")
+    assert data.count(b"\n") == data.count(b"\r\n")
+
+
+def test_refuses_an_agents_md_that_is_not_utf8(tmp_path):
+    (tmp_path / "AGENTS.md").write_bytes(b"caf\xe9\n")
+
+    result = roboscope(tmp_path, "skill")
+
+    assert result.returncode == 2
+    assert (
+        result.stderr == "error: AGENTS.md is not UTF-8 text; repair it by hand, then run again\n"
+    )
+    assert (tmp_path / "AGENTS.md").read_bytes() == b"caf\xe9\n"
+
+
 @pytest.mark.parametrize(
     "broken",
     [f"# Mine\n{BEGIN}\nhalf\n", f"{END}\nx\n{BEGIN}\n", f"{BEGIN}\n{END}\n{BEGIN}\n{END}\n"],
@@ -90,7 +113,7 @@ def test_the_text_covers_the_working_method_and_fits_on_one_screen(tmp_path):
         "--dryrun",  # dry run
         "roboscope failures",  # read the digest
         "--apply-heals",  # repair
-        "Stop and ask the user",  # the refusal wording the guard rails print
+        "stop and ask the user",  # the refusal wording the guard rails print
         "%{",  # secrets by name
         "Import Library",  # observe needs Browser loaded
         "Origin:",  # origin note per test case
