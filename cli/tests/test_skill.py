@@ -110,6 +110,7 @@ def test_the_text_covers_the_working_method_and_fits_on_one_screen(tmp_path):
         "targets.toml",  # read the target map
         "roboscope observe",
         "roboscope step",
+        "roboscope run",
         "--dryrun",  # dry run
         "roboscope failures",  # read the digest
         "--apply-heals",  # repair

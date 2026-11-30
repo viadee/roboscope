@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Cards</title></head>
+<body>
+<p id="status">nothing confirmed</p>
+<!-- Two instances of one web component: their inner elements are identical, so only a
+     locator through the host tells them apart. -->
+<order-card id="card-a" data-order="A-1"></order-card>
+<order-card id="card-b" data-order="B-2"></order-card>
+<form id="order-form" onsubmit="return false">
+  <label>Customer <input name="customer" data-testid="customer" value="Acme" required></label>
+  <label><input type="checkbox" name="express" checked> Express</label>
+  <button class="btn" type="submit" disabled>Save</button>
+</form>
+<script>
+  customElements.define('order-card', class extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({mode: 'open'});
+      root.innerHTML = '<div class="card"><label>Note <input name="note"></label>'
+        + '<button class="confirm">Confirm</button></div>';
+      root.querySelector('button').addEventListener('click', () => {
+        document.getElementById('status').textContent = 'confirmed ' + this.dataset.order;
+      });
+    }
+  });
+</script>
+</body>
+</html>

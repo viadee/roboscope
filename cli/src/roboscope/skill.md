@@ -16,7 +16,7 @@ You build tests for targets you see only from the outside. `roboscope` is your h
 - Look keywords up before guessing: `roboscope keywords TERM`, then `roboscope keywords --doc NAME`. Project keywords come first; reuse them.
 
 ## 3. Observe
-For a web page, step `"Import Library" Browser`, `"New Browser" chromium`, `"New Page" URL`, then `roboscope observe`: one line per interactive element with a locator verified unique on the live page. Use the locators as printed. `x200 ... >> nth=<i>` is a repeated element: put 0 to 199 for <i>. "no unique locator": ask the user or anchor on a neighbour. The last line names the full page file.
+For a web page, step `"Import Library" Browser`, `"New Browser" chromium`, `"New Page" URL`, then `roboscope observe`: one line per interactive element with a locator verified unique on the live page. Use the locators as printed. `x200 ... >> nth=<i>` is a repeated element: put 0 to 199 for <i>. "no unique locator": look closer with `roboscope observe REGION`, where REGION is a locator of a form, row or component: it lists only the elements inside, each with its attributes, live state and further verified locators. Elements in open shadow roots are listed with locators that chain through the host. The last line names the full page file.
 
 ## 4. Write the test
 - `tests/<process>.robot`: business test cases in the user's language, calling only keywords from the layer below.
@@ -26,9 +26,9 @@ For a web page, step `"Import Library" Browser`, `"New Browser" chromium`, `"New
 - Each test creates its own data or generates unique values (`Generate Random String`, `Get Time  epoch`); existing records get used up. Clean-up that writes to a target needs the user's yes.
 
 ## 5. Check and run
-Dry run first, it catches unknown keywords and wrong argument counts: `robot --dryrun --outputdir results/dryrun tests`. Then `robot --outputdir results/run tests`. Read either with `roboscope failures results/<dryrun|run>/output.xml`.
+Dry run first, it catches unknown keywords and wrong argument counts: `roboscope run tests --dryrun`. Then `roboscope run tests` (`-i TAG` / `-e TAG` select tests, `-v NAME:VALUE` sets a variable). Green prints one line (exit 0); red prints the failure digest (exit 1). The last run's output is `.roboscope/run/output.xml`.
 
 ## 6. Read the digest and repair
-`roboscope failures OUTPUT_XML` groups failures by cause: test, file:line, keyword chain, locator, short message, paths to log and screenshots. Fix the cause in its layer; observe the live page again before you change a locator; rerun. A team run on the server: `roboscope failures --run ID` with `ROBOSCOPE_URL` and `ROBOSCOPE_TOKEN` set. Self-healing suggestions appear only for tests that use RoboScopeHeal's `Heal *` keywords; confirmed ones (their test passed) carry a diff. `--apply-heals` writes a confirmed one only where the `Heal` call holds the selector literally; for a locator variable, carry the diff into the locators file yourself.
+The digest (also `roboscope failures OUTPUT_XML` for any output.xml) groups failures by cause: test, file:line, keyword chain, locator, short message, paths to log and screenshots. Fix the cause in its layer; observe the live page again before you change a locator; rerun. A team run on the server: `roboscope failures --run ID` with `ROBOSCOPE_URL` and `ROBOSCOPE_TOKEN` set. Self-healing suggestions appear only for tests that use RoboScopeHeal's `Heal *` keywords; confirmed ones (their test passed) carry a diff. `--apply-heals` writes a confirmed one only where the `Heal` call holds the selector literally; for a locator variable, carry the diff into the locators file yourself.
 
 A test is done when it passes and fails once the behaviour it checks breaks.
