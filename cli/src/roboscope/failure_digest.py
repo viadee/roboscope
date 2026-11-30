@@ -29,7 +29,7 @@ from robot.errors import DataError
 from robot.result import Keyword
 from robot.utils import unescape
 
-from roboscope import heal_suggestions
+from roboscope import heal_suggestions, server
 
 MAX_CAUSES = 10
 MAX_TESTS_NAMED = 4
@@ -253,7 +253,14 @@ def register(subparsers):
             f"grouped; at most {MAX_CAUSES} causes are written out."
         ),
     )
-    p.add_argument("output", help="path to output.xml")
+    p.add_argument("output", nargs="?", help="path to output.xml (local mode)")
+    p.add_argument(
+        "--run",
+        type=int,
+        metavar="ID",
+        help="digest of team run ID from the RoboScope server in ROBOSCOPE_URL, "
+        "authenticated with the API token in ROBOSCOPE_TOKEN (server mode)",
+    )
     p.add_argument("--json", action="store_true", help="print JSON instead of text")
     p.add_argument(
         "--apply-heals",
@@ -265,8 +272,20 @@ def register(subparsers):
 
 
 def _run(args):
+    if (args.output is None) == (args.run is None):
+        print("roboscope failures: give an output.xml or --run ID", file=sys.stderr)
+        return 2
+    if args.run is not None and args.apply_heals:
+        # The server's paths are not this checkout's; its changes reach you through Git.
+        print("roboscope failures: --apply-heals works on a local output.xml only", file=sys.stderr)
+        return 2
     try:
-        digest = build(args.output)
+        digest = (
+            server.get(f"runs/{args.run}/failures") if args.run is not None else build(args.output)
+        )
+    except server.ServerError as err:
+        print(f"roboscope failures: {err}", file=sys.stderr)
+        return 2
     except (DataError, OSError) as err:
         print(f"roboscope failures: cannot read {args.output}: {err}", file=sys.stderr)
         return 2
