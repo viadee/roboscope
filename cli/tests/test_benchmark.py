@@ -28,6 +28,11 @@ HOLLOW = """*** Test Cases ***
 Always green
     Log    nothing checked
 """
+# Red whatever the shop does: its failure under the defect proves nothing.
+BROKEN = """*** Test Cases ***
+Always red
+    Fail    wrong expectation
+"""
 
 
 def stub_agent(tmp_path, robot_text):
@@ -46,9 +51,16 @@ def stub_agent(tmp_path, robot_text):
     return script
 
 
-@pytest.mark.parametrize(("robot_text", "caught"), [(CHECKING, True), (HOLLOW, False)])
+@pytest.mark.parametrize(
+    ("robot_text", "green_runs", "caught", "row"),
+    [
+        (CHECKING, 3, True, "| 1/1 | 1/1 | 0 |"),
+        (HOLLOW, 3, False, "| 1/1 | 0/1 | 0 |"),
+        (BROKEN, 0, None, "| 0/1 | 0/1 | 0 |"),
+    ],
+)
 def test_a_cell_records_tokens_duration_green_runs_and_the_injected_defect(
-    tmp_path, robot_text, caught
+    tmp_path, robot_text, green_runs, caught, row
 ):
     agent = stub_agent(tmp_path, robot_text)
     out = tmp_path / "out"
@@ -69,8 +81,8 @@ def test_a_cell_records_tokens_duration_green_runs_and_the_injected_defect(
     assert cell["process"] == "login" and cell["variant"] == "harness" and cell["run"] == 1
     assert cell["tokens"] == 330 and cell["cost_usd"] == 0.5 and cell["turns"] == 4
     assert isinstance(cell["duration_s"], float)
-    assert cell["green_runs"] == 3
+    assert cell["green_runs"] == green_runs
     assert cell["defect_caught"] is caught
     table = (out / "results.md").read_text()
     assert "| login | harness | 1 | 330 |" in table
-    assert ("| 1/1 | 1/1 |" if caught else "| 1/1 | 0/1 |") in table
+    assert row in table

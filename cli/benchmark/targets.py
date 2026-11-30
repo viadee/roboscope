@@ -125,7 +125,7 @@ NEW_ORDER = f"""<form method="post" action="/orders">
 BACK = '<a href="/orders">Back to orders</a>'
 
 PRODUCTS = ["Pencil", "Notebook", "Stapler", "Ruler", "Eraser", "Folder"] * 5  # 30 cards
-CALC = """<!doctype html><title>Loan calculator</title><h1>Loan calculator</h1>
+LOAN_PAGE = """<!doctype html><title>Loan calculator</title><h1>Loan calculator</h1>
 <a href="/catalog">Catalog</a>
 <label>Amount <input id="amount" type="number"></label>
 <label>Years <input id="years" type="number"></label>
@@ -139,7 +139,7 @@ function calc() {
   payment.textContent = m.toFixed(2);
 }
 </script>"""
-CATALOG = """<!doctype html><title>Catalog</title><h1>Catalog</h1>
+CATALOG_PAGE = """<!doctype html><title>Catalog</title><h1>Catalog</h1>
 <cart-badge></cart-badge><div id="grid">CARDS</div>
 <script>
 customElements.define('cart-badge', class extends HTMLElement {
@@ -165,8 +165,8 @@ def calc(defect):
         for name, price in zip(PRODUCTS, prices, strict=True)
     )
     pages = {
-        "/": CALC.replace("BROKEN", str(defect == "loan").lower()),
-        "/catalog": CATALOG.replace("BROKEN", str(defect == "cart").lower())
+        "/": LOAN_PAGE.replace("BROKEN", str(defect == "loan").lower()),
+        "/catalog": CATALOG_PAGE.replace("BROKEN", str(defect == "cart").lower())
         .replace("CARDS0", f"{prices[0]:.2f}")
         .replace("CARDS", cards),
     }
