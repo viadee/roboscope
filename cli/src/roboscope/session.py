@@ -29,9 +29,9 @@ def register(commands):
     ]:
         p = actions.add_parser(action, help=text, parents=[as_json])
         p.add_argument("name", nargs="?", default="default", type=_name)
-        p.set_defaults(run=run, command=command)
+        p.set_defaults(func=run, command=command)
     p = actions.add_parser("list", help="list sessions", parents=[as_json])
-    p.set_defaults(run=run, command=_list)
+    p.set_defaults(func=run, command=_list)
 
     step = commands.add_parser(
         "step",
@@ -42,7 +42,7 @@ def register(commands):
     step.add_argument("--session", default="default", type=_name)
     step.add_argument("keyword")
     step.add_argument("args", nargs="*")
-    step.set_defaults(run=run, command=_step)
+    step.set_defaults(func=run, command=_step)
 
 
 def _name(value):

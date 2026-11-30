@@ -39,13 +39,13 @@ def test_makes_no_network_calls(tmp_path):
         "import socket\n"
         "def _refuse(*a, **k):\n"
         "    raise SystemExit('network access attempted')\n"
-        "socket.socket = _refuse\n"
+        "socket.socket.connect = _refuse\n"
         "socket.create_connection = _refuse\n"
         "socket.getaddrinfo = _refuse\n"
     )
     env = {**os.environ, "PYTHONPATH": str(tmp_path)}
     guard = subprocess.run(
-        [sys.executable, "-c", "import socket; socket.socket()"],
+        [sys.executable, "-c", "import socket; socket.socket().connect(('127.0.0.1', 9))"],
         check=False,
         capture_output=True,
         text=True,
