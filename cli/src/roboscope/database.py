@@ -315,7 +315,7 @@ def observe(args, engine):
     lines.append(footer)
 
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    (ARTIFACT_DIR / ".gitignore").write_text("*\n")
+    (ARTIFACT_DIR.parent / ".gitignore").write_text("*\n")  # all of .roboscope/
     full = {"target": args.target, "module": module, "tables": tables}
     artifact.write_text(masking.mask(json.dumps(full, indent=1)))
     data = {

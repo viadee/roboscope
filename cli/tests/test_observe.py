@@ -205,7 +205,7 @@ def test_full_page_artifact_holds_every_element_and_stays_out_of_git(roboscope, 
         ("Open", 200, "#orders button.btn"),
     ]
     assert full["items"][1]["ancestors"][2] == {"tag": "table", "attributes": {"id": "orders"}}
-    assert (folder / ".gitignore").read_text() == "*\n"
+    assert (tmp_path / ".roboscope" / ".gitignore").read_text() == "*\n"
 
 
 def test_secrets_on_the_page_are_masked_in_digest_and_artifact(roboscope, tmp_path):

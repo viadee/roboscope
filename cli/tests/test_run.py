@@ -47,6 +47,8 @@ def test_passing_run_prints_one_short_line(tmp_path):
 
     assert result.returncode == 0
     assert result.stdout == "1 test passed  output: .roboscope/run/output.xml\n"
+    # output.xml and log.html hold resolved secrets: never in version control.
+    assert (tmp_path / ".roboscope" / ".gitignore").read_text() == "*\n"
 
 
 def test_json_carries_the_digest(tmp_path):

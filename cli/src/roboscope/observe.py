@@ -246,7 +246,7 @@ def _observe(args, engine):
     lines.append(footer)
 
     artifact.parent.mkdir(parents=True, exist_ok=True)
-    (ARTIFACT_DIR / ".gitignore").write_text("*\n")
+    (ARTIFACT_DIR.parent / ".gitignore").write_text("*\n")  # all of .roboscope/
     artifact.write_text(masking.mask(json.dumps({**page, "items": items}, indent=1)))
     data = {
         "page": {"title": page["title"], "url": page["url"], "distinct": len(items)},

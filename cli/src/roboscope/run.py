@@ -97,6 +97,9 @@ def _run(args):
         return 2
     output = OUTPUT_DIR / "output.xml"
     shutil.rmtree(OUTPUT_DIR, ignore_errors=True)  # nothing stale may pass for this run
+    OUTPUT_DIR.mkdir(parents=True)
+    # output.xml and log.html hold resolved secrets: all of .roboscope/ stays out of git.
+    (OUTPUT_DIR.parent / ".gitignore").write_text("*\n")
     argv = build_robot_argv(spec, python=sys.executable, output_dir=str(OUTPUT_DIR))
     # Captured, never inherited: robot's console output would bypass the secret mask.
     done = subprocess.run(argv, capture_output=True, text=True, check=False)

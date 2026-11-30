@@ -81,7 +81,7 @@ def _start(args, engine):
     if old and engine.alive(old):
         return {"session": args.name, "status": "running"}, f"{args.name} running"
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    (STATE_DIR / ".gitignore").write_text("*\n")
+    (STATE_DIR.parent / ".gitignore").write_text("*\n")  # all of .roboscope/ stays out of git
     handle = engine.start(args.name, STATE_DIR / f"{args.name}.log")
     # The engine resolves %{NAME} from this environment; steps must be able to mask it.
     path.write_text(json.dumps({**handle, "secrets": masking.available()}))

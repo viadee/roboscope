@@ -145,4 +145,4 @@ def test_json_output(roboscope):
 def test_session_state_is_kept_out_of_version_control(roboscope, tmp_path):
     roboscope("session", "start")
 
-    assert (tmp_path / ".roboscope" / "sessions" / ".gitignore").read_text() == "*\n"
+    assert (tmp_path / ".roboscope" / ".gitignore").read_text() == "*\n"
