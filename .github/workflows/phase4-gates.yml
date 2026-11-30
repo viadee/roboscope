@@ -277,3 +277,5 @@ jobs:
           cli-venv/bin/roboscope --help
       - name: Command-level tests against the installed wheel
         run: PATH="$PWD/cli-venv/bin:$PATH" cli-venv/bin/python -m pytest cli/tests -v
+      - name: Real session through the rf-mcp engine
+        run: PATH="$PWD/cli-venv/bin:$PATH" cli-venv/bin/python -m pytest cli/tests -v -m engine
