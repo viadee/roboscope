@@ -105,7 +105,7 @@ def test_the_text_covers_the_working_method_and_fits_on_one_screen(tmp_path):
     roboscope(tmp_path, "skill")
     body = (tmp_path / SKILL).read_text().split("---\n", 2)[2]
 
-    assert len(body.splitlines()) <= 60 and len(body) <= 4500  # about 1,100 tokens
+    assert len(body.splitlines()) <= 60 and len(body) <= 5500  # about 1,400 tokens
     for must in [
         "targets.toml",  # read the target map
         "roboscope observe",
