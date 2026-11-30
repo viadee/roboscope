@@ -32,15 +32,23 @@ def start(name, log_path):
         port = s.getsockname()[1]
     # ponytail: the port could be taken between here and the server binding it; the start
     # then fails with the log path and a retry picks another port.
-    with open(log_path, "ab") as log:
-        proc = subprocess.Popen(
-            [sys.executable, "-m", "robotmcp.server", "--transport", "http"]
-            + ["--host", "127.0.0.1", "--port", str(port)],
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=log,
-            **_detached(),
-        )
+    # The engine logs resolved values; a relay masks secrets before they reach the log file.
+    relay = subprocess.Popen(
+        [sys.executable, "-m", "roboscope.masking", str(log_path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **_detached(),
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "robotmcp.server", "--transport", "http"]
+        + ["--host", "127.0.0.1", "--port", str(port)],
+        stdin=subprocess.DEVNULL,
+        stdout=relay.stdin,
+        stderr=relay.stdin,
+        **_detached(),
+    )
+    relay.stdin.close()  # the relay ends when the engine closes its end
     handle = {"pid": proc.pid, "port": port, "session_id": f"{name}-{secrets.token_hex(4)}"}
     deadline = time.monotonic() + START_TIMEOUT
     while not _listening(port):

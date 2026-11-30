@@ -37,7 +37,11 @@ def register(commands):
         "step",
         help="execute one Robot Framework keyword in a session",
         parents=[as_json],
-        description="Put `--` before arguments that start with a dash.",
+        description=(
+            "Put `--` before arguments that start with a dash. Pass a secret by name as "
+            "%{NAME}; the session must be started with NAME in its environment, and the "
+            "value is masked as *** in every output."
+        ),
     )
     step.add_argument("--session", default="default", type=_name)
     step.add_argument("keyword")
