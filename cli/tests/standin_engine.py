@@ -4,6 +4,9 @@ Selected by the tests through `ROBOSCOPE_ENGINE=standin_engine` with this direct
 PYTHONPATH. A handle with `"alive": false` plays a stale engine.
 """
 
+import os
+import re
+
 
 class EngineError(Exception):
     pass
@@ -24,6 +27,7 @@ def stop(handle):
 
 
 def step(handle, keyword, args):
+    keyword = keyword.removeprefix("BuiltIn.")
     if keyword == "Set Variable":
         return {"status": "PASS", "output": args[0], "length": len(args[0])}
     if keyword == "Should Be Equal":
@@ -35,4 +39,11 @@ def step(handle, keyword, args):
         return {"status": "PASS", "output": "y" * 100, "length": 5000}
     if keyword == "Cut Without Marker":
         return {"status": "PASS", "output": args[0][:12], "length": 12}
+    if keyword == "Replace Variables":  # resolves %{NAME} from the environment, as RF does
+        if "${" in args[0]:
+            return {"status": "FAIL", "error": "Variable not found."}
+        out = re.sub(r"%\{(\w+)\}", lambda m: os.environ[m.group(1)], args[0])
+        return {"status": "PASS", "output": out, "length": len(out)}
+    if keyword in ("Go To", "Click", "Connect"):  # library keywords that touch a target
+        return {"status": "PASS", "output": None, "length": 0}
     return {"status": "FAIL", "error": f"No keyword with name '{keyword}' found."}

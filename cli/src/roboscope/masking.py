@@ -1,12 +1,13 @@
 """Secret masking: the one place every output of the CLI passes through.
 
-`install()` runs first in `roboscope.cli.main` and replaces stdout and stderr with
-streams that mask secret values line by line. Commands print as usual and never need
-to know about secrets. `tests/test_masking.py` fails when a module writes past these
-streams (raw file descriptors, child processes that inherit them).
+`install()` runs in `roboscope.cli.main` before any command and replaces stdout and
+stderr with streams that mask secret values line by line. Commands print as usual and
+never need to know about secrets. `tests/test_masking.py` fails when a module writes past
+these streams (raw file descriptors, child processes that inherit them).
 
-Secrets are environment variables. Steps and test files refer to them by name as
-`%{NAME}`; Robot Framework resolves that inside the engine, which inherits the
+Secrets are environment variables whose names the target map declares (`secrets` per
+target in `targets.toml`, read only through `secret_names()`). Steps and test files refer
+to them by name as `%{NAME}`; Robot Framework resolves that inside the engine, which inherits the
 environment of `roboscope session start`.
 """
 
@@ -16,6 +17,8 @@ import json
 import os
 import re
 import sys
+
+from roboscope import targets
 
 MASK = "***"
 # Where output gets cut (`…`, `...`, ` ... [n chars]`, or just the end of a line): a secret
@@ -28,12 +31,8 @@ _LINE_END = r"(?=\s*$)"
 
 
 def secret_names():
-    """Names of the environment variables that hold secrets.
-
-    ponytail: interim declaration through ROBOSCOPE_SECRETS (comma-separated names);
-    the target map (#75) replaces this body and declares the names per target.
-    """
-    return [n.strip() for n in os.environ.get("ROBOSCOPE_SECRETS", "").split(",") if n.strip()]
+    """Names of the environment variables that hold secrets, as the target map declares them."""
+    return targets.secret_names()
 
 
 def _patterns():
