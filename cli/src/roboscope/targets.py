@@ -187,9 +187,8 @@ def check_step(keyword, args, resolve):
         # themselves, through Robot Framework's variable lookup: extended syntax included.
         named = _NAMED.fullmatch(arg)
         for value in {arg, named.group(2) if named else arg}:
-            if value.startswith("$") and not value.startswith("${"):
-                if not _PLAIN.fullmatch(value[1:]):
-                    raise Refused(EXTENDED.format(variable=value))
+            if value[:1] == "$" and value[1:2] not in ("{", "") and not _PLAIN.fullmatch(value[1:]):
+                raise Refused(EXTENDED.format(variable=value))
     inline_python = any("${{" in arg for arg in args)  # runs inside any keyword
     if _normal(keyword) in _builtin_without_targets() and not inline_python:
         return
