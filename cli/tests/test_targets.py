@@ -259,6 +259,11 @@ def test_extended_variable_syntax_is_python_and_is_refused_with_or_without_a_map
         assert result.returncode == 2 and "extended variable syntax" in result.stderr, step
 
     add_shop(roboscope)
+    # Browser's secret keywords resolve `$name` themselves, extended syntax included.
+    python += [
+        ("Fill Secret", "#pw", "$TEMPDIR.__class__(1)"),
+        ("Fill Secret", "#pw", "secret=$x.upper()"),
+    ]
     for step in [*python, ("Go To", "${URL.replace('shop', 'evil')}")]:
         result = roboscope("step", *step)
         assert result.returncode == 2 and "extended variable syntax" in result.stderr, step

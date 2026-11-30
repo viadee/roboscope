@@ -41,10 +41,10 @@ def register(commands):
         parents=[as_json],
         description=(
             "Put `--` before arguments that start with a dash. Pass a secret by name as "
-            "%{NAME}; the session must be started with NAME in its environment, and the "
-            "value is masked as *** in every output. DatabaseLibrary's Query prints the row "
-            "count and the first rows; a statement that writes needs `writes = true` for its "
-            "target in targets.toml."
+            "%{NAME} (Browser's Fill Secret: %NAME); the session must be started with NAME in "
+            "its environment, and the value is masked as *** in every output. "
+            "DatabaseLibrary's Query prints the row count and the first rows; a statement "
+            "that writes needs `writes = true` for its target in targets.toml."
         ),
     )
     step.add_argument("--session", default="default", type=session_name)

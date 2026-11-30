@@ -10,7 +10,9 @@ The guard (`check_step`) decides before a step runs whether it may touch a targe
 - A variable that is more than a plain name, a number or `${SPACE * n}`, with optional
   item access (`${x}[key]`), is Robot Framework's extended variable syntax: Python
   (`${VAR.__class__(...)}`). It is refused in every step, with or without a target map,
-  before any argument reaches the engine. Inline Python `${{ }}` follows the next rules.
+  before any argument reaches the engine; so is a whole argument `$VAR.<expr>`, which
+  Browser's secret keywords resolve the same way. Inline Python `${{ }}` follows the
+  next rules.
 - BuiltIn keywords that run no other keyword, evaluate no Python (no `Evaluate`, no
   `Should Be True`, no `... If`, no inline `${{ }}`) and import nothing touch no target
   and always run, with or without a target map.
@@ -181,6 +183,13 @@ def check_step(keyword, args, resolve):
     variables resolved by the engine, or None when they cannot be resolved."""
     for arg in args:
         check_variables(arg)
+        # Browser's secret keywords (Fill Secret, ...) resolve a whole `$name` argument
+        # themselves, through Robot Framework's variable lookup: extended syntax included.
+        named = _NAMED.fullmatch(arg)
+        for value in {arg, named.group(2) if named else arg}:
+            if value.startswith("$") and not value.startswith("${"):
+                if not _PLAIN.fullmatch(value[1:]):
+                    raise Refused(EXTENDED.format(variable=value))
     inline_python = any("${{" in arg for arg in args)  # runs inside any keyword
     if _normal(keyword) in _builtin_without_targets() and not inline_python:
         return

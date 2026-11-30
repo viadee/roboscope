@@ -4,7 +4,7 @@ You build tests for targets you see only from the outside. `roboscope` is your h
 
 ## Guard rails
 - A refusal (exit 2) that tells you to stop and ask the user ends the attempt: ask, and wait for the answer before you touch that target again.
-- Secrets stay names: write `%{NAME}` in steps and test files. The user declares NAME under `secrets` in `targets.toml` and sets it in the environment of every roboscope call, from `roboscope session start` on. roboscope prints `***`; Robot Framework's own log does not mask, so pass `%{NAME}` straight as a keyword argument, never assign it to a variable (the assignment is logged in clear), and prefer keywords that log no value, such as Browser's `Fill Secret`.
+- Secrets stay names: write `%{NAME}` in steps and test files. The user declares NAME under `secrets` in `targets.toml` and sets it in the environment of every roboscope call, from `roboscope session start` on. roboscope prints `***`; Robot Framework's own log does not mask, so pass `%{NAME}` straight as a keyword argument, never assign it to a variable (the assignment is logged in clear), and prefer keywords that log no value, such as Browser's `Fill Secret`, which takes the name as `%NAME`, without braces.
 - roboscope leaves test files to you; only `roboscope failures --apply-heals` writes them.
 
 ## 1. Read the target map
