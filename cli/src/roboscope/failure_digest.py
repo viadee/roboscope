@@ -246,7 +246,7 @@ def register(subparsers):
     )
     p.add_argument("output", help="path to output.xml")
     p.add_argument("--json", action="store_true", help="print JSON instead of text")
-    p.set_defaults(run=_run)
+    p.set_defaults(func=_run)
 
 
 def _run(args):
