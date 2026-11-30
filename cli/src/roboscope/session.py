@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-from roboscope import masking, targets
+from roboscope import database, masking, targets
 
 BUDGET = 300  # characters of a return value or error message that reach the agent
 STATE_DIR = Path(".roboscope") / "sessions"
@@ -42,7 +42,9 @@ def register(commands):
         description=(
             "Put `--` before arguments that start with a dash. Pass a secret by name as "
             "%{NAME}; the session must be started with NAME in its environment, and the "
-            "value is masked as *** in every output."
+            "value is masked as *** in every output. DatabaseLibrary's Query prints the row "
+            "count and the first rows; a statement that writes needs `writes = true` for its "
+            "target in targets.toml."
         ),
     )
     step.add_argument("--session", default="default", type=session_name)
@@ -122,11 +124,13 @@ def live_handle(name, engine):
             f"secret {', '.join(missing)} was set when session '{name}' started but "
             "is not declared and set here, so its value cannot be masked"
         )
-    return handle
+    return {**handle, "session": name}
 
 
 def _step(args, engine):
     handle = live_handle(args.session, engine)
+    if database.is_query(args.keyword):
+        return database.query_step(engine, handle, args.keyword, args.args)
     result = execute(engine, handle, args.keyword, args.args)
     if result["status"] == "PASS":
         out = result["output"]
@@ -138,7 +142,7 @@ def _step(args, engine):
     return {"status": "FAIL", "error": error}, f"FAIL  {error}"
 
 
-def execute(engine, handle, keyword, args):
+def execute(engine, handle, keyword, args, assign=None):
     """Run one keyword in a session behind the target guard rail (`roboscope.targets`).
 
     Every keyword the CLI runs in a session goes through here, never `engine.step`
@@ -157,7 +161,18 @@ def execute(engine, handle, keyword, args):
         return r["output"]
 
     targets.check_step(keyword, args, resolve)
-    return engine.step(handle, keyword, args)
+    connection = database.check_step(keyword, args, resolve, handle)
+    result = engine.step(handle, keyword, args, assign)
+    if connection and result["status"] == "PASS":
+        _remember(handle, "databases", {**handle.get("databases", {}), **connection})
+    return result
+
+
+def _remember(handle, key, value):
+    """Keep `value` in the session's record for as long as its engine lives."""
+    handle[key] = value
+    path = STATE_DIR / f"{handle['session']}.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), key: value}))
 
 
 def _shorten(text, full_length):
