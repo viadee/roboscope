@@ -171,7 +171,7 @@ $reqFile = Join-Path $env:TEMP "roboscope-reqs-$([guid]::NewGuid().ToString('N')
 # --find-links. The prefix also matches the in-repo CLI distribution
 # `robotframework-roboscope` (ADR-0004), built the same way.
 $pipDlReqFile = Join-Path $env:TEMP "roboscope-reqs-pipdl-$([guid]::NewGuid().ToString('N').Substring(0,8)).txt"
-@((Get-Content $reqFile) | Where-Object { $_ -notmatch '^robotframework-roboscope' }) + @(Get-Content $cliDepsFile) | Set-Content -Path $pipDlReqFile -Encoding UTF8
+@((Get-Content $reqFile) | Where-Object { $_ -notmatch '^robotframework-roboscope(heal)?([<>=~!; ]|$)' }) + @(Get-Content $cliDepsFile) | Set-Content -Path $pipDlReqFile -Encoding UTF8
 
 # pip writes warnings/progress to stderr; temporarily allow non-terminating errors
 $oldEAP = $ErrorActionPreference

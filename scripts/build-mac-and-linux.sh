@@ -162,7 +162,7 @@ REQ_FILE="$DEPS_FILE"
 # resolves it via --find-links. The prefix also matches the in-repo CLI
 # distribution `robotframework-roboscope` (ADR-0004), built the same way.
 PIPDL_REQ_FILE=$(mktemp)
-grep -v '^robotframework-roboscope' "$REQ_FILE" > "$PIPDL_REQ_FILE"
+grep -v -E '^robotframework-roboscope(heal)?([<>=~!; ]|$)' "$REQ_FILE" > "$PIPDL_REQ_FILE"
 # Stripping the CLI line also drops its own pins (e.g. rf-mcp's upper bound),
 # so download its dependencies explicitly or the --no-index install misses them.
 (_read_deps "$ROOT/cli") >> "$PIPDL_REQ_FILE"
