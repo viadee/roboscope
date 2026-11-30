@@ -58,6 +58,8 @@ _ADDRESS_NAME = re.compile(r"host|url|uri|server|address|endpoint|dsn", re.IGNOR
 # cannot be told apart from a CSS locator like `div.item` or a file name.
 _BARE = re.compile(r"(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?", re.IGNORECASE)
 _VARIABLE = re.compile(r"[$@&%]\{")
+# Robot Framework's constants hold no address; resolving them would cost an engine call.
+_CONSTANT = re.compile(r"\$\{(none|true|false|empty|space|-?\d+)\}", re.IGNORECASE)
 _DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
 _TOUCHES_TARGETS = re.compile(
     r"runkeyword|waituntilkeywordsucceeds|repeatkeyword|evaluate|callmethod|import"
@@ -162,7 +164,7 @@ def check_step(keyword, args, resolve):
         )
     allowed = [_host_port(a) for t in data.values() for a in t.get("addresses", [])]
     for arg in args:
-        if _VARIABLE.search(arg) and "${{" not in arg:
+        if _VARIABLE.search(_CONSTANT.sub("", arg)) and "${{" not in arg:
             arg = resolve(arg) or arg
         for address in _addresses(arg):
             try:

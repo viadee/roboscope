@@ -277,6 +277,13 @@ def test_targets_add_takes_json_on_either_side_and_unicode(roboscope, tmp_path):
     assert roboscope("targets", "add", "erp", "--secret", "not a name").returncode == 2
 
 
+def test_observe_passes_the_guard_rail(roboscope):
+    roboscope("session", "start")
+
+    result = roboscope("observe")
+    assert result.returncode == 2 and "no target map" in result.stderr
+
+
 def test_only_session_execute_runs_keywords_in_the_engine():
     # Every keyword the CLI runs passes the guard rail; observers included (#77).
     import ast

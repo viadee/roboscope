@@ -2,10 +2,20 @@
 
 Selected by the tests through `ROBOSCOPE_ENGINE=standin_engine` with this directory on
 PYTHONPATH. A handle with `"alive": false` plays a stale engine.
+
+`Evaluate JavaScript` plays an open web page described by the JSON file named in
+`STANDIN_PAGE`: `{"title", "url", "items", "matches"}`. `items` is what the page-side
+reduction produces; `matches` maps a locator to the item index of every element it
+matches. Without `STANDIN_PAGE` no page is open. Returned strings are capped at
+`STANDIN_CAP` characters (default 1000) and report their full length, as rf-mcp does.
 """
 
+import json
 import os
 import re
+from pathlib import Path
+
+STRING_CAP = 1000
 
 
 class EngineError(Exception):
@@ -39,11 +49,35 @@ def step(handle, keyword, args):
         return {"status": "PASS", "output": "y" * 100, "length": 5000}
     if keyword == "Cut Without Marker":
         return {"status": "PASS", "output": args[0][:12], "length": 12}
+    if keyword == "Evaluate JavaScript":
+        return _evaluate(args)
     if keyword == "Replace Variables":  # resolves %{NAME} from the environment, as RF does
         if "${" in args[0]:
             return {"status": "FAIL", "error": "Variable not found."}
         out = re.sub(r"%\{(\w+)\}", lambda m: os.environ[m.group(1)], args[0])
-        return {"status": "PASS", "output": out[:1000], "length": len(out)}  # rf-mcp caps
+        return {"status": "PASS", "output": out[:STRING_CAP], "length": len(out)}
     if keyword in ("Go To", "Click", "Connect"):  # library keywords that touch a target
         return {"status": "PASS", "output": None, "length": 0}
     return {"status": "FAIL", "error": f"No keyword with name '{keyword}' found."}
+
+
+def _evaluate(args):
+    if "STANDIN_PAGE" not in os.environ:
+        return {"status": "FAIL", "error": "Error: Browser has no open page"}
+    page = json.loads(Path(os.environ["STANDIN_PAGE"]).read_text())
+    selector = args[0]
+    named = dict(a.split("=", 1) for a in args[2:])
+    items = json.dumps(page["items"])
+    if selector != "${None}":  # a locator probe for item `arg`
+        hits = page["matches"].get(selector, [])
+        n = len(hits)
+        out = json.dumps(
+            {"total": n, "visible": n, "actionable": n, "hits": hits.count(int(named["arg"]))}
+        )
+    elif "arg" in named:  # one piece of the reduced page, `arg=<start>:<end>`
+        start, end = map(int, named["arg"].split(":"))
+        out = items[start:end]
+    else:  # the page-side reduction
+        out = json.dumps({"title": page["title"], "url": page["url"], "length": len(items)})
+    cap = int(os.environ.get("STANDIN_CAP", STRING_CAP))
+    return {"status": "PASS", "output": out[:cap], "length": len(out)}

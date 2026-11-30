@@ -1,0 +1,51 @@
+"""Server mode: read from the RoboScope server the user configured.
+
+The server address and API token come only from the environment
+(ROBOSCOPE_URL, ROBOSCOPE_TOKEN); the token is sent as a Bearer header and is
+never written or printed. This is the one non-localhost destination the CLI
+talks to, and only when ROBOSCOPE_URL is set.
+"""
+
+import json
+import os
+import urllib.error
+import urllib.request
+
+URL_VAR = "ROBOSCOPE_URL"
+TOKEN_VAR = "ROBOSCOPE_TOKEN"
+TIMEOUT = 30
+
+
+class ServerError(Exception):
+    """A one-line reason the server request failed."""
+
+
+def get(path):
+    """GET `/api/v1/<path>` from the configured server and return the decoded JSON."""
+    base, token = os.environ.get(URL_VAR), os.environ.get(TOKEN_VAR)
+    if not base or not token:
+        raise ServerError(f"server mode needs {URL_VAR} and {TOKEN_VAR} in the environment")
+    if not base.startswith(("http://", "https://")):
+        raise ServerError(f"{URL_VAR} must start with http:// or https://")
+    request = urllib.request.Request(f"{base.rstrip('/')}/api/v1/{path}")
+    # Unredirected: a redirect to another host must not carry the token.
+    request.add_unredirected_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as err:
+        raise ServerError(f"server refused ({err.code}): {_detail(err)}") from None
+    except (urllib.error.URLError, OSError) as err:
+        raise ServerError(f"cannot reach {base}: {getattr(err, 'reason', err)}") from None
+    except ValueError:
+        raise ServerError(
+            f"{base} did not answer with JSON; is {URL_VAR} a RoboScope server?"
+        ) from None
+
+
+def _detail(err):
+    try:
+        detail = json.load(err).get("detail")
+    except (ValueError, AttributeError):
+        detail = None
+    return detail if isinstance(detail, str) else err.reason

@@ -20,6 +20,7 @@ import time
 
 START_TIMEOUT = 60  # seconds; the server listens after about one second
 ALIVE_TIMEOUT = 5  # seconds an engine may take to confirm its session before it counts as stale
+STRING_CAP = 1000  # characters of a returned string rf-mcp 0.36 passes on; `step` reports the rest
 
 
 class EngineError(Exception):

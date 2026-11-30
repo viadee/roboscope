@@ -12,6 +12,7 @@ dependencies = [
     # Session engine (ADR-0003). Pinned to the minor release roboscope/engine.py is built against.
     "rf-mcp>=0.36,<0.37",
     "fastmcp>=3.0",  # the client roboscope/engine.py talks to rf-mcp with
+    "pydantic>=2",  # selector_schema.py; already required by fastmcp
 ]
 
 [project.scripts]
@@ -27,10 +28,21 @@ packages = ["src/roboscope"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Tests that start a real rf-mcp engine run separately: `pytest -m engine`.
-markers = ["engine: starts a real rf-mcp engine process"]
-addopts = "-m 'not engine'"
+# Tests that also drive a real Chromium through Browser: `pytest -m browser`; they need
+# robotframework-browser and `rfbrowser init chromium`, which Gate 9 does not install.
+markers = [
+    "engine: starts a real rf-mcp engine process",
+    "browser: starts a real rf-mcp engine and a Chromium through robotframework-browser",
+]
+addopts = "-m 'not engine and not browser'"
 filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.lint.per-file-ignores]
+# Verbatim copies of backend/src/recording modules and their tests (ADR-0004): kept
+# identical to the backend until the backend imports them from here.
+"src/roboscope/selector_*.py" = ["TRY004", "S112", "BLE001"]
+"tests/test_selector_*.py" = ["RUF015"]

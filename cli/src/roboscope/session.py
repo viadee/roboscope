@@ -30,7 +30,7 @@ def register(commands):
         ("close", _close, "close a session and release its connections"),
     ]:
         p = actions.add_parser(action, help=text, parents=[as_json])
-        p.add_argument("name", nargs="?", default="default", type=_name)
+        p.add_argument("name", nargs="?", default="default", type=session_name)
         p.set_defaults(func=run, command=command)
     p = actions.add_parser("list", help="list sessions", parents=[as_json])
     p.set_defaults(func=run, command=_list)
@@ -45,13 +45,13 @@ def register(commands):
             "value is masked as *** in every output."
         ),
     )
-    step.add_argument("--session", default="default", type=_name)
+    step.add_argument("--session", default="default", type=session_name)
     step.add_argument("keyword")
     step.add_argument("args", nargs="*")
     step.set_defaults(func=run, command=_step)
 
 
-def _name(value):
+def session_name(value):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value):
         raise argparse.ArgumentTypeError(f"invalid session name {value!r}")
     return value
@@ -62,14 +62,14 @@ def _engine():
     return importlib.import_module(os.environ.get("ROBOSCOPE_ENGINE", "roboscope.engine"))
 
 
-class _Refused(Exception):
+class Refused(Exception):
     pass
 
 
 def _record(name):
     path = STATE_DIR / f"{name}.json"
     if not path.exists():
-        raise _Refused(f"no session '{name}'. Run: roboscope session start {name}")
+        raise Refused(f"no session '{name}'. Run: roboscope session start {name}")
     return json.loads(path.read_text())
 
 
@@ -110,18 +110,23 @@ def _list(args, engine):
     return rows, text
 
 
-def _step(args, engine):
-    handle = _record(args.session)
+def live_handle(name, engine):
+    handle = _record(name)
     if not engine.alive(handle):
-        raise _Refused(
-            f"session '{args.session}' is stale (its engine is not running). "
-            f"Run: roboscope session start {args.session}"
+        raise Refused(
+            f"session '{name}' is stale (its engine is not running). "
+            f"Run: roboscope session start {name}"
         )
     if missing := sorted(set(handle.get("secrets", [])) - set(masking.available())):
-        raise _Refused(
-            f"secret {', '.join(missing)} was set when session '{args.session}' started but "
+        raise Refused(
+            f"secret {', '.join(missing)} was set when session '{name}' started but "
             "is not declared and set here, so its value cannot be masked"
         )
+    return handle
+
+
+def _step(args, engine):
+    handle = live_handle(args.session, engine)
     result = execute(engine, handle, args.keyword, args.args)
     if result["status"] == "PASS":
         out = result["output"]
@@ -165,7 +170,7 @@ def run(args):
     engine = _engine()
     try:
         data, text = args.command(args, engine)
-    except (_Refused, targets.Refused, engine.EngineError) as e:
+    except (Refused, targets.Refused, engine.EngineError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     print(json.dumps(data) if args.json else text)
