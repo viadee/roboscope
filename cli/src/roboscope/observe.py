@@ -25,6 +25,14 @@ BUDGET = 2400  # characters of the digest, about 600 tokens, whatever the page s
 NAME_MAX = 40  # characters of an element name in the digest
 _RF_SYNTAX = re.compile(r"[$@&%]\{|\\")  # variables and escapes Robot Framework resolves
 ARTIFACT_DIR = Path(".roboscope") / "observe"
+# The identifying attributes a region's detail line shows.
+DETAIL_ATTRIBUTES = {"id", "name", "type", "href", "placeholder", "title", "alt", "aria-label"} | {
+    "class",
+    "data-testid",
+    "data-test-id",
+    "data-qa",
+    "data-test",
+}
 
 HELP = f"""\
 Print a digest of the current web page in a session that has a Browser page open.
@@ -33,7 +41,14 @@ matches exactly that element on the live page. Elements that no candidate locato
 singles out say "no unique locator" instead of printing an ambiguous one. Identical
 elements (table rows) appear once with a count, e.g. `button "Open" x200`, and a
 locator that matches exactly those elements followed by `>> nth=<i>`: replace <i>
-with 0 to count-1 to address one of them.
+with 0 to count-1 to address one of them. Elements inside open shadow roots are
+listed too; their locators may chain through the host, e.g. `#card >> button`.
+
+With a REGION locator (a form, a table row, a component, or a single element), only
+the elements inside it, and the element itself if interactive, are listed, each followed by a detail line: tag and identifying
+attributes, live state (value, checked, disabled, readonly, required; never the
+value of a password field) and up to two further verified locators after "also".
+Locators are still verified against the whole page.
 
 Budget: the digest never exceeds {BUDGET} characters (about {BUDGET // 4} tokens);
 elements beyond it are counted on a final line. Every element, with its snapshot and
@@ -47,7 +62,10 @@ count, is in the full page artifact whose path the digest's last line names.
 # that it can be sliced anywhere.
 # The scripts travel as keyword arguments, so Robot Framework would resolve `${...}` and
 # backslash escapes in them: they use neither (BS stands in for a backslash).
-_COLLECT = r"""() => {
+# Elements are collected below each root, inside open shadow roots too (the CSS query
+# alone does not enter them). With `detail`, each snapshot also carries the element's
+# live state; it is part of the snapshot, so elements in different states stay apart.
+_COLLECT = r"""(roots, detail) => {
   const SEL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,'
     + '[contenteditable=""],[contenteditable=true],' + ['button', 'link', 'checkbox', 'radio',
     'textbox', 'searchbox', 'combobox', 'listbox', 'option', 'menuitem', 'menuitemcheckbox',
@@ -80,8 +98,20 @@ _COLLECT = r"""() => {
     e.getAttribute('title'), e.getAttribute('alt'),
     ['submit', 'button', 'reset'].includes(e.type) ? e.value : null]
     .find(v => v && v.trim())?.trim().replace(new RegExp(BS + 's+', 'g'), ' ') || null;
+  const found = new Set();
+  const take = e => { if (e.matches && e.matches(SEL)) found.add(e); if (e.shadowRoot) walk(e.shadowRoot); };
+  const walk = root => { for (const e of root.querySelectorAll('*')) take(e); };
+  for (const r of roots) { take(r); walk(r); }
+  const stateOf = e => {
+    const st = {}, type = (e.type || '').toLowerCase();
+    if (type === 'checkbox' || type === 'radio') st.checked = e.checked;
+    else if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.tagName) && type !== 'password'
+      && !['submit', 'button', 'reset', 'image', 'file'].includes(type)) st.value = truncate(e.value);
+    for (const k of ['disabled', 'readOnly', 'required']) if (e[k] === true) st[k.toLowerCase()] = true;
+    return st;
+  };
   const groups = new Map(), ids = new WeakMap();
-  for (const el of document.querySelectorAll(SEL)) {
+  for (const el of found) {
     if (!visible(el)) continue;
     const ancestors = [];
     let shadow = false;
@@ -94,9 +124,11 @@ _COLLECT = r"""() => {
     const snap = {tag: el.tagName.toLowerCase(), attributes: attrs(el), text: truncate(el.textContent),
       aria_role: roleOf(el), aria_name: nameOf(el), ancestors,
       in_shadow_dom: shadow || el.getRootNode() instanceof ShadowRoot};
+    if (detail) snap.state = stateOf(el);
     // ponytail: identical snapshots collapse; rows that carry a per-row id or testid
-    // (or one on an ancestor) stay distinct and only the budget bounds them. Grouping
-    // by shape would need its own locator pattern per group; region detail is #78.
+    // (or one on an ancestor) stay distinct and only the budget bounds them, though
+    // observing one row as a region reaches any of them. Grouping by shape would need
+    // its own locator pattern per group.
     const key = JSON.stringify(snap);
     let g = groups.get(key);
     if (!g) groups.set(key, g = {i: groups.size, item: Object.assign(snap, {n: 0})});
@@ -108,8 +140,10 @@ _COLLECT = r"""() => {
     .replace(new RegExp('[' + char(127) + '-' + char(65535) + ']', 'g'),
       c => BS + 'u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   return JSON.stringify({title: document.title.slice(0, 200), url: location.href.slice(0, 300),
-    length: window.__roboscopePage.length});
+    length: window.__roboscopePage.length, roots: roots.length});
 }"""
+_PAGE = "() => (" + _COLLECT + ")([document], false)"
+_REGION = "(els) => (" + _COLLECT + ")(els, true)"  # with all_elements=True: every match
 
 _PIECE = "(a) => { const [s, e] = a.split(':'); return window.__roboscopePage.slice(+s, +e); }"
 
@@ -139,6 +173,12 @@ def register(commands):
         description=HELP,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument(
+        "region",
+        nargs="?",
+        help="locator of a region (a form, a table row, a component): list only the "
+        "elements inside it, each with a second line of detail",
+    )
     p.add_argument("--session", default="default", type=session.session_name)
     p.add_argument("--json", action="store_true", help="print JSON instead of text")
     p.add_argument(
@@ -162,34 +202,46 @@ def _observe(args, engine):
             raise engine.EngineError(f"the engine shortened a {r['length']}-character result")
         return r["output"]
 
-    page = json.loads(js("${None}", _COLLECT))
+    if args.region:
+        page = json.loads(js(args.region, _REGION, "all_elements=True"))
+        if not page["roots"]:
+            raise session.Refused(f"region {args.region} matches no element on the page")
+    else:
+        page = json.loads(js("${None}", _PAGE))
     chunk = engine.STRING_CAP - 100  # room for the engine's own wrapping
     pieces = range(0, page["length"], chunk)
     items = json.loads("".join(js("${None}", _PIECE, f"arg={i}:{i + chunk}") for i in pieces))
 
-    artifact = ARTIFACT_DIR / f"{args.session}.json"
+    scope = "region" if args.region else "page"
+    region = f"  region {_short(args.region, 120)}" if args.region else ""
+    artifact = ARTIFACT_DIR / ("region" if args.region else "") / f"{args.session}.json"
     header = (
-        f'page "{_short(page["title"], 60)}"  {_short(page["url"], 120)}  '
+        f'page "{_short(page["title"], 60)}"  {_short(page["url"], 120)}{region}  '
         f"{sum(i['n'] for i in items)} elements, {len(items)} distinct"
     )
-    footer = f"full page: {artifact.as_posix()}"
+    footer = f"full {scope}: {artifact.as_posix()}"
     lines, shown = [header], []
     used = len(header) + len(footer) + 80  # room for the "more" line
     for index, item in enumerate(items):
-        item["locator"] = _locator(item, index, js)
+        found = _locators(item, index, js)
+        item["locator"] = found[0] if found else None
         line = _line(item)
+        if args.region:
+            item["also"] = found[1:3]
+            line += "\n" + _detail(item)
         if used + len(line) + 1 > BUDGET:
             item.pop("locator")
+            item.pop("also", None)
             break
         used += len(line) + 1
         lines.append(line)
         shown.append(item)
     more = len(items) - len(shown)
     if more:
-        lines.append(f"... {more} more distinct elements, see the full page")
+        lines.append(f"... {more} more distinct elements, see the full {scope}")
     lines.append(footer)
 
-    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    artifact.parent.mkdir(parents=True, exist_ok=True)
     (ARTIFACT_DIR / ".gitignore").write_text("*\n")
     artifact.write_text(masking.mask(json.dumps({**page, "items": items}, indent=1)))
     data = {
@@ -200,6 +252,7 @@ def _observe(args, engine):
                 "name": i["aria_name"],
                 "count": i["n"],
                 "locator": i["locator"],
+                **({"detail": _detail_data(i)} if args.region else {}),
             }
             for i in shown
         ],
@@ -209,8 +262,8 @@ def _observe(args, engine):
     return data, "\n".join(lines)
 
 
-def _locator(item, index, js):
-    """The best verified locator matching exactly this item's elements, or None."""
+def _locators(item, index, js):
+    """Verified locators matching exactly this item's elements, best first."""
     snap = ElementSnapshot(
         tag=item["tag"],
         attributes=item["attributes"],
@@ -224,6 +277,22 @@ def _locator(item, index, js):
         in_shadow_dom=item["in_shadow_dom"],
     )
     candidates = synthesise_selectors(snap)
+    # ponytail: the copied synthesis (`_shadow_chain`) chains a shadow element through its
+    # host with an inner `[aria-label=...]` that misses fields named by their label, so the
+    # testid, role and text candidates are chained through that host here as well. This
+    # leans on the copy's `host >> inner` css format and strategy names; move it into
+    # `_shadow_chain` once the backend imports synthesis from this package (ADR-0004).
+    hosts = [
+        c.value.split(" >> ")[0]
+        for c in candidates
+        if item["in_shadow_dom"] and c.strategy == "css" and " >> " in c.value
+    ]
+    candidates += [
+        c.model_copy(update={"value": f"{h} >> {c.value}", "quality_score": c.quality_score - 1})
+        for h in hosts
+        for c in candidates
+        if c.strategy in ("testid", "aria", "text")
+    ]
     infos = {}
     for c in candidates:
         if _RF_SYNTAX.search(c.value):
@@ -251,7 +320,30 @@ def _locator(item, index, js):
         return infos[c.value]
 
     ranked = asyncio.run(verify_candidates(candidates, lookup))
-    return ranked[0].value if ranked and ranked[0].verified_unique else None
+    return [c.value for c in ranked if c.verified_unique]
+
+
+def _detail_data(item):
+    attributes = {k: v for k, v in item["attributes"].items() if k in DETAIL_ATTRIBUTES}
+    return {"tag": item["tag"], "attributes": attributes} | {k: item[k] for k in ("state", "also")}
+
+
+def _detail(item):
+    d = _detail_data(item)
+    parts = [" ".join([d["tag"]] + [f'{k}="{_short(v, 40)}"' for k, v in d["attributes"].items()])]
+    state = []
+    for k, v in d["state"].items():
+        if k == "value":
+            state.append(f'value="{_short(v, 40)}"')
+        elif k == "checked":
+            state.append("checked" if v else "unchecked")
+        else:
+            state.append(k)
+    if state:
+        parts.append(" ".join(state))
+    if d["also"]:
+        parts.append("also " + ", ".join(d["also"]))
+    return "  " + "  ".join(parts)
 
 
 def _line(item):

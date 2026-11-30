@@ -18,7 +18,7 @@ from src.environments.venv_utils import (
     is_managed_venv,
     pip_install_cmd,
 )
-from src.execution.resolver import build_robot_argv, resolve_run_spec
+from roboscope.run_resolver import build_robot_argv, resolve_run_spec
 from src.execution.runners.base import AbstractRunner, RunResult
 
 
@@ -311,7 +311,7 @@ class SubprocessRunner(AbstractRunner):
     ) -> list[str]:
         """Build the robot command line.
 
-        Delegates to the shared :mod:`src.execution.resolver` builder (Story
+        Delegates to the shared :mod:`roboscope.run_resolver` builder (Story
         EXEC.1) so the argument sequence and validation live in exactly one
         place, shared with the Docker runner. The only subprocess-specific
         inputs are the Python executable and the (host) output directory.

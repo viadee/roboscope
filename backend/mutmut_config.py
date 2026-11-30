@@ -12,7 +12,6 @@ from pathlib import Path
 # module → test files beyond the test_<module>*.py naming convention
 EXTRA_TESTS = {
     "src/encryption.py": ["tests/audit/test_encryption.py"],
-    "src/execution/resolver.py": ["tests/execution/test_runner_parity.py"],
     "src/execution/modifiers/registry.py": ["tests/execution/test_modifier_registry.py"],
     "src/explorer/rf_sections.py": ["tests/ai/test_rf_knowledge_repo_scan.py"],
     "src/recording/robot_emit.py": [
