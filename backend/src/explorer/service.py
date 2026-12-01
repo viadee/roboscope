@@ -440,6 +440,11 @@ def _safe_resolve(base_path: str, relative_path: str) -> Path:
     # is_relative_to, not a string prefix: '/ws/orders' must not admit '/ws/orders-prod'.
     if not target.is_relative_to(base):
         raise ValueError("Path traversal detected")
+    # .git is git's, not the user's: a core.fsmonitor/hook there runs commands,
+    # and its config may hold the remote's credentials. Checked after resolution
+    # (symlinks, '..'), case-insensitively, ignoring trailing dots/spaces (Windows).
+    if any(p.lower().rstrip(". ") == ".git" for p in target.relative_to(base).parts):
+        raise ValueError("The .git folder is not accessible")
     return target
 
 
