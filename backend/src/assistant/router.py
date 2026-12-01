@@ -89,7 +89,16 @@ def require_chat_role(
 ) -> None:
     """403 below the chat's role floor. A refused change is audited here, since
     the audit middleware skips error responses; a refused read is not, like the
-    middleware, which logs no reads (the start page asks on every visit)."""
+    middleware, which logs no reads (the start page asks on every visit).
+
+    An API token is refused outright: the chat is for people in the browser, and
+    its in-process calls act with the user's own rights, not the token's scope."""
+    if getattr(user, "_auth_via_api_token", False):
+        if request.method != "GET":
+            _audit_block(db, request, user, "api_token:assistant", "assistant")
+        raise HTTPException(
+            status_code=403, detail="The assistant cannot be used with an API token."
+        )
     if not _role_at_least(user, role_floor(db)):
         if request.method != "GET":
             _audit_block(db, request, user, f"insufficient_role:assistant:{user.role}", "assistant")
