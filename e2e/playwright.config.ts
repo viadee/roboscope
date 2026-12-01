@@ -5,7 +5,7 @@ export default defineConfig({
   testIgnore: process.env.DEMO_VIDEO
     ? []
     : [
-        '**/take-demo-video.spec.ts',
+        '**/take-*demo-video.spec.ts',
         ...(process.env.CI ? ['**/take-screenshots.spec.ts'] : []),
       ],
   fullyParallel: false,
