@@ -38,6 +38,7 @@ const busy = computed(() => streamState.value === 'connecting' || streamState.va
 const draft = ref('')
 
 const hasToken = () => !!localStorage.getItem('access_token')
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Shown only with the flag explicitly on and a provider configured. Reads the
  *  flags directly: useFeatureFlags treats a flag as on while loading, which
@@ -72,7 +73,6 @@ async function send(content: string): Promise<void> {
   if (!hasToken() || !content.trim()) return
   error.value = ''
   streamState.value = 'connecting'
-  const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
   try {
     if (!current.value) {
       current.value = { ...(await createConversation()), messages: [], actions: [] }
@@ -104,7 +104,7 @@ async function decline(action: PendingAction): Promise<void> {
     upsertAction(conv, await declineAction(conv.id, action.id))
   } catch (e) {
     streamState.value = 'error'
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = message(e)
   }
 }
 
@@ -145,7 +145,7 @@ async function follow(
       onError: (detail) => (error.value = detail),
     })
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = message(e)
   }
   // The server stored each completed step (answer, tool calls, results) and
   // never a failed one: show what it kept.
@@ -165,7 +165,7 @@ async function stop(): Promise<void> {
   try {
     await stopAnswer(current.value.id)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = message(e)
   }
 }
 

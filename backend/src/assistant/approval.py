@@ -11,6 +11,7 @@ result, so the model reads it as data when the conversation continues.
 """
 
 import json
+import logging
 
 from fastapi import HTTPException, Request
 from sqlalchemy import func, update
@@ -21,6 +22,8 @@ from src.assistant.models import Conversation, Message, PendingAction
 from src.assistant.tools import ToolContext
 from src.audit.middleware import audit
 from src.auth.models import User
+
+logger = logging.getLogger("roboscope.assistant")
 
 MAX_VALUES_CHARS = 4000  # what a person can read and judge before approving
 
@@ -86,7 +89,8 @@ def decide(
             status, text = actions.execute(
                 ToolContext(db=db, user=user, conversation=conv), pending.action, pending.values
             )
-        except ValueError as e:  # no longer a proposable action, or values it rejects
+        except Exception as e:  # never left "approved": that state cannot be decided again
+            logger.warning("Approved action %s failed to execute: %s", pending.id, e)
             status, text = None, f"Error: {e}"
         pending.status_code = status
         pending.outcome = text

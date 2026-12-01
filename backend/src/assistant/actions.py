@@ -427,7 +427,8 @@ def call_action(args: dict, ctx: ToolContext) -> str:
 
 def execute(ctx: ToolContext, name: str, values: dict) -> tuple[int, str]:
     """Send one action as the context's user: its status and the result text for
-    the model. Every caller of a changing action is `approval.decide`."""
+    the model. A reading action comes from `call_action`; a changing one only
+    from `approval.decide`."""
     action = _action(name)
     url, query, body = _prepare(action, values)
     r = _request(ctx, action["method"], url, query, body)

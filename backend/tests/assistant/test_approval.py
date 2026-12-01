@@ -365,9 +365,37 @@ def test_the_model_cannot_execute_a_change_by_any_call(
     assert actions_of(client, admin_user, cid) == []
 
 
-def test_only_starting_a_run_can_be_proposed():
-    proposable = {n for n in actions.catalog() if actions.CLASSIFICATION[n] != actions.READ}
-    assert proposable == {"POST /runs"}
+def test_only_starting_a_run_can_be_proposed(client, standin, admin_user):
+    changing = [n for n, c in actions.CLASSIFICATION.items() if c != actions.READ]
+    standin.replies = [
+        [act(str(i), "describe_action", name=n) for i, n in enumerate(changing)],
+        [{"text": "done"}],
+    ]
+
+    events = say(client, admin_user, new_conversation(client, admin_user), "what can you change?")
+
+    out = {d["id"]: d["content"] for e, d in events if e == "tool_result"}
+    describable = {changing[int(i)] for i, text in out.items() if not text.startswith("Error:")}
+    assert describable == {"POST /runs"}
+
+
+def test_an_action_that_breaks_while_executing_ends_failed_not_stuck(
+    client, standin, runner_user, repo, db_session, monkeypatch
+):
+    cid, pending = propose(client, standin, runner_user, repo)
+
+    def broken(*a, **k):
+        raise ConnectionError("the application did not answer")
+
+    monkeypatch.setattr(actions, "_request", broken)
+    standin.replies = [[{"text": "It failed."}]]
+
+    _, events = approve(client, runner_user, cid, pending["id"])
+
+    assert events[0][1]["state"] == "failed"
+    assert "did not answer" in events[0][1]["outcome"]
+    assert approve(client, runner_user, cid, pending["id"])[0] == 409
+    assert runs(db_session) == 0
 
 
 # --- it lasts ---------------------------------------------------------------------
