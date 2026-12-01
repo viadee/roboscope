@@ -3,7 +3,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from src.auth.dependencies import get_current_user
+from src.auth.constants import Role
+from src.auth.dependencies import get_current_user, require_effective_role
 from src.auth.models import User
 from src.database import get_db
 from src.environments.service import docker_pip_list, get_environment, pip_list_installed
@@ -215,6 +216,8 @@ def library_check(
 # ---------------------------------------------------------------------------
 # File operations (create, save, delete, rename, open)
 # ---------------------------------------------------------------------------
+# Writing a file needs EDITOR on the repository, like every other write of a
+# repository (commit, checkout, heal-apply); reading stays open to every role.
 
 
 @router.post("/{repo_id}/file", response_model=FileContent, status_code=status.HTTP_201_CREATED)
@@ -222,7 +225,7 @@ def create_new_file(
     repo_id: int,
     body: FileCreateRequest,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    _current_user: User = Depends(require_effective_role(Role.EDITOR)),
 ):
     """Create a new file in the repository."""
     repo = get_repository(db, repo_id)
@@ -244,7 +247,7 @@ def save_file(
     repo_id: int,
     body: FileSaveRequest,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    _current_user: User = Depends(require_effective_role(Role.EDITOR)),
 ):
     """Save (overwrite) a file's content."""
     repo = get_repository(db, repo_id)
@@ -268,7 +271,7 @@ def delete_existing_file(
     repo_id: int,
     path: str = Query(..., description="Relative path of the file to delete"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    _current_user: User = Depends(require_effective_role(Role.EDITOR)),
 ):
     """Delete a file from the repository."""
     repo = get_repository(db, repo_id)
@@ -294,7 +297,7 @@ def rename_existing_file(
     repo_id: int,
     body: FileRenameRequest,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    _current_user: User = Depends(require_effective_role(Role.EDITOR)),
 ):
     """Rename or move a file within the repository."""
     repo = get_repository(db, repo_id)
