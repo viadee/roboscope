@@ -489,3 +489,19 @@ def test_the_task_functions_report_their_end_only_to_the_action_that_started_the
         f"{kind}:99999{tag}" for kind in ("run", "environment", "repo", "repo")
     ]
     assert all(result["status"] == "error" for _, result in heard)
+
+
+def test_the_continuation_module_resolves_its_foreign_keys_on_its_own():
+    """CLAUDE.md: a module whose sessions run on the task worker imports the
+    models its tables point to; on its own, without the application."""
+    import subprocess
+    import sys
+
+    code = (
+        "import src.assistant.operations\n"
+        "from src.assistant.models import Conversation, Message, PendingAction\n"
+        "for m in (Conversation, Message, PendingAction):\n"
+        "    [fk.column for fk in m.__table__.foreign_keys]\n"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-500:]

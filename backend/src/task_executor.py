@@ -4,7 +4,8 @@ Uses a ThreadPoolExecutor with max_workers=1 so only one task runs at
 a time while additional submissions queue up. No external dependencies
 required.
 
-All task functions are plain Python callables — no decorators needed.
+A task function is a plain Python callable. One whose end continues a
+conversation of the assistant is wrapped with `assistant.operations.finishes`.
 """
 
 import contextvars

@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 import anyio.to_thread
 from sqlalchemy import select
 
+import src.auth.models  # noqa: F401 — 'users', which conversations point to (task worker)
 from src.assistant.models import Conversation, Message, PendingAction
 from src.database import SessionLocal
 
