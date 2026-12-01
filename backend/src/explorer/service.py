@@ -113,12 +113,7 @@ def _is_binary_file(file_path: Path, chunk_size: int = 8192) -> bool:
 
 def read_file(base_path: str, relative_path: str, force: bool = False) -> FileContent:
     """Read a file's content safely (preventing path traversal)."""
-    base = Path(base_path).resolve()
-    target = (base / relative_path).resolve()
-
-    # Path traversal protection
-    if not str(target).startswith(str(base)):
-        raise ValueError("Path traversal detected")
+    target = _safe_resolve(base_path, relative_path)
 
     if not target.exists() or not target.is_file():
         raise FileNotFoundError(f"File not found: {relative_path}")
@@ -442,7 +437,8 @@ def _safe_resolve(base_path: str, relative_path: str) -> Path:
     """Resolve a path safely, preventing path traversal."""
     base = Path(base_path).resolve()
     target = (base / relative_path).resolve()
-    if not str(target).startswith(str(base)):
+    # is_relative_to, not a string prefix: '/ws/orders' must not admit '/ws/orders-prod'.
+    if not target.is_relative_to(base):
         raise ValueError("Path traversal detected")
     return target
 
