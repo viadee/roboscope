@@ -68,6 +68,38 @@ def test_several_tool_calls_in_a_row_end_in_one_answer(client, admin_user, stand
     ]
 
 
+def test_every_model_call_of_a_turn_is_told_the_interface_language(
+    client, admin_user, standin, echo_tool
+):
+    standin.replies = [[call("c1", "one")], [{"text": "eins"}]]
+    cid = new_conversation(client, admin_user)
+    with client.stream(
+        "POST",
+        f"/api/v1/assistant/conversations/{cid}/messages",
+        json={"content": "Hallo", "locale": "de"},
+        headers=auth_header(admin_user),
+    ) as r:
+        r.read()
+
+    assert len(standin.calls) == 2
+    assert all("German" in c["system"] for c in standin.calls)
+
+
+def test_deleting_a_conversation_removes_its_tool_calls_and_results(
+    client, db_session, admin_user, standin, echo_tool
+):
+    from src.assistant.models import Message
+
+    standin.replies = [[call("c1", "one")], [{"text": "done"}]]
+    cid = new_conversation(client, admin_user)
+    say(client, admin_user, cid, "Look")
+    h = auth_header(admin_user)
+
+    assert client.delete(f"/api/v1/assistant/conversations/{cid}", headers=h).status_code == 204
+
+    assert db_session.query(Message).filter_by(conversation_id=cid).count() == 0
+
+
 def test_the_next_turn_sees_the_stored_tool_calls(client, admin_user, standin, echo_tool):
     standin.replies = [[call("c1", "one")], [{"text": "one"}], [{"text": "again"}]]
     cid = new_conversation(client, admin_user)

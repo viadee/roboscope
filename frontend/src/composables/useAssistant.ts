@@ -7,12 +7,14 @@
  * composables + authenticated endpoints"): a 401 from here would send the
  * axios interceptor into the login redirect loop.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { getFeatures } from '@/api/governance.api'
 import { getProviders } from '@/api/ai.api'
 import {
   createConversation,
+  deleteConversation,
   getConversation,
+  renameConversation,
   listConversations,
   streamMessage,
   type Conversation,
@@ -26,6 +28,9 @@ const conversations = ref<ConversationSummary[]>([])
 const current = ref<Conversation | null>(null)
 const streamState = ref<StreamState>('idle')
 const error = ref('')
+const busy = computed(() => streamState.value === 'connecting' || streamState.value === 'live')
+/** The prompt's text, shared so a tile on the start page can fill it. */
+const draft = ref('')
 
 const hasToken = () => !!localStorage.getItem('access_token')
 
@@ -100,6 +105,34 @@ async function send(content: string): Promise<void> {
   listConversations().then((list) => (conversations.value = list), () => {})
 }
 
+async function rename(id: number, title: string): Promise<void> {
+  if (!hasToken()) return
+  const renamed = await renameConversation(id, title)
+  conversations.value = conversations.value.map((c) => (c.id === id ? { ...c, ...renamed } : c))
+  if (current.value?.id === id) current.value.title = renamed.title
+}
+
+async function remove(id: number): Promise<void> {
+  if (!hasToken()) return
+  await deleteConversation(id)
+  conversations.value = conversations.value.filter((c) => c.id !== id)
+  if (current.value?.id === id) startNew()
+}
+
 export function useAssistant() {
-  return { available, conversations, current, streamState, error, init, open, startNew, send }
+  return {
+    available,
+    conversations,
+    current,
+    streamState,
+    busy,
+    error,
+    draft,
+    init,
+    open,
+    startNew,
+    send,
+    rename,
+    remove,
+  }
 }

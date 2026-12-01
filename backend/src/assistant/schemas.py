@@ -2,11 +2,25 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class MessageIn(BaseModel):
     content: str = Field(..., min_length=1, max_length=20000)
+    # The interface language; an unknown code is ignored.
+    locale: str | None = Field(None, max_length=10)
+
+
+class ConversationRename(BaseModel):
+    title: str = Field(..., max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("title must not be blank")
+        return v
 
 
 class MessageResponse(BaseModel):

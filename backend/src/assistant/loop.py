@@ -53,14 +53,16 @@ def messages_of(db: Session, conversation_id: int) -> list[Message]:
     )
 
 
-def run_turn(db: Session, conv: Conversation, provider: AiProvider, ctx: ToolContext) -> Iterator[str]:
+def run_turn(
+    db: Session, conv: Conversation, provider: AiProvider, system: str, ctx: ToolContext
+) -> Iterator[str]:
     specs = [t.spec() for t in TOOLS.values()]
     for _ in range(MAX_MODEL_CALLS):
         history = _trimmed(_history(messages_of(db, conv.id)))
         text: list[str] = []
         calls: list[dict] = []
         tokens = 0
-        with closing(stream_reply(provider, SYSTEM_PROMPT, history, specs)) as parts:
+        with closing(stream_reply(provider, system, history, specs)) as parts:
             for part in parts:
                 if conv.id in stop_requested:
                     break
