@@ -7,16 +7,18 @@ action is long when, while it was sent, it dispatched a task wrapped with
 `finishes(kind)`. Such an action is executed as usual, then `running`
 (`approval._execute`): the turn ends, a plan waits.
 
-Each wait is bound to the one task its action dispatched, not to the object the
-task works on: `approval._execute` sends the action under a fresh `Sent` in the
+Each wait is bound to the tasks its action dispatched, not to the objects they
+work on: `approval._execute` sends the action under a fresh `Sent` in the
 `origin` context variable; `task_executor.dispatch_task` runs the task in a
 copy of the dispatching request's context and tells the task it was dispatched
 (`dispatched`), so the key, e.g. "repo:3@9f2c4e1a0b", names this instance. The
-same task started elsewhere (the auto-sync, setup-default, another user's sync
-of the same repository) carries another tag or none and continues nothing.
+same task started elsewhere (the auto-sync, another user's sync of the same
+repository) carries another tag or none and continues nothing. An action that
+dispatches several tasks (setup-default: a venv build, four installs, maybe a
+Docker build) ends when all of them ended, and fails if any failed, named.
 
-The task's end is the completion event: `finishes(kind)` calls `ended` on the
-task worker after the task, however it ended. `ended` only reads which
+The tasks' end is the completion event: `finishes(kind)` calls `ended` on the
+task worker after each task, however it ended. `ended` only reads which
 conversations wait, then hands each over to a thread of the event loop's thread
 pool (`schedule`), like a request's: never the task worker, which would hold
 every run and build of every user for the length of a model call. There
@@ -82,22 +84,39 @@ SUCCEEDED = {"success", "running"}
 
 @dataclass
 class Sent:
-    """One action being sent: the tasks it dispatched, tagged with its own id."""
+    """One action being sent: the tasks it dispatched, tagged with its own id, and
+    each one's key and result as it ends. `closed` once the action is committed
+    as waiting (`wait`): it dispatches no more, and its end may continue it."""
 
     tag: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
     started: list[str] = field(default_factory=list)
+    results: list[tuple[str, dict | None]] = field(default_factory=list)
+    closed: bool = False
+    at: float = field(default_factory=time.monotonic)
+
+    def done(self) -> bool:
+        return self.closed and len(self.results) >= len(self.started)
 
 
 # The action `approval._execute` sends now, in the context of its request and of
 # every task that request dispatches (`task_executor.dispatch_task`).
 origin: ContextVar[Sent | None] = ContextVar("assistant_origin", default=None)
 
-# Operations that ended, by key, with when and the task's result. An action
-# that records its operation after the task already ended finds it here.
-# ponytail: kept an hour; enough for the moment between a request and its commit.
-KEEP = 3600
-_ended: dict[str, tuple[float, dict | None]] = {}
+# The actions being sent or waiting, by tag (`track`).
+# ponytail: kept a day; an action whose tasks run longer is not continued and
+# stays running until the next start (`reconcile`) says its outcome is unknown.
+KEEP = 24 * 3600
+_groups: dict[str, Sent] = {}
 _lock = threading.Lock()
+
+
+def track(sent: Sent) -> None:
+    """Before an action is sent: the ends of the tasks it dispatches are kept."""
+    now = time.monotonic()
+    with _lock:
+        for tag in [t for t, s in _groups.items() if now - s.at > KEEP]:
+            del _groups[tag]
+        _groups[sent.tag] = sent
 # Continuations scheduled and not finished (tests wait for them).
 inflight: set = set()
 
@@ -160,39 +179,49 @@ def finishes(kind: str):
     return wrap
 
 
+Results = list[tuple[str, dict | None]] | None  # each task's key and result; None: lost
+
+
 def ended(key: str, result: dict | None) -> None:
-    """An operation ended: schedule each conversation waiting for it. Runs on the
-    task worker, so it only reads."""
-    now = time.monotonic()
+    """A task ended: once every task of its action has, schedule each
+    conversation waiting for it. Runs on the task worker, so it only reads."""
     with _lock:
-        for k in [k for k, (t, _) in _ended.items() if now - t > KEEP]:
-            del _ended[k]
-        _ended[key] = (now, result)
-    # After the entry above: an action committed as running before this read
-    # is found here, one committed after finds the entry (`wait`).
+        sent = _groups.get(key.split("@", 1)[-1])
+        if sent is None:
+            return  # no action of this process waits for it
+        sent.results.append((key, result))
+        if not sent.done():
+            return
+        results, operation = list(sent.results), sent.started[-1]
+    # Closed: the action is committed as running and found here; one not yet
+    # closed is continued by `wait` when it is.
     with SessionLocal() as db:
         waiting = set(
             db.scalars(
                 select(PendingAction.conversation_id).where(
-                    PendingAction.operation == key, PendingAction.state == "running"
+                    PendingAction.operation == operation, PendingAction.state == "running"
                 )
             )
         )
     for conversation_id in waiting:
-        schedule(conversation_id, key, result)
+        schedule(conversation_id, operation, results)
 
 
-def wait(pending: PendingAction, since: float) -> None:
-    """Call once `pending` is committed as running: an operation that ended
-    since `since` (before the action was sent) continues it now. Both this and
+def wait(pending: PendingAction, sent: Sent) -> None:
+    """Call once the action is committed (running, or not long): it dispatches
+    no more. If all its tasks ended already, it continues now. Both this and
     `ended` may schedule it; the continuation runs once (`_continue`)."""
     with _lock:
-        hit = _ended.get(pending.operation)
-    if hit and hit[0] >= since:
-        schedule(pending.conversation_id, pending.operation, hit[1])
+        sent.closed = True
+        if not pending.operation:
+            _groups.pop(sent.tag, None)
+            return
+        done, results = sent.done(), list(sent.results)
+    if done:
+        schedule(pending.conversation_id, pending.operation, results)
 
 
-def schedule(conversation_id: int, key: str, result: dict | None) -> None:
+def schedule(conversation_id: int, operation: str, results: Results) -> None:
     """Continue the conversation in a thread of the event loop's thread pool,
     where the in-process calls of `actions` work as in a request."""
     from src.main import _event_loop
@@ -203,7 +232,8 @@ def schedule(conversation_id: int, key: str, result: dict | None) -> None:
         )
         return
     future = asyncio.run_coroutine_threadsafe(
-        anyio.to_thread.run_sync(continue_after, conversation_id, key, result), _event_loop
+        anyio.to_thread.run_sync(continue_after, conversation_id, operation, results),
+        _event_loop,
     )
     inflight.add(future)
     future.add_done_callback(inflight.discard)
@@ -236,7 +266,7 @@ def notify(conversation_id: int, state: str) -> None:
         )
 
 
-def continue_after(conversation_id: int, key: str, result: dict | None) -> None:
+def continue_after(conversation_id: int, key: str, results: Results) -> None:
     from src.assistant import router
 
     router.occupy_when_free(conversation_id)  # one turn at a time, also of two operations
@@ -245,7 +275,7 @@ def continue_after(conversation_id: int, key: str, result: dict | None) -> None:
             try:
                 if conv := db.get(Conversation, conversation_id):  # else deleted meanwhile
                     db.refresh(conv)
-                    _continue(db, conv, key, result)
+                    _continue(db, conv, key, results)
             except Exception:
                 db.rollback()
                 logger.exception(
@@ -286,7 +316,7 @@ def _crashed(db, conversation_id: int, key: str) -> None:
         logger.exception("Could not end the actions of conversation %s", conversation_id)
 
 
-def _continue(db, conv: Conversation, key: str, result: dict | None) -> None:
+def _continue(db, conv: Conversation, key: str, results: Results) -> None:
     from src.assistant import approval, router
     from src.assistant.tools import ToolContext
     from src.auth.models import User
@@ -306,7 +336,7 @@ def _continue(db, conv: Conversation, key: str, result: dict | None) -> None:
     user = db.get(User, conv.owner_id)
     db.refresh(user)  # the rights at this moment
     ctx = ToolContext(db=db, user=user, conversation=conv)
-    ok, text = _outcome(ctx, key, result)
+    ok, text = _outcomes(ctx, key, results)
     done = []
     for p in waiting:
         p.state = "executed" if ok else "failed"
@@ -337,6 +367,19 @@ def _continue(db, conv: Conversation, key: str, result: dict | None) -> None:
             detail = json.loads(event.split("data: ", 1)[1])["detail"]
             db.add(Message(conversation_id=conv.id, role="assistant", content=detail))
             db.commit()
+
+
+def _outcomes(ctx, operation: str, results: Results) -> tuple[bool, str]:
+    """The outcome of every task the action dispatched: the first that failed,
+    named, else the last one's. Without results (a restart lost them), the
+    outcome of the one it waits for."""
+    if not results:
+        return _outcome(ctx, operation, None)
+    for key, result in results[:-1]:
+        ok, text = _outcome(ctx, key, result)
+        if not ok:
+            return False, f"Of the {len(results)} tasks it started, {what(key)} failed. {text}"
+    return _outcome(ctx, *results[-1])
 
 
 def _outcome(ctx, key: str, result: dict | None) -> tuple[bool, str]:

@@ -20,7 +20,6 @@ result, so the model reads it as data when the conversation continues.
 import json
 import logging
 import re
-import time
 
 from fastapi import HTTPException, Request
 from sqlalchemy import func, select, update
@@ -369,8 +368,8 @@ def _execute(
     left approved, since that state cannot be decided again."""
     ctx = ToolContext(db=db, user=user, conversation=conv)
     values, fields = pending.values, {}
-    since = time.monotonic()
     sent = operations.Sent()  # the tasks this action dispatches, bound to it
+    operations.track(sent)
     token = operations.origin.set(sent)
     try:
         values = _resolve(pending, steps)
@@ -386,13 +385,13 @@ def _execute(
     pending.state = "executed" if status is not None and status < 400 else "failed"
     result = APPROVED.format(id=pending.id, result=text)
     if pending.state == "executed" and sent.started:
-        # The last task it dispatched: the worker runs them in order.
+        # Named by the last task it dispatched (the worker runs them in order);
+        # it waits for all of them (`operations.ended`).
         key = sent.started[-1]
         pending.state, pending.operation = "running", key
         result += operations.STARTED.format(what=operations.what(key))
     db.commit()
-    if pending.operation:
-        operations.wait(pending, since)
+    operations.wait(pending, sent)
     return pending, values, result
 
 

@@ -22,7 +22,7 @@ from src.execution.models import ExecutionRun
 from src.repos.models import Repository
 from src.task_executor import dispatch_task
 from tests.assistant.conftest import end_run, new_conversation, say, settle
-from tests.assistant.test_approval import URL, approve, propose, start_run
+from tests.assistant.test_approval import URL, act, approve, propose, start_run
 from tests.assistant.test_plans import add_repo, approve_plan, propose_plan, run_of
 from tests.conftest import auth_header
 
@@ -458,6 +458,51 @@ def test_a_failing_environment_build_continues_the_conversation(
     conv = conversation(client, editor, cid)
     assert conv["actions"][0]["state"] == "failed"
     assert conv["messages"][-1]["content"] == "The build failed: disk full."
+
+
+def test_an_action_that_dispatches_several_tasks_ends_with_all_of_them_and_fails_with_any(
+    client, standin, editor, db_session, monkeypatch, held
+):
+    """Regression (chat-first review): setup-default dispatches a venv build and
+    four installs; the action was bound to the last task only, so an earlier
+    failed install was reported as success, and the first install's end (the
+    same key as the last's) already continued the conversation."""
+    from src.environments import router as env_router
+    from src.environments import tasks
+
+    monkeypatch.setattr(env_router, "_is_docker_available", lambda: False)
+    monkeypatch.setattr(
+        tasks, "create_venv", operations.finishes("environment")(lambda env_id: {"status": "success"})
+    )
+
+    def install(env_id, package_name, version=None):
+        if package_name == "robotframework-seleniumlibrary":
+            return {"status": "error", "message": "No matching distribution"}
+        return {"status": "success", "message": f"Installed {package_name}"}
+
+    monkeypatch.setattr(tasks, "install_package", operations.finishes("package")(install))
+    standin.replies = [
+        [act("s", "call_action", name="POST /environments/setup-default", params={})]
+    ]
+    cid = new_conversation(client, editor)
+    [pending] = [d for e, d in say(client, editor, cid, "set up the default") if e == "action"]
+    standin.replies = [[{"text": "Setting it up."}], [{"text": "One install failed."}]]
+    approve(client, editor, cid, pending["id"])
+    assert len(held.queue) == 5
+    calls = len(standin.calls)
+
+    for _ in range(4):  # the venv, then three installs: the action still waits
+        held.queue.pop(0)()
+        settle()
+    assert conversation(client, editor, cid)["actions"][0]["state"] == "running"
+    assert len(standin.calls) == calls
+
+    held.run()  # the last install
+
+    assert len(standin.calls) == calls + 1  # continued once, after all ended
+    assert conversation(client, editor, cid)["actions"][0]["state"] == "failed"
+    assert "the package change in environment" in told(standin)[-1]
+    assert "No matching distribution" in told(standin)[-1]
 
 
 def test_the_task_functions_report_their_end_only_to_the_action_that_started_them(
