@@ -1,10 +1,17 @@
-"""Approval of changing actions (ADR-0007): enforced here, never by the model.
+"""Approval of changing actions and plans (ADR-0007): enforced here, never by the model.
 
 A changing action the model calls is stored as a `PendingAction` and does not
-run (`propose`). It runs only through `decide`, called by the approval endpoint
+run (`propose`); several in an order are stored as a plan (`propose_plan`). They
+run only through `approve` / `approve_plan`, called by the approval endpoints
 for the conversation's owner, with that user's rights at that moment, built from
-the values stored at proposal. The model has no tool and no parameter that
-reaches `decide`: the assistant's own endpoints are outside the action catalog.
+the values stored here (which only the user can edit, `edit`). The model has no
+tool and no parameter that reaches these functions: the assistant's own
+endpoints are outside the action catalog.
+
+A plan's steps run in order. Approving the plan accepts its changing steps; an
+irreversible step is accepted only by approving it on its own. A step whose
+turn comes runs when it is accepted and waits otherwise. A failed or declined
+step ends the plan: the steps left are skipped.
 
 The outcome goes back into the conversation as a call of the action and its
 result, so the model reads it as data when the conversation continues.
@@ -12,36 +19,79 @@ result, so the model reads it as data when the conversation continues.
 
 import json
 import logging
+import re
 
 from fastapi import HTTPException, Request
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from src.assistant import actions
 from src.assistant.models import Conversation, Message, PendingAction
-from src.assistant.tools import ToolContext
+from src.assistant.tools import TOOLS, Tool, ToolContext
 from src.audit.middleware import audit
 from src.auth.models import User
 
 logger = logging.getLogger("roboscope.assistant")
 
 MAX_VALUES_CHARS = 4000  # what a person can read and judge before approving
+MAX_STEPS = 10
 
 WAITING = (
     "Not run yet: pending action #{id} waits for the user, who approves or declines it "
     "in the conversation. Do not call it again and do not try another way. End your answer here."
+)
+PLAN_WAITING = (
+    "Not run yet: plan #{id} with steps {steps} waits for the user, who approves it, or single "
+    "steps, or declines. Do not propose it again and do not try another way. End your answer here."
 )
 APPROVED = "The user approved pending action #{id}. The application answered: {result}"
 DECLINED = (
     "The user declined pending action #{id}; it was not run. Stop this path: do not try it, "
     "or anything to the same effect, another way. Ask the user what they want instead."
 )
+SKIPPED = (
+    "Not run: pending action #{id} is step {step} of plan #{plan}, which ended because {why}. "
+    "Do not try it another way; tell the user where the plan stands."
+)
+UNKNOWN = (
+    "Result unknown: the server stopped while this action ran. Check in the application "
+    "whether it took effect before trying again."
+)
+
+# A value that takes an earlier step's outcome: {"from_step": 1, "field": "id"}.
+_REF_KEYS = {"from_step", "field"}
+_FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 
 
-def propose(ctx: ToolContext, name: str, values: dict) -> str:
-    """Store a changing action as pending; the turn ends after this step."""
+def references(values: dict, step: int | None) -> set[str]:
+    """The names of `values` that take an earlier step's outcome, each checked
+    to point to a step before `step` of the same plan (`None`: not a plan)."""
+    refs = set()
+    for name, value in values.items():
+        if not (isinstance(value, dict) and "from_step" in value):
+            continue
+        if step is None:
+            raise ValueError(f"'{name}' takes a step's outcome: only a step of a plan can")
+        n, field = value.get("from_step"), value.get("field")
+        if set(value) != _REF_KEYS or not isinstance(field, str) or not _FIELD.fullmatch(field):
+            raise ValueError(
+                f"'{name}': a reference is {{\"from_step\": <number of an earlier step>, "
+                '"field": <a top-level name in its result, e.g. "id">}'
+            )
+        if type(n) is not int or not 1 <= n < step:
+            raise ValueError(f"'{name}' may refer only to an earlier step of this plan")
+        refs.add(name)
+    return refs
+
+
+def check(name: str, values: dict, step: int | None = None) -> None:
+    """Values the action accepts, before they are stored: from the model or the user."""
     if len(json.dumps(values)) > MAX_VALUES_CHARS:
         raise ValueError(f"the values are longer than {MAX_VALUES_CHARS} characters")
+    actions._prepare(actions._action(name), values, references(values, step))
+
+
+def _pending(ctx: ToolContext, name: str, values: dict, **plan) -> PendingAction:
     pending = PendingAction(
         conversation_id=ctx.conversation.id,
         tool_call_id=ctx.call_id,
@@ -49,92 +99,359 @@ def propose(ctx: ToolContext, name: str, values: dict) -> str:
         values=values,
         classification=actions.CLASSIFICATION[name],
         state="pending",
+        **plan,
     )
     ctx.db.add(pending)
+    return pending
+
+
+def propose(ctx: ToolContext, name: str, values: dict) -> str:
+    """Store a changing action as pending; the turn ends after this step."""
+    check(name, values)
+    pending = _pending(ctx, name, values)
     ctx.db.flush()  # committed with the step that proposed it
     ctx.proposed.append(pending)
     return WAITING.format(id=pending.id)
 
 
-def decide(
-    db: Session,
-    request: Request,
-    user: User,
-    conv: Conversation,
-    action_id: int,
-    approve: bool,
-) -> PendingAction:
-    """Approve (execute) or decline one pending action of `conv`, once.
+def propose_plan(args: dict, ctx: ToolContext) -> str:
+    """Store the steps as one plan, or none of them; the turn ends after this step."""
+    steps = args.get("steps")
+    if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
+        raise ValueError(f"steps must be a list of 1 to {MAX_STEPS} steps")
+    checked = []
+    for i, s in enumerate(steps, 1):
+        name = str(s.get("name", "")).strip() if isinstance(s, dict) else ""
+        values = (s.get("params") or {}) if isinstance(s, dict) else None
+        if name not in actions.PROPOSABLE:
+            raise ValueError(
+                f"step {i}: '{name}' cannot be a step of a plan. A plan holds changing actions "
+                "that describe_action lists as changing; reading ones run at once with call_action."
+            )
+        if not isinstance(values, dict):
+            raise ValueError(f"step {i}: params must be an object of parameter names and values")
+        try:
+            check(name, values, i)
+        except ValueError as e:
+            raise ValueError(f"step {i}: {e}") from e
+        checked.append((name, values))
+    rows = [_pending(ctx, name, values, step=i) for i, (name, values) in enumerate(checked, 1)]
+    ctx.db.flush()
+    for row in rows:
+        row.plan_id = rows[0].id
+    ctx.db.flush()  # committed with the step that proposed it
+    ctx.proposed.extend(rows)
+    listed = ", ".join(f"{r.step}. #{r.id} {r.action}" for r in rows)
+    return PLAN_WAITING.format(id=rows[0].id, steps=listed)
 
-    The caller has checked that `user` owns `conv`. 404 for an action of another
-    conversation; 409 when it is no longer pending, so approving twice executes
-    once and nothing follows a decline.
-    """
+
+TOOLS["propose_plan"] = Tool(
+    name="propose_plan",
+    description=(
+        "Propose a plan: changing actions that run in this order once the user approves "
+        "them. Use it when a wish needs more than one changing action; nothing runs before "
+        "the user agrees, and an irreversible step is approved on its own. A later step can "
+        'take a value from an earlier step\'s result: {"from_step": 1, "field": "id"} as '
+        "the parameter's value."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "steps": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "description": "The action, e.g. 'POST /repos'"},
+                        "params": {"type": "object", "description": "As describe_action lists"},
+                    },
+                    "required": ["name"],
+                },
+            }
+        },
+        "required": ["steps"],
+    },
+    run=propose_plan,
+)
+
+
+# --- deciding ---------------------------------------------------------------------
+
+
+def _get(db: Session, conv: Conversation, action_id: int) -> PendingAction:
     pending = db.get(PendingAction, action_id)
     if pending is None or pending.conversation_id != conv.id:
         raise HTTPException(status_code=404, detail="Action not found")
-    # Claimed atomically: of two concurrent decisions exactly one leaves pending.
-    claimed = db.execute(
+    return pending
+
+
+def _steps(db: Session, plan_id: int) -> list[PendingAction]:
+    return list(
+        db.scalars(
+            select(PendingAction)
+            .where(PendingAction.plan_id == plan_id)
+            .order_by(PendingAction.step)
+        )
+    )
+
+
+def _claim(db: Session, where, to: str) -> int:
+    """Move the matching actions to state `to` atomically: of two concurrent
+    decisions exactly one moves an action."""
+    n = db.execute(update(PendingAction).where(*where).values(state=to)).rowcount
+    db.commit()
+    return n
+
+
+def _already(db: Session, pending: PendingAction) -> HTTPException:
+    db.refresh(pending)
+    return HTTPException(status_code=409, detail=f"The action is already {pending.state}.")
+
+
+def approve(
+    db: Session, request: Request, user: User, conv: Conversation, action_id: int
+) -> tuple[list[PendingAction], bool]:
+    """Approve one pending action: a single one runs now; a step of a plan is
+    accepted and the plan runs as far as it can. Returns the actions to show and
+    whether anything ran (the conversation then continues)."""
+    pending = _get(db, conv, action_id)
+    to = "accepted" if pending.plan_id else "approved"
+    if not _claim(db, [PendingAction.id == action_id, PendingAction.state == "pending"], to):
+        raise _already(db, pending)
+    db.refresh(pending)
+    if pending.plan_id is None:
+        _record(db, request, user, conv, [_execute(db, user, conv, pending, [])])
+        return [pending], True
+    return _advance(db, request, user, conv, pending.plan_id)
+
+
+def approve_plan(
+    db: Session, request: Request, user: User, conv: Conversation, plan_id: int
+) -> tuple[list[PendingAction], bool]:
+    """Accept every pending changing step of the plan, then run it as far as it
+    can. An irreversible step stays pending: only approving it on its own runs it."""
+    steps = _steps(db, plan_id)
+    if not steps or steps[0].conversation_id != conv.id:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    accepted = _claim(
+        db,
+        [
+            PendingAction.plan_id == plan_id,
+            PendingAction.state == "pending",
+            PendingAction.classification != actions.IRREVERSIBLE,
+        ],
+        "accepted",
+    )
+    if not accepted:
+        raise HTTPException(
+            status_code=409,
+            detail="The plan has no step left to approve as a whole; an irreversible step is "
+            "approved on its own.",
+        )
+    return _advance(db, request, user, conv, plan_id)
+
+
+def decline(
+    db: Session, request: Request, user: User, conv: Conversation, action_id: int
+) -> PendingAction:
+    """Decline a pending action, or a step not yet run: its plan ends with it."""
+    pending = _get(db, conv, action_id)
+    where = [PendingAction.id == action_id, PendingAction.state.in_(("pending", "accepted"))]
+    if not _claim(db, where, "declined"):
+        raise _already(db, pending)
+    db.refresh(pending)
+    done = [(pending, pending.values, DECLINED.format(id=pending.id))]
+    if pending.plan_id:
+        done += _skip(db, _steps(db, pending.plan_id), f"step {pending.step} was declined")
+    _record(db, request, user, conv, done)
+    return pending
+
+
+def edit(
+    db: Session, request: Request, user: User, conv: Conversation, action_id: int, values: dict
+) -> PendingAction:
+    """Replace a pending action's values with the user's. It stays pending: what
+    runs at approval is what is stored, and shown, then."""
+    pending = _get(db, conv, action_id)
+    try:
+        check(pending.action, values, pending.step)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    before = pending.values
+    n = db.execute(
         update(PendingAction)
         .where(PendingAction.id == action_id, PendingAction.state == "pending")
-        .values(state="approved" if approve else "declined")
+        .values(values=values)
     ).rowcount
-    db.commit()
-    db.refresh(pending)
-    if not claimed:
-        raise HTTPException(status_code=409, detail=f"The action is already {pending.state}.")
-
-    if approve:
-        try:
-            status, text = actions.execute(
-                ToolContext(db=db, user=user, conversation=conv), pending.action, pending.values
-            )
-        except Exception as e:  # never left "approved": that state cannot be decided again
-            logger.warning("Approved action %s failed to execute: %s", pending.id, e)
-            status, text = None, f"Error: {e}"
-        pending.status_code = status
-        pending.outcome = text
-        pending.state = "executed" if status is not None and status < 400 else "failed"
-        result = APPROVED.format(id=pending.id, result=text)
-    else:
-        result = DECLINED.format(id=pending.id)
-    if pending.state != "executed":
-        # A refused or declined change: the audit middleware skips error
-        # responses and does not know a declined action, so it is written here.
-        # An executed one is audited by the middleware, with the conversation.
-        audit(
-            db,
-            user,
-            request,
-            action="declined" if pending.state == "declined" else "blocked",
-            resource_type="assistant_action",
-            resource_id=pending.id,
-            detail={
-                "conversation_id": conv.id,
-                "action": pending.action,
-                "values": pending.values,
-                "status": pending.status_code,
-            },
-        )
-    call_id = f"action-{pending.id}"
-    db.add_all(
-        [
-            Message(
-                conversation_id=conv.id,
-                role="assistant",
-                content="",
-                tool_calls=[
-                    {
-                        "id": call_id,
-                        "name": "call_action",
-                        "arguments": {"name": pending.action, "params": pending.values},
-                    }
-                ],
-            ),
-            Message(conversation_id=conv.id, role="tool", tool_call_id=call_id, content=result),
-        ]
+    if not n:
+        db.rollback()
+        raise _already(db, pending)
+    audit(
+        db,
+        user,
+        request,
+        action="update",
+        resource_type="assistant_action",
+        resource_id=pending.id,
+        detail={
+            "conversation_id": conv.id,
+            "action": pending.action,
+            "values": values,
+            "before": before,
+        },
     )
     conv.updated_at = func.now()
     db.commit()
     db.refresh(pending)
     return pending
+
+
+def _advance(
+    db: Session, request: Request, user: User, conv: Conversation, plan_id: int
+) -> tuple[list[PendingAction], bool]:
+    """Run the plan's accepted steps in order, until a step waits or one fails."""
+    steps = _steps(db, plan_id)
+    done = []
+    for s in steps:
+        if s.state == "executed":
+            continue
+        if s.state != "accepted" or not _claim(
+            db, [PendingAction.id == s.id, PendingAction.state == "accepted"], "approved"
+        ):
+            break  # waits for the user, or the plan has ended
+        db.refresh(s)
+        done.append(_execute(db, user, conv, s, steps))
+        if s.state == "failed":
+            done += _skip(db, steps, f"step {s.step} failed")
+            break
+    _record(db, request, user, conv, done)
+    return steps, bool(done)
+
+
+def _resolve(pending: PendingAction, steps: list[PendingAction]) -> dict:
+    """The stored values with each reference replaced by the earlier step's
+    outcome, then checked like any value: a resolved value reaches only the
+    parameter it names, as a single value of that parameter's type."""
+    values = dict(pending.values)
+    for name in references(values, pending.step):
+        ref = values[name]
+        source = steps[ref["from_step"] - 1]
+        try:
+            result = json.loads(source.outcome or "") if source.state == "executed" else None
+        except ValueError:
+            result = None
+        value = result.get(ref["field"]) if isinstance(result, dict) else None
+        if value is None or isinstance(value, (dict, list)):
+            raise ValueError(
+                f"'{name}': the result of step {ref['from_step']} has no single value "
+                f"'{ref['field']}'"
+            )
+        values[name] = value
+    actions._prepare(actions._action(pending.action), values)
+    return values
+
+
+def _execute(
+    db: Session, user: User, conv: Conversation, pending: PendingAction, steps: list
+) -> tuple[PendingAction, dict, str]:
+    """Run one claimed (`approved`) action as `user`: executed or failed, never
+    left approved, since that state cannot be decided again."""
+    values = pending.values
+    try:
+        values = _resolve(pending, steps)
+        status, text = actions.execute(
+            ToolContext(db=db, user=user, conversation=conv), pending.action, values
+        )
+    except Exception as e:
+        logger.warning("Approved action %s failed to execute: %s", pending.id, e)
+        status, text = None, f"Error: {e}"
+    pending.status_code = status
+    pending.outcome = text
+    pending.state = "executed" if status is not None and status < 400 else "failed"
+    db.commit()
+    return pending, values, APPROVED.format(id=pending.id, result=text)
+
+
+def _skip(db: Session, steps: list[PendingAction], why: str) -> list[tuple]:
+    """End the plan: every step not run yet is skipped."""
+    out = []
+    for s in steps:
+        if _claim(
+            db,
+            [PendingAction.id == s.id, PendingAction.state.in_(("pending", "accepted"))],
+            "skipped",
+        ):
+            db.refresh(s)
+            s.outcome = f"Not run: {why}."
+            out.append((s, s.values, SKIPPED.format(id=s.id, step=s.step, plan=s.plan_id, why=why)))
+    db.commit()
+    return out
+
+
+def recover(db: Session, conv: Conversation) -> None:
+    """An action left `approved` (executing) is one the server stopped while it
+    ran: it becomes failed with an unknown result and is never run again. Call
+    only while no turn or execution runs in the conversation."""
+    stuck = db.scalars(
+        select(PendingAction).where(
+            PendingAction.conversation_id == conv.id, PendingAction.state == "approved"
+        )
+    ).all()
+    done = []
+    for p in stuck:
+        p.state, p.outcome = "failed", UNKNOWN
+        done.append((p, p.values, f"Pending action #{p.id}: {UNKNOWN}"))
+        if p.plan_id:
+            db.commit()
+            done += _skip(db, _steps(db, p.plan_id), f"the result of step {p.step} is unknown")
+    if done:
+        _record(db, None, None, conv, done)
+
+
+def _record(
+    db: Session,
+    request: Request | None,
+    user: User | None,
+    conv: Conversation,
+    done: list[tuple[PendingAction, dict, str]],
+) -> None:
+    """Append what became of the actions to the conversation, as calls of them
+    with their results, and audit the user's refused or declined ones."""
+    if not done:
+        return
+    for pending, _, _ in done:
+        if request is not None and pending.state in ("failed", "declined"):
+            # A refused or declined change: the audit middleware skips error
+            # responses and the assistant's own decision endpoints, and does not
+            # know a declined action, so the one entry is written here. An
+            # executed one is audited by the middleware, with the conversation.
+            audit(
+                db,
+                user,
+                request,
+                action="declined" if pending.state == "declined" else "blocked",
+                resource_type="assistant_action",
+                resource_id=pending.id,
+                detail={
+                    "conversation_id": conv.id,
+                    "action": pending.action,
+                    "values": pending.values,
+                    "status": pending.status_code,
+                    "outcome": (pending.outcome or "")[:500],
+                },
+            )
+    calls = [
+        {
+            "id": f"action-{p.id}",
+            "name": "call_action",
+            "arguments": {"name": p.action, "params": values},
+        }
+        for p, values, _ in done
+    ]
+    db.add(Message(conversation_id=conv.id, role="assistant", content="", tool_calls=calls))
+    db.add_all(
+        Message(conversation_id=conv.id, role="tool", tool_call_id=f"action-{p.id}", content=text)
+        for p, _, text in done
+    )
+    conv.updated_at = func.now()
+    db.commit()

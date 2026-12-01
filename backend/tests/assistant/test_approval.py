@@ -252,8 +252,8 @@ def test_rights_are_those_at_approval_not_at_proposal(
     assert runs(db_session) == 0
 
 
-def test_advanced_args_are_refused_while_their_flag_is_off_with_the_gates_audit_entry(
-    client, standin, admin_user, repo, db_session, monkeypatch
+def test_advanced_args_are_refused_while_their_flag_is_off_with_one_audit_entry(
+    client, standin, admin_user, repo, db_session, monkeypatch, audited
 ):
     monkeypatch.setenv("ROBOSCOPE_FEATURE_EXECUTION_ADVANCED_ARGS", "false")
     cid, pending = propose(
@@ -266,8 +266,13 @@ def test_advanced_args_are_refused_while_their_flag_is_off_with_the_gates_audit_
     assert (events[0][1]["state"], events[0][1]["status_code"]) == ("failed", 403)
     assert "feature_disabled:executionAdvancedArgs" in events[0][1]["outcome"]
     assert runs(db_session) == 0
-    gate = db_session.query(AuditLog).filter_by(resource_type="execution_run").one()
-    assert (gate.action, gate.detail) == ("blocked", "feature_disabled:executionAdvancedArgs")
+    # One entry for the refused approval, carrying the conversation and the gate's
+    # reason; neither the gate nor the middleware writes a second one.
+    # (Posting the message has its own entry, as the assistant's resource.)
+    [entry] = db_session.query(AuditLog).filter(AuditLog.resource_type != "assistant").all()
+    assert (entry.action, entry.resource_type) == ("blocked", "assistant_action")
+    assert f'"conversation_id": {cid}' in entry.detail
+    assert "feature_disabled:executionAdvancedArgs" in entry.detail
 
 
 # --- declining -------------------------------------------------------------------
@@ -365,7 +370,7 @@ def test_the_model_cannot_execute_a_change_by_any_call(
     assert actions_of(client, admin_user, cid) == []
 
 
-def test_only_starting_a_run_can_be_proposed(client, standin, admin_user):
+def test_only_the_proposable_set_can_be_proposed(client, standin, admin_user):
     changing = [n for n, c in actions.CLASSIFICATION.items() if c != actions.READ]
     standin.replies = [
         [act(str(i), "describe_action", name=n) for i, n in enumerate(changing)],
@@ -376,7 +381,13 @@ def test_only_starting_a_run_can_be_proposed(client, standin, admin_user):
 
     out = {d["id"]: d["content"] for e, d in events if e == "tool_result"}
     describable = {changing[int(i)] for i, text in out.items() if not text.startswith("Error:")}
-    assert describable == {"POST /runs"}
+    assert describable == {
+        "POST /repos",
+        "POST /repos/{repo_id}/sync",
+        "DELETE /repos/{repo_id}",
+        "POST /environments",
+        "POST /runs",
+    }
 
 
 def test_an_action_that_breaks_while_executing_ends_failed_not_stuck(

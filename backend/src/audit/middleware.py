@@ -38,6 +38,9 @@ _SKIP_PATTERNS = [
     re.compile(r"^/static/"),
     re.compile(r"^/api/v1/auth/refresh$"),
     re.compile(r"^/api/v1/audit"),
+    # The assistant's decisions write their own entry, with the conversation
+    # (`assistant.approval`); what an approval executes is audited here as usual.
+    re.compile(r"^/api/v1/assistant/conversations/\d+/(actions|plans)/"),
 ]
 
 # Map path patterns to resource types — order matters; first match wins.

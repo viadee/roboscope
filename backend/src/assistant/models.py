@@ -50,7 +50,14 @@ class PendingAction(Base, TimestampMixin):
     It executes only through the approval endpoint, as the conversation's owner,
     built from `values` as stored here: never from anything the model sends later.
     State: pending, then approved (claimed, executing), then executed or failed;
-    or pending, then declined. `outcome` is the application's answer.
+    or pending, then declined. A step of a plan goes pending, accepted (the
+    user approved it, it waits for the steps before it), approved, executed or
+    failed; a step left when its plan stopped (a step failed or was declined)
+    becomes skipped. `outcome` is the application's answer.
+
+    A plan is the steps sharing `plan_id` (the id of its first step), in the
+    order of `step` (1, 2, ...): rows of this table, so whatever deletes a
+    conversation's actions deletes its plans.
     """
 
     __tablename__ = "assistant_actions"
@@ -66,6 +73,8 @@ class PendingAction(Base, TimestampMixin):
     state: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
     outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+    plan_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    step: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class UsageDay(Base):

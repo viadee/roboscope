@@ -7,7 +7,10 @@ other user, administrators included, gets 404.
 """
 
 import logging
+import threading
+import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from itertools import chain
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -33,6 +36,7 @@ from src.assistant.loop import (
 )
 from src.assistant.models import Conversation, Message, PendingAction, UsageDay
 from src.assistant.schemas import (
+    ActionEdit,
     ActionResponse,
     ConversationRename,
     ConversationResponse,
@@ -94,6 +98,57 @@ def _own_conversation(db: Session, user: User, conversation_id: int) -> Conversa
     return conv
 
 
+# Conversations with a running turn or execution, and since when: one at a time.
+# ponytail: in-process, like `stop_requested`; a shared store if the backend
+# ever runs more than one worker process. A lease, so a stream whose generator
+# never started cannot block its conversation for good.
+_busy: dict[int, float] = {}
+_busy_lock = threading.Lock()
+BUSY_LEASE = 15 * 60  # seconds, longer than any turn
+
+
+def _running(conversation_id: int) -> bool:
+    return time.monotonic() - _busy.get(conversation_id, float("-inf")) < BUSY_LEASE
+
+
+def _occupy(db: Session, conv: Conversation) -> None:
+    """409 while the conversation has a running turn or execution; otherwise
+    hold it until `_free`."""
+    with _busy_lock:
+        if _running(conv.id):
+            raise HTTPException(
+                status_code=409,
+                detail="The assistant is still working in this conversation. Wait until it "
+                "has finished, or stop it.",
+            )
+        _busy[conv.id] = time.monotonic()
+    try:
+        approval.recover(db, conv)  # nothing runs now: an action still executing was a crash's
+    except BaseException:
+        _free(conv.id)
+        raise
+
+
+def _free(conversation_id: int) -> None:
+    _busy.pop(conversation_id, None)
+
+
+@contextmanager
+def _occupied(db: Session, conv: Conversation) -> Iterator[None]:
+    _occupy(db, conv)
+    try:
+        yield
+    finally:
+        _free(conv.id)
+
+
+def _while_occupied(conversation_id: int, events: Iterator[str]) -> Iterator[str]:
+    try:
+        yield from events
+    finally:
+        _free(conversation_id)
+
+
 @router.get("/conversations", response_model=list[ConversationSummary])
 def list_conversations(
     db: Session = Depends(get_db), user: User = Depends(get_current_user)
@@ -123,6 +178,12 @@ def get_conversation(
     conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> ConversationResponse:
     conv = _own_conversation(db, user, conversation_id)
+    if not _running(conv.id):
+        try:
+            with _occupied(db, conv):  # recovers what a crash left executing
+                pass
+        except HTTPException:
+            pass  # a turn started meanwhile: what it executes is not stuck
     return ConversationResponse.model_validate(
         {
             **ConversationSummary.model_validate(conv).model_dump(),
@@ -173,12 +234,17 @@ def post_message(
     provider = _tool_provider(db)
     if over := budget.reached(db, conv):  # refused before the question is stored
         return _stream(iter([sse("error", over)]))
-    db.add(Message(conversation_id=conv.id, role="user", content=body.content))
-    conv.title = conv.title or body.content[:200]
-    conv.provider_name = provider.name
-    conv.updated_at = func.now()
-    db.commit()
-    return _stream(_turn(db, user, conv, provider, body.locale))
+    _occupy(db, conv)
+    try:
+        db.add(Message(conversation_id=conv.id, role="user", content=body.content))
+        conv.title = conv.title or body.content[:200]
+        conv.provider_name = provider.name
+        conv.updated_at = func.now()
+        db.commit()
+    except BaseException:
+        _free(conv.id)
+        raise
+    return _stream(_while_occupied(conv.id, _turn(db, user, conv, provider, body.locale)))
 
 
 def _tool_provider(db: Session) -> AiProvider:
@@ -224,23 +290,59 @@ def approve_action(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
-    """Execute a pending action as its conversation's owner, then continue the
-    conversation with the outcome. Streams `action` `{ActionResponse}` (executed
-    or failed), then the continued turn's events (see `loop`).
+    """Approve a pending action as its conversation's owner. A single action
+    executes; a step of a plan is accepted and the plan runs as far as it can
+    (`approval`). Streams `action` `{ActionResponse}` per action (for a plan,
+    each step), then, when anything ran, the continued turn's events (see
+    `loop`), else `done`.
 
-    The action runs here, inside this request, before the stream starts: the
+    Actions run here, inside this request, before the stream starts: the
     in-process call needs this request's event loop (`actions._request`).
     """
     conv = _own_conversation(db, user, conversation_id)
-    pending = approval.decide(db, request, user, conv, action_id, approve=True)
-    head = iter([sse("action", action_data(pending))])
+    return _decided(
+        db, user, conv, body, lambda: approval.approve(db, request, user, conv, action_id)
+    )
+
+
+@router.post("/conversations/{conversation_id}/plans/{plan_id}/approve")
+def approve_plan(
+    conversation_id: int,
+    plan_id: int,
+    request: Request,
+    body: DecisionIn | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    """Approve a plan as a whole: its changing steps run in order; an
+    irreversible step waits for its own approval. Streams like approving an action."""
+    conv = _own_conversation(db, user, conversation_id)
+    return _decided(
+        db, user, conv, body, lambda: approval.approve_plan(db, request, user, conv, plan_id)
+    )
+
+
+def _decided(db, user, conv, body: DecisionIn | None, decide) -> StreamingResponse:
+    _occupy(db, conv)
     try:
-        provider = _tool_provider(db)
-    except HTTPException as e:  # executed; only the answer about it is not possible
-        return _stream(chain(head, [sse("error", {"detail": e.detail})]))
-    conv.provider_name = provider.name
-    db.commit()
-    return _stream(chain(head, _turn(db, user, conv, provider, body.locale if body else None)))
+        shown, ran = decide()
+        head = [sse("action", action_data(p)) for p in shown]
+        if not ran:  # accepted only, waiting for an earlier step: nothing to answer about
+            done = {"message_id": None, "stopped": False, "tokens_used": conv.tokens_used}
+            tail = [sse("done", {**done, "tokens_estimated": conv.tokens_estimated})]
+        else:
+            try:
+                provider = _tool_provider(db)
+            except HTTPException as e:  # executed; only the answer about it is not possible
+                tail = [sse("error", {"detail": e.detail})]
+            else:
+                conv.provider_name = provider.name
+                db.commit()
+                tail = _turn(db, user, conv, provider, body.locale if body else None)
+    except BaseException:
+        _free(conv.id)
+        raise
+    return _stream(_while_occupied(conv.id, chain(head, tail)))
 
 
 @router.post(
@@ -253,10 +355,29 @@ def decline_action(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> PendingAction:
-    """Decline a pending action. The model reads it as declined, with the
-    instruction to stop that path, at the conversation's next turn."""
+    """Decline a pending action, or a step of a plan not yet run, which ends its
+    plan. The model reads it as declined, with the instruction to stop that
+    path, at the conversation's next turn."""
     conv = _own_conversation(db, user, conversation_id)
-    return approval.decide(db, request, user, conv, action_id, approve=False)
+    with _occupied(db, conv):
+        return approval.decline(db, request, user, conv, action_id)
+
+
+@router.patch("/conversations/{conversation_id}/actions/{action_id}", response_model=ActionResponse)
+def edit_action(
+    conversation_id: int,
+    action_id: int,
+    body: ActionEdit,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> PendingAction:
+    """Replace a pending action's values with the user's (all of them), checked
+    like the model's. It stays pending: approving runs what is stored then.
+    422 when the action does not take them, 409 once it is no longer pending."""
+    conv = _own_conversation(db, user, conversation_id)
+    with _occupied(db, conv):
+        return approval.edit(db, request, user, conv, action_id, body.values)
 
 
 @router.post("/conversations/{conversation_id}/stop", status_code=204)

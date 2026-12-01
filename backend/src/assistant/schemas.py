@@ -56,9 +56,13 @@ class ActionResponse(BaseModel):
     action: str  # "POST /runs"
     values: dict
     classification: str  # change, irreversible
-    state: str  # pending, approved (executing), executed, failed, declined
+    # pending, accepted (plan step waiting for earlier steps), approved
+    # (executing), executed, failed, declined, skipped (its plan stopped)
+    state: str
     status_code: int | None
     outcome: str | None  # the application's answer, once executed or failed
+    plan_id: int | None = None  # the plan it is a step of
+    step: int | None = None  # its place in the plan, from 1
     created_at: datetime
     updated_at: datetime
 
@@ -69,6 +73,14 @@ class DecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     locale: str | None = Field(None, max_length=10)  # the language of the continued answer
+
+
+class ActionEdit(BaseModel):
+    """The user's own values for a pending action, all of them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    values: dict
 
 
 class ConversationResponse(ConversationSummary):

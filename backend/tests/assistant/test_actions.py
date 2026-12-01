@@ -195,12 +195,12 @@ def test_a_changing_action_outside_the_proposable_ones_is_not_callable(
         client,
         standin,
         admin_user,
-        act("c", "call_action", name="POST /repos/{repo_id}/sync", params={"repo_id": repo.id}),
-        act("d", "describe_action", name="DELETE /repos/{repo_id}"),
-        act("f", "find_action", query="sync delete repository"),
+        act("c", "call_action", name="POST /repos/{repo_id}/push", params={"repo_id": repo.id}),
+        act("d", "describe_action", name="DELETE /environments/{env_id}"),
+        act("f", "find_action", query="push publish commit"),
     )
 
-    assert out["c"].startswith("Error: there is no action named 'POST /repos/{repo_id}/sync'")
+    assert out["c"].startswith("Error: there is no action named 'POST /repos/{repo_id}/push'")
     assert out["d"].startswith("Error: there is no action")
     assert "POST " not in out["f"] and "DELETE " not in out["f"]
     assert db_session.query(ExecutionRun).count() == 0

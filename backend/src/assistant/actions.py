@@ -30,8 +30,15 @@ EXCLUDED = "excluded"  # deliberately left out (reason beside it)
 # The classes the assistant may call at once.
 CALLABLE = {READ}
 # The changing actions the assistant may propose: each waits as a pending action
-# until its user approves it (`approval`). #98 and #100 widen this set.
-PROPOSABLE = {"POST /runs"}
+# until its user approves it (`approval`), alone or as a step of a plan. A set
+# that makes a realistic plan (#98); #100 classifies and opens the rest.
+PROPOSABLE = {
+    "POST /repos",
+    "POST /repos/{repo_id}/sync",
+    "DELETE /repos/{repo_id}",
+    "POST /environments",
+    "POST /runs",
+}
 
 # Whole areas left out, by path prefix: no endpoint below one is ever an Action,
 # including endpoints added to the area later.
@@ -326,7 +333,10 @@ def _params(action: dict) -> list[dict]:
 def describe_action(args: dict, ctx: ToolContext) -> str:
     action = _action(str(args.get("name", "")))
     lines = [f"{action['method']} {action['path']}: {_summary(action)}"[: LINE_CHARS * 2]]
-    if CLASSIFICATION[f"{action['method']} {action['path']}"] not in CALLABLE:
+    kind = CLASSIFICATION[f"{action['method']} {action['path']}"]
+    if kind == IRREVERSIBLE:
+        lines.append("Irreversible: the user approves it on its own, even inside a plan.")
+    elif kind not in CALLABLE:
         lines.append("Changing: it waits for the user's approval before it runs.")
     for p in _params(action):
         flag = "required" if p.get("required") else "optional"
@@ -345,9 +355,41 @@ def _scalar(name: str, value) -> str:
     raise ValueError(f"parameter '{name}' must be a single value or a list of values")
 
 
-def _prepare(action: dict, values: dict) -> tuple[str, dict, dict | None]:
+_JSON_TYPES = {
+    "integer": int,
+    "number": (int, float),
+    "string": str,
+    "boolean": bool,
+    "array": list,
+    "object": dict,
+}
+
+
+def _check_type(name: str, schema: dict, value) -> None:
+    """The value has a type the schema allows; the endpoint checks the rest."""
+    for s in map(_deref, schema.get("anyOf") or [schema]):
+        if "enum" in s:
+            if value in s["enum"]:
+                return
+            continue
+        kind = s.get("type")
+        if kind is None or (kind == "null" and value is None):
+            return
+        if kind in ("integer", "number") and isinstance(value, bool):
+            continue
+        if isinstance(value, _JSON_TYPES.get(kind, ())):
+            return
+    raise ValueError(f"parameter '{name}' must be of type {_type(schema)}")
+
+
+def _prepare(
+    action: dict, values: dict, unresolved: set[str] = frozenset()
+) -> tuple[str, dict, dict | None]:
     """The path filled from the action's own template, the query and the JSON
-    body: only the parameters the schema declares for this action are accepted."""
+    body: only the parameters the schema declares for this action are accepted.
+
+    `unresolved`: values that take an earlier plan step's outcome
+    (`approval.references`), present but checked only once resolved."""
     params = {p["name"]: p for p in _params(action)}
     unknown = sorted(set(values) - set(params))
     if unknown:
@@ -361,9 +403,12 @@ def _prepare(action: dict, values: dict) -> tuple[str, dict, dict | None]:
             if p["in"] == "body" and p["required"]:
                 raise ValueError(f"missing parameter '{name}'")
             continue
+        if name in unresolved:
+            continue
         value = values[name]
         if p["in"] == "body":
-            body[name] = value  # checked by the endpoint, like any request body
+            _check_type(name, p["schema"], value)
+            body[name] = value  # checked fully by the endpoint, like any request body
             continue
         if p["in"] == "query":
             items = value if isinstance(value, list) else [value]
@@ -413,15 +458,14 @@ def _request(
 
 def call_action(args: dict, ctx: ToolContext) -> str:
     name = str(args.get("name", "")).strip()
-    action = _action(name)
+    _action(name)  # an unknown name is refused before anything else
     values = args.get("params") or {}
     if not isinstance(values, dict):
         raise ValueError("params must be an object of parameter names and values")
-    _prepare(action, values)  # a malformed call is refused now, not after approval
     if CLASSIFICATION[name] not in CALLABLE:
         from src.assistant.approval import propose
 
-        return propose(ctx, name, values)
+        return propose(ctx, name, values)  # a malformed call is refused now, not after approval
     return execute(ctx, name, values)[1]
 
 
