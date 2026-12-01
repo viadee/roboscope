@@ -115,7 +115,7 @@ CLASSIFICATION = {
     "POST /environments/{env_id}/packages": CHANGE,
     "GET /environments/{env_id}/packages/installed": READ,
     "GET /environments/{env_id}/packages/rf-libraries": READ,
-    "GET /environments/{env_id}/keywords": READ,
+    "GET /environments/{env_id}/keywords": READ,  # may queue a cache rebuild, guarded
     "POST /environments/{env_id}/packages/{package_name}/upgrade": CHANGE,
     "POST /environments/{env_id}/packages/{package_name}/retry": CHANGE,
     "POST /environments/{env_id}/rfbrowser-init": CHANGE,
@@ -137,7 +137,7 @@ CLASSIFICATION = {
     "GET /reports/{report_id}/html": EXCLUDED,  # HTML page, not an action
     "GET /reports/{report_id}/assets/{file_path}": EXCLUDED,  # report asset file
     "GET /reports/{report_id}/zip": EXCLUDED,  # binary archive
-    "GET /reports/{report_id}/xml-data": READ,
+    "GET /reports/{report_id}/xml-data": EXCLUDED,  # the whole raw log, unmasked
     "GET /reports/{report_id}/tests": READ,
     "GET /reports/{report_id}/export": EXCLUDED,  # file download
     # Statistics
@@ -222,7 +222,7 @@ CLASSIFICATION = {
     "POST /debug/sessions/{session_id}/stepIn": CHANGE,
     "POST /debug/sessions/{session_id}/stepOut": CHANGE,
     "POST /debug/sessions/{session_id}/disconnect": CHANGE,
-    "GET /debug/sessions/{session_id}/state": READ,
+    "GET /debug/sessions/{session_id}/state": EXCLUDED,  # live variable values, secrets too
     "POST /debug/sessions/install-prerequisites": CHANGE,
 }
 
@@ -262,7 +262,7 @@ def catalog() -> dict[str, dict]:
 def _summary(action: dict) -> str:
     op = action["op"]
     first = (op.get("description") or "").strip().split("\n\n")[0].replace("\n", " ")
-    return " ".join(x for x in (op.get("summary", "") + ".", first) if x)
+    return " ".join(x for x in (op.get("summary", "").strip(), first) if x)
 
 
 def _action(name: str) -> dict:
@@ -356,12 +356,13 @@ def _url(action: dict, values: dict) -> tuple[str, dict]:
 def _request(ctx: ToolContext, method: str, url: str, query: dict) -> httpx.Response:
     """One request into this application, as the conversation's user.
 
-    The identity is an ordinary access token minted for this one request: it
-    never leaves the process and is not stored. The turn runs in a worker
-    thread of the request's event loop (Starlette iterates the stream there),
-    so the request runs on that loop like any other.
+    The identity is an access token minted for this one request, valid for a
+    minute: it never leaves the process and is not stored. The turn runs in an
+    AnyIO worker thread of the request's event loop (Starlette iterates the
+    stream there), so the request runs on that loop like any other; a turn
+    started elsewhere (e.g. on the background worker) needs a portal instead.
     """
-    token = create_access_token(ctx.user.id, ctx.user.role)
+    token = create_access_token(ctx.user.id, ctx.user.role, minutes=1)
     transport = httpx.ASGITransport(
         app=_app(), raise_app_exceptions=False, client=(f"assistant-user-{ctx.user.id}", 0)
     )

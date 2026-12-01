@@ -27,9 +27,9 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
 
 
-def create_access_token(user_id: int, role: str) -> str:
-    """Create a JWT access token."""
-    expire = datetime.now(UTC) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+def create_access_token(user_id: int, role: str, minutes: int | None = None) -> str:
+    """Create a JWT access token (default lifetime: ACCESS_TOKEN_EXPIRE_MINUTES)."""
+    expire = datetime.now(UTC) + timedelta(minutes=minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {
         "sub": str(user_id),
         "role": role,
