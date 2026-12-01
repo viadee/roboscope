@@ -227,6 +227,27 @@ DEFAULT_SETTINGS = [
         "category": "features",
         "description": "Show the assistant's prompt on the start page. It sends what users type to the configured AI provider.",
     },
+    {
+        "key": "features.assistant.role",
+        "value": "viewer",
+        "value_type": "string",
+        "category": "features",
+        "description": "Lowest role that may use the assistant (viewer, runner, editor, admin).",
+    },
+    {
+        "key": "assistant_tokens_per_conversation",
+        "value": "200000",
+        "value_type": "int",
+        "category": "ai",
+        "description": "Token budget of one assistant conversation (0 = no limit).",
+    },
+    {
+        "key": "assistant_tokens_per_user_day",
+        "value": "1000000",
+        "value_type": "int",
+        "category": "ai",
+        "description": "Token budget per user and day, UTC (0 = no limit).",
+    },
 ]
 
 

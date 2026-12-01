@@ -21,12 +21,28 @@ export interface ConversationSummary {
   title: string
   provider_name: string | null
   tokens_used: number
+  /** Some of the tokens were estimated: the provider reported none. */
+  tokens_estimated: boolean
   created_at: string
   updated_at: string
 }
 
 export interface Conversation extends ConversationSummary {
   messages: AssistantMessage[]
+}
+
+/** One user's assistant usage, for administrators: counts only, never content. */
+export interface UsageRow {
+  user_id: number
+  username: string
+  tokens_today: number
+  tokens_total: number
+  estimated: boolean
+  conversations: number
+}
+
+export async function getUsage(): Promise<UsageRow[]> {
+  return (await apiClient.get<UsageRow[]>('/assistant/usage')).data
 }
 
 export async function listConversations(): Promise<ConversationSummary[]> {
@@ -59,7 +75,12 @@ export interface StreamHandlers {
   onOpen: () => void
   onDelta: (text: string) => void
   onToolCall: (call: ToolCall) => void
-  onDone: (data: { message_id: number | null; tokens_used: number; stopped: boolean }) => void
+  onDone: (data: {
+    message_id: number | null
+    tokens_used: number
+    tokens_estimated: boolean
+    stopped: boolean
+  }) => void
   onError: (detail: string) => void
 }
 
@@ -116,7 +137,13 @@ export async function streamMessage(id: number, content: string, h: StreamHandle
       if (event === 'delta') h.onDelta(data.text)
       else if (event === 'tool_call') h.onToolCall(data)
       else if (event === 'done') h.onDone(data)
-      else if (event === 'error') h.onError(data.detail)
+      // A reached budget ('conversation' or 'day') is told in the interface language.
+      else if (event === 'error')
+        h.onError(
+          data.budget
+            ? i18n.global.t(`assistant.budget.${data.budget}`, { limit: data.limit })
+            : data.detail,
+        )
     }
   }
 }

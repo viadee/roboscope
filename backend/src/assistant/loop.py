@@ -3,7 +3,9 @@ back to it, until it answers without a call (ADR-0006).
 
 A turn yields server-sent events: `delta` `{text}` per piece of answer;
 `tool_call` `{id, name, arguments}` and `tool_result` `{id, name, content}` per
-call; then `done` `{message_id, tokens_used, stopped}`. Each completed step (an
+call; then `done` `{message_id, tokens_used, tokens_estimated, stopped}`. A reached
+budget ends the turn before the next model call with `error`
+`{budget, limit, detail}` (see `budget`). Each completed step (an
 answer with its calls and their results) is stored as it completes, so a failed
 or interrupted turn never leaves a call without its result.
 """
@@ -17,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.ai.models import AiProvider
+from src.assistant import budget
 from src.assistant.models import Conversation, Message
 from src.assistant.providers import stream_reply
 from src.assistant.tools import TOOLS, ToolContext
@@ -58,21 +61,34 @@ def run_turn(
 ) -> Iterator[str]:
     specs = [t.spec() for t in TOOLS.values()]
     for _ in range(MAX_MODEL_CALLS):
+        if over := budget.reached(db, conv):  # before every model call, not only the first
+            yield sse("error", over)
+            return
         history = _trimmed(_history(messages_of(db, conv.id)))
         text: list[str] = []
         calls: list[dict] = []
-        tokens = 0
-        with closing(stream_reply(provider, system, history, specs)) as parts:
-            for part in parts:
-                if conv.id in stop_requested:
-                    break
-                if "text" in part:
-                    text.append(part["text"])
-                    yield sse("delta", {"text": part["text"]})
-                elif "tool_call" in part:
-                    calls.append(part["tool_call"])
-                elif "usage" in part:
-                    tokens += part["usage"]
+        tokens, reported = 0, False
+        try:
+            with closing(stream_reply(provider, system, history, specs)) as parts:
+                for part in parts:
+                    if conv.id in stop_requested:
+                        break
+                    if "text" in part:
+                        text.append(part["text"])
+                        yield sse("delta", {"text": part["text"]})
+                    elif "tool_call" in part:
+                        calls.append(part["tool_call"])
+                    elif "usage" in part:
+                        tokens += part["usage"]
+                        reported = True
+        except BaseException:  # also a client that went away mid-answer
+            if tokens:  # the provider charged for the failed step: count it
+                db.rollback()
+                budget.count(db, conv, tokens, estimated=False)
+                db.commit()
+            raise
+        if not reported:
+            tokens = budget.estimate(system, history, specs, text, calls)
         stopped = conv.id in stop_requested
         if stopped:
             calls = []  # the calls of a cut-off reply are never run
@@ -101,12 +117,17 @@ def run_turn(
         if answer.content or calls:
             db.add(answer)
         db.add_all(results)
-        conv.tokens_used += tokens
+        budget.count(db, conv, tokens, estimated=not reported)
         db.commit()
         if stopped or not calls:
             yield sse(
                 "done",
-                {"message_id": answer.id, "tokens_used": conv.tokens_used, "stopped": stopped},
+                {
+                    "message_id": answer.id,
+                    "tokens_used": conv.tokens_used,
+                    "tokens_estimated": conv.tokens_estimated,
+                    "stopped": stopped,
+                },
             )
             return
     raise RuntimeError(

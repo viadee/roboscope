@@ -101,6 +101,45 @@ describe('useAssistant', () => {
     expect(a.conversations.value.map((c) => c.title)).toEqual(['Earlier'])
   })
 
+  it('is unavailable below the role floor, where the server refuses the chat', async () => {
+    listConversations.mockRejectedValue(Object.assign(new Error('403'), { response: { status: 403 } }))
+    const a = useAssistant()
+    a.reset()
+    await a.init()
+    expect(a.available.value).toBe(false)
+  })
+
+  it('tells a reached budget in the interface language', async () => {
+    const s = controlledStream()
+    vi.mocked(fetch).mockResolvedValue(s.response)
+    getConversation.mockResolvedValue({ id: 7, title: 'hi', messages: [] })
+    i18n.global.locale.value = 'de'
+    const a = useAssistant()
+    const sending = a.send('hi')
+    await flush()
+    s.send('error', { budget: 'day', limit: 1000, detail: 'You have used your budget' })
+    s.close()
+    await sending
+    i18n.global.locale.value = 'en'
+    expect(a.streamState.value).toBe('error')
+    expect(a.error.value).toBe(
+      'Sie haben Ihr Tagesbudget von 1000 Tokens erreicht. Es erneuert sich um Mitternacht UTC.',
+    )
+  })
+
+  it('shows the usage the done event reports', async () => {
+    const s = controlledStream()
+    vi.mocked(fetch).mockResolvedValue(s.response)
+    const a = useAssistant()
+    const sending = a.send('hi')
+    await flush()
+    s.send('done', { message_id: 2, tokens_used: 1234, tokens_estimated: true, stopped: false })
+    s.close()
+    await sending // the refetch fails (not stubbed): the streamed version stays
+    expect(a.current.value?.tokens_used).toBe(1234)
+    expect(a.current.value?.tokens_estimated).toBe(true)
+  })
+
   it('goes live on open, before any answer arrives, and streams the answer in', async () => {
     const s = controlledStream()
     vi.mocked(fetch).mockResolvedValue(s.response)

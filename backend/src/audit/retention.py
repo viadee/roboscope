@@ -7,6 +7,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, select
 
+from src.assistant.models import Conversation, Message
 from src.database import get_sync_session
 from src.execution.models import ExecutionRun
 from src.reports.models import Report, TestResult
@@ -31,7 +32,12 @@ def enforce_retention(dry_run: bool = False) -> dict:
 
         if retention_days <= 0:
             logger.info("Retention enforcement disabled (retention_days=%d)", retention_days)
-            return {"status": "disabled", "deleted_reports": 0, "deleted_runs": 0}
+            return {
+                "status": "disabled",
+                "deleted_reports": 0,
+                "deleted_runs": 0,
+                "deleted_conversations": 0,
+            }
 
         cutoff = datetime.now(UTC) - timedelta(days=retention_days)
         # SQLite stores naive datetimes, so strip tz for comparison
@@ -63,7 +69,13 @@ def enforce_retention(dry_run: bool = False) -> dict:
             .all()
         )
 
+        # Conversations by their last activity; their messages go with them.
+        old_conversations = list(
+            session.scalars(select(Conversation.id).where(Conversation.updated_at < cutoff_naive))
+        )
+
         deleted_reports = len(old_reports)
+        deleted_conversations = len(old_conversations)
         deleted_runs = len(old_runs)
         cleaned_dirs = 0
 
@@ -100,6 +112,10 @@ def enforce_retention(dry_run: bool = False) -> dict:
                         cleaned_dirs += 1
                 session.delete(run)
 
+            # Explicit: SQLite enforces ON DELETE CASCADE only with the foreign_keys pragma.
+            session.execute(delete(Message).where(Message.conversation_id.in_(old_conversations)))
+            session.execute(delete(Conversation).where(Conversation.id.in_(old_conversations)))
+
             session.commit()
             logger.info(
                 "Retention enforcement complete: deleted %d reports, %d orphan runs, cleaned %d directories",
@@ -120,6 +136,7 @@ def enforce_retention(dry_run: bool = False) -> dict:
                     "retention_days": retention_days,
                     "deleted_reports": deleted_reports,
                     "deleted_runs": deleted_runs,
+                    "deleted_conversations": deleted_conversations,
                     "cleaned_dirs": cleaned_dirs,
                     "dry_run": dry_run,
                 },
@@ -133,5 +150,6 @@ def enforce_retention(dry_run: bool = False) -> dict:
             "retention_days": retention_days,
             "deleted_reports": deleted_reports,
             "deleted_runs": deleted_runs,
+            "deleted_conversations": deleted_conversations,
             "cleaned_dirs": cleaned_dirs,
         }
