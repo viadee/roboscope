@@ -54,12 +54,14 @@ CLASSIFICATION = {
     # Repositories
     "GET /repos": READ,
     "POST /repos": CHANGE,  # adds and clones: long (`operations`)
-    "POST /repos/validate-branch": CHANGE,  # contacts the URL it is given: not unasked
+    "POST /repos/validate-branch": IRREVERSIBLE,  # sends to a host the caller names
     "GET /repos/{repo_id}": READ,
     "PATCH /repos/{repo_id}": CHANGE,
     "DELETE /repos/{repo_id}": IRREVERSIBLE,  # with its clone, runs and reports
     "PUT /repos/{repo_id}/team": EXCLUDED,  # assigning a team grants its roles
-    "POST /repos/{repo_id}/sync": CHANGE,  # git pull, refuses rather than discard: long
+    # git pull, refuses rather than discard: long. A checkout that lost its .git is
+    # cloned again over RoboScope's own workspace folder, like POST /repos.
+    "POST /repos/{repo_id}/sync": CHANGE,
     "GET /repos/{repo_id}/status": READ,
     "GET /repos/{repo_id}/diff": READ,
     "POST /repos/{repo_id}/commit": CHANGE,  # a local commit, nothing leaves

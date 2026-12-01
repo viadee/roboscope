@@ -99,6 +99,7 @@ def test_the_catalog_holds_reading_endpoints_and_every_changing_one_not_left_out
 # Irreversible actions that are not a DELETE. Reclassifying one is a visible diff here.
 IRREVERSIBLE_NOT_DELETE = {
     "PUT /explorer/{repo_id}/file",  # overwrites a file
+    "POST /repos/validate-branch",  # sends to a host the caller names
     "POST /repos/{repo_id}/push",  # reaches the remote
     "POST /repos/{repo_id}/publish",  # commit and push
     "POST /runs/{run_id}/heal-report/{heal_index}/apply",  # overwrites a line of a test

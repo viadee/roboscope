@@ -131,7 +131,9 @@ def finishes(kind: str):
 
         @functools.wraps(task)
         def run(*args, **kwargs):
-            result = None
+            k, result = key(args, kwargs), None
+            # What this task dispatches in turn (an auto-retry) is no action's.
+            token = origin.set(None)
             try:
                 result = task(*args, **kwargs)
                 return result
@@ -139,7 +141,8 @@ def finishes(kind: str):
                 result = {"status": "error", "message": f"{type(e).__name__}: {e}"}
                 raise
             finally:
-                if k := key(args, kwargs):
+                origin.reset(token)
+                if k:
                     try:
                         ended(k, result)
                     except Exception:

@@ -143,6 +143,11 @@ def advanced_run(db, admin, tmp):
     }
 
 
+def denied_run(db, admin, tmp):
+    """Past the flag: the role floor, then the deny-list (an output flag the runner owns)."""
+    return {**advanced_run(db, admin, tmp), "advanced_config": {"args": ["--outputdir", "x"]}}
+
+
 def add_webhook(db, admin, tmp):
     return {"name": f"ci-{next(_n)}", "url": "https://hooks.example.com/roboscope"}
 
@@ -175,6 +180,11 @@ AREAS = {
         advanced_run,
         ("ROBOSCOPE_FEATURE_EXECUTION_ADVANCED_ARGS", "false"),
     ),
+    "advanced-run gate, flag on": (
+        "POST /runs",
+        denied_run,
+        ("ROBOSCOPE_FEATURE_EXECUTION_ADVANCED_ARGS", "true"),
+    ),
     "webhooks": ("POST /webhooks/hooks", add_webhook, None),
     "reports": ("DELETE /reports/{report_id}", delete_report, None),
     "settings": ("POST /audit/retention/run", retention_dry_run, None),
@@ -203,7 +213,7 @@ def test_the_chat_and_the_endpoint_give_the_same_result_and_refusal_for_each_rol
                 assert set(direct.json()) <= set(actions_answer(chat)), role
         seen[role] = direct.status_code
     # Each case shows a refusal or the floor it has; the matrix is not all one answer.
-    assert len(set(seen.values())) > 1 or flag or area == "explorer", seen
+    assert len(set(seen.values())) > 1 or area == "explorer" or flag[1] == "false", seen
 
 
 def actions_answer(chat: dict) -> dict:

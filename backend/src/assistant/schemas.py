@@ -69,7 +69,7 @@ class ActionResponse(BaseModel):
     updated_at: datetime
     # From the API schema, for the card: the action's summary and its fields' titles.
     summary: str = ""
-    labels: dict[str, str] = {}
+    labels: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("operation")
     @classmethod

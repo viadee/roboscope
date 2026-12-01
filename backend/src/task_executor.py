@@ -59,14 +59,14 @@ def dispatch_task(func: Callable[..., Any], *args: Any, **kwargs: Any) -> TaskRe
         # can tell who started it, and may want to know, in that request, that
         # it was dispatched (`assistant.operations.finishes`).
         _executor.submit(contextvars.copy_context().run, _run)
-        if note := getattr(func, "dispatched", None):
-            note(*args, **kwargs)
-        logger.info("Queued task '%s' (id=%s)", task_name, result.id)
-        return result
     except Exception as e:
         msg = f"Failed to submit task '{task_name}': {e}"
         logger.error(msg)
         raise TaskDispatchError(msg) from e
+    if note := getattr(func, "dispatched", None):
+        note(*args, **kwargs)
+    logger.info("Queued task '%s' (id=%s)", task_name, result.id)
+    return result
 
 
 def shutdown_executor(wait: bool = True) -> None:
