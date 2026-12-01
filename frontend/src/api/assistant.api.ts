@@ -58,6 +58,8 @@ export interface PendingAction {
   step: number | null
   /** The long operation it started, e.g. "run:12": shown as its building block. */
   operation?: string | null
+  /** Of the values as stored: sent back on approval, so another tab's edit is noticed. */
+  digest?: string
   created_at: string
   updated_at: string
 }
@@ -155,13 +157,24 @@ export function streamMessage(id: number, content: string, h: StreamHandlers): P
 
 /** Approve a pending action: the server executes it, streams it as `action`
  *  (executed or failed), then the conversation's continued answer. */
-export function approveAction(id: number, actionId: number, h: StreamHandlers): Promise<void> {
-  return streamPost(`${id}/actions/${actionId}/approve`, {}, h)
+export function approveAction(
+  id: number,
+  actionId: number,
+  digests: Record<number, string>,
+  h: StreamHandlers,
+): Promise<void> {
+  return streamPost(`${id}/actions/${actionId}/approve`, { digests }, h)
 }
 
-/** Approve a plan: its steps run in order; an irreversible step waits for its own approval. */
-export function approvePlan(id: number, planId: number, h: StreamHandlers): Promise<void> {
-  return streamPost(`${id}/plans/${planId}/approve`, {}, h)
+/** Approve a plan: its steps run in order; an irreversible step waits for its own approval.
+ *  `digests`: of the values shown, by action id; refused (409) if they changed since. */
+export function approvePlan(
+  id: number,
+  planId: number,
+  digests: Record<number, string>,
+  h: StreamHandlers,
+): Promise<void> {
+  return streamPost(`${id}/plans/${planId}/approve`, { digests }, h)
 }
 
 /** Replace a pending action's values with the user's (all of them); it stays pending. */

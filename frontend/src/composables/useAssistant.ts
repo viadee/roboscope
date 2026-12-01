@@ -112,7 +112,9 @@ async function approve(action: PendingAction): Promise<void> {
   if (!hasToken() || !conv || busy.value) return
   error.value = ''
   streamState.value = 'connecting'
-  await follow(conv, 0, (h) => approveAction(conv.id, action.id, h))
+  // What the card shows: refused (409, then reloaded) if another tab changed it.
+  const digests = { [action.id]: action.digest ?? '' }
+  await follow(conv, 0, (h) => approveAction(conv.id, action.id, digests, h))
 }
 
 /** Approve a plan as a whole: its steps run in order, the assistant goes on with their outcomes. */
@@ -121,7 +123,10 @@ async function approveWholePlan(planId: number): Promise<void> {
   if (!hasToken() || !conv || busy.value) return
   error.value = ''
   streamState.value = 'connecting'
-  await follow(conv, 0, (h) => approvePlan(conv.id, planId, h))
+  const digests = Object.fromEntries(
+    (conv.actions ?? []).filter((a) => a.plan_id === planId).map((a) => [a.id, a.digest ?? '']),
+  )
+  await follow(conv, 0, (h) => approvePlan(conv.id, planId, digests, h))
 }
 
 async function decline(action: PendingAction): Promise<void> {

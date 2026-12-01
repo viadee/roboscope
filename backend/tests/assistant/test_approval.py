@@ -308,6 +308,34 @@ def test_declining_is_reported_to_the_model_and_ends_that_path(
     assert runs(db_session) == 0
 
 
+def test_an_approval_runs_only_the_values_the_user_saw(
+    client, standin, runner_user, repo, db_session
+):
+    """Regression (chat-first review): a second tab of the same user edited the
+    values just before the first tab approved; the first tab ran values it
+    never showed. The approval carries the digest of what was shown."""
+    cid, pending = propose(client, standin, runner_user, repo)
+    seen = {str(pending["id"]): pending["digest"]}
+    edited = client.patch(
+        f"{URL}/{cid}/actions/{pending['id']}",
+        json={"values": {"repository_id": repo.id, "target_path": "everything.robot"}},
+        headers=auth_header(runner_user),
+    ).json()  # the second tab
+    assert edited["digest"] != pending["digest"]
+
+    status, detail = approve(client, runner_user, cid, pending["id"], digests=seen)
+
+    assert status == 409 and "changed" in detail
+    assert runs(db_session) == 0
+    assert [a["state"] for a in actions_of(client, runner_user, cid)] == ["pending"]
+    standin.replies = [[{"text": "started"}]]
+    status, _ = approve(
+        client, runner_user, cid, pending["id"], digests={str(pending["id"]): edited["digest"]}
+    )
+    assert status == 200
+    assert db_session.query(ExecutionRun).one().target_path == "everything.robot"
+
+
 # --- only the owner decides --------------------------------------------------------
 
 

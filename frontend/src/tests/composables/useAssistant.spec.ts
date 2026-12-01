@@ -380,6 +380,7 @@ describe('useAssistant', () => {
     outcome: null,
     created_at: '',
     updated_at: '',
+    digest: 'd-4',
   }
 
   it('approves a pending action and streams its outcome and the answer about it', async () => {
@@ -399,6 +400,8 @@ describe('useAssistant', () => {
     await approving
 
     expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/assistant/conversations/7/actions/4/approve')
+    // What the card showed: the server refuses (409) if another tab changed it since.
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).digests).toEqual({ 4: 'd-4' })
     expect(a.current.value?.actions.map((x) => x.state)).toEqual(['executed'])
     expect(a.current.value?.messages.at(-1)?.content).toBe('Run 9 started.')
     expect(a.streamState.value).toBe('idle')
@@ -423,6 +426,7 @@ describe('useAssistant', () => {
     state,
     plan_id: 10,
     step: n,
+    digest: `d-${id}`,
   })
 
   it('approves a plan as a whole and shows each step as it ends', async () => {
@@ -447,6 +451,10 @@ describe('useAssistant', () => {
     await approving
 
     expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/assistant/conversations/7/plans/10/approve')
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).digests).toEqual({
+      10: 'd-10',
+      11: 'd-11',
+    })
     expect(a.current.value?.actions.map((x) => x.state)).toEqual(['executed', 'failed'])
   })
 

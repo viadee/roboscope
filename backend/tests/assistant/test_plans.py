@@ -485,6 +485,22 @@ def test_nothing_is_approved_while_a_turn_runs_in_the_conversation(
     assert approve_plan(client, editor, cid, steps[0]["plan_id"])[0] == 200
 
 
+def test_a_plan_approval_runs_only_the_values_the_user_saw(client, standin, editor, db_session):
+    cid, steps = propose_plan(client, standin, editor, add_repo(), run_of(1))
+    seen = {str(s["id"]): s["digest"] for s in steps}
+    assert edit(client, editor, cid, steps[0]["id"], add_repo("other")["params"]).status_code == 200
+
+    status, detail = approve_plan(client, editor, cid, steps[0]["plan_id"], digests=seen)
+
+    assert status == 409 and "changed" in detail
+    assert repos(db_session) == []
+    assert states(client, editor, cid) == [(1, "pending"), (2, "pending")]
+    fresh = {str(a["id"]): a["digest"] for a in actions_of(client, editor, cid)}
+    standin.replies = [[{"text": "done"}]]
+    assert approve_plan(client, editor, cid, steps[0]["plan_id"], digests=fresh)[0] == 200
+    assert repos(db_session) == ["other"]
+
+
 def test_a_turn_that_outlasts_any_time_lease_still_holds_its_conversation(
     client, standin, editor, monkeypatch
 ):

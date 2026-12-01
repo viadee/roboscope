@@ -1,5 +1,7 @@
 """Pydantic schemas for the assistant's conversations."""
 
+import hashlib
+import json
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -70,6 +72,9 @@ class ActionResponse(BaseModel):
     # From the API schema, for the card: the action's summary and its fields' titles.
     summary: str = ""
     labels: dict[str, str] = Field(default_factory=dict)
+    # Of the values as stored now: an approval sends back the digests it showed
+    # (`DecisionIn.digests`), refused with 409 if they changed since.
+    digest: str = ""
 
     @field_validator("operation")
     @classmethod
@@ -81,7 +86,14 @@ class ActionResponse(BaseModel):
         from src.assistant.actions import labels
 
         self.summary, self.labels = labels(self.action)
+        self.digest = digest(self.values)
         return self
+
+
+def digest(values: dict) -> str:
+    """A short digest of an action's values, as shown on its card."""
+    canonical = json.dumps(values, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
 
 class DecisionIn(BaseModel):
@@ -90,6 +102,9 @@ class DecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     locale: str | None = Field(None, max_length=10)  # the language of the continued answer
+    # The digest of each action the user saw and approves, by its id: a value
+    # changed meanwhile (another tab's edit) refuses the approval with 409.
+    digests: dict[str, str] | None = None
 
 
 class ActionEdit(BaseModel):

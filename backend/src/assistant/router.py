@@ -414,8 +414,13 @@ def approve_action(
     in-process call needs this request's event loop (`actions._request`).
     """
     conv = _own_conversation(db, user, conversation_id)
+    seen = body.digests if body else None
     return _decided(
-        db, user, conv, body, lambda: approval.approve(db, request, user, conv, action_id)
+        db,
+        user,
+        conv,
+        body,
+        lambda: approval.approve(db, request, user, conv, action_id, seen),
     )
 
 
@@ -431,8 +436,13 @@ def approve_plan(
     """Approve a plan as a whole: its changing steps run in order; an
     irreversible step waits for its own approval. Streams like approving an action."""
     conv = _own_conversation(db, user, conversation_id)
+    seen = body.digests if body else None
     return _decided(
-        db, user, conv, body, lambda: approval.approve_plan(db, request, user, conv, plan_id)
+        db,
+        user,
+        conv,
+        body,
+        lambda: approval.approve_plan(db, request, user, conv, plan_id, seen),
     )
 
 

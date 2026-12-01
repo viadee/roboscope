@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from src.assistant import actions, operations
 from src.assistant.models import Conversation, Message, PendingAction
+from src.assistant.schemas import digest
 from src.assistant.tools import TOOLS, Tool, ToolContext
 from src.audit.middleware import audit
 from src.audit.service import log_audit
@@ -209,13 +210,33 @@ def _already(db: Session, pending: PendingAction) -> HTTPException:
     return HTTPException(status_code=409, detail=f"The action is already {pending.state}.")
 
 
+def _unchanged(actions_: list[PendingAction], seen: dict[str, str] | None) -> None:
+    """409 when the values of an action being approved differ from the ones the
+    user saw (`seen`: digests by action id; None: not checked). Edits and
+    approvals both hold the conversation's lease, so nothing changes after this."""
+    if seen is None:
+        return
+    if any(seen.get(str(a.id)) != digest(a.values) for a in actions_):
+        raise HTTPException(
+            status_code=409,
+            detail="The values were changed since they were shown (in another tab?). "
+            "Look at them again before approving.",
+        )
+
+
 def approve(
-    db: Session, request: Request, user: User, conv: Conversation, action_id: int
+    db: Session,
+    request: Request,
+    user: User,
+    conv: Conversation,
+    action_id: int,
+    seen: dict[str, str] | None = None,
 ) -> tuple[list[PendingAction], bool]:
     """Approve one pending action: a single one runs now; a step of a plan is
     accepted and the plan runs as far as it can. Returns the actions to show and
     whether anything ran (the conversation then continues)."""
     pending = _get(db, conv, action_id)
+    _unchanged([pending], seen)
     to = "accepted" if pending.plan_id else "approved"
     if not _claim(db, [PendingAction.id == action_id, PendingAction.state == "pending"], to):
         raise _already(db, pending)
@@ -227,7 +248,12 @@ def approve(
 
 
 def approve_plan(
-    db: Session, request: Request, user: User, conv: Conversation, plan_id: int
+    db: Session,
+    request: Request,
+    user: User,
+    conv: Conversation,
+    plan_id: int,
+    seen: dict[str, str] | None = None,
 ) -> tuple[list[PendingAction], bool]:
     """Accept every pending changing step of the plan, then run it as far as it
     can. An irreversible step stays pending: only approving it on its own runs it."""
@@ -235,6 +261,7 @@ def approve_plan(
     if not steps or steps[0].conversation_id != conv.id:
         raise HTTPException(status_code=404, detail="Plan not found")
     ids = {s.id for s in steps if s.state == "pending" and s.classification != actions.IRREVERSIBLE}
+    _unchanged([s for s in steps if s.id in ids], seen)
     where = [PendingAction.id.in_(ids), PendingAction.state == "pending"]
     if not ids or not _claim(db, where, "accepted"):
         raise HTTPException(
