@@ -118,9 +118,11 @@ def enforce_retention(dry_run: bool = False) -> dict:
 
             session.commit()
             logger.info(
-                "Retention enforcement complete: deleted %d reports, %d orphan runs, cleaned %d directories",
+                "Retention enforcement complete: deleted %d reports, %d orphan runs, "
+                "%d conversations, cleaned %d directories",
                 deleted_reports,
                 deleted_runs,
+                deleted_conversations,
                 cleaned_dirs,
             )
 

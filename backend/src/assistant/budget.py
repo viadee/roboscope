@@ -9,7 +9,8 @@ import json
 import math
 from datetime import UTC, datetime
 
-from sqlalchemy import update
+from sqlalchemy import or_, select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from src.assistant.models import Conversation, UsageDay
@@ -35,8 +36,11 @@ def limit(db: Session, key: str) -> int:
 
 
 def day_tokens(db: Session, user_id: int) -> int:
-    row = db.query(UsageDay).filter_by(user_id=user_id, day=today()).one_or_none()
-    return row.tokens if row else 0
+    # A column read, not an entity: the upsert below bypasses the identity map.
+    tokens = db.scalar(
+        select(UsageDay.tokens).where(UsageDay.user_id == user_id, UsageDay.day == today())
+    )
+    return tokens or 0
 
 
 def reached(db: Session, conv: Conversation) -> dict | None:
@@ -68,17 +72,18 @@ def count(db: Session, conv: Conversation, tokens: int, estimated: bool) -> None
     """Add a step's tokens to the conversation and the owner's day. Not committed."""
     conv.tokens_used += tokens
     conv.tokens_estimated = conv.tokens_estimated or estimated
-    values = {"tokens": UsageDay.tokens + tokens}
-    if estimated:
-        values["estimated"] = True
-    day = today()
-    # Atomic increment, so two turns of one user do not lose each other's tokens.
-    # ponytail: two first-of-the-day turns at once may both insert and one fails
-    # on the unique constraint; an upsert if that is ever seen.
-    hit = db.execute(
-        update(UsageDay)
-        .where(UsageDay.user_id == conv.owner_id, UsageDay.day == day)
-        .values(**values)
+    # One atomic upsert, so concurrent turns of one user neither lose tokens nor
+    # collide on the first row of the day (the backend runs SQLite or PostgreSQL).
+    dialect = postgresql if db.get_bind().dialect.name == "postgresql" else sqlite
+    row = dialect.insert(UsageDay).values(
+        user_id=conv.owner_id, day=today(), tokens=tokens, estimated=estimated
     )
-    if hit.rowcount == 0:
-        db.add(UsageDay(user_id=conv.owner_id, day=day, tokens=tokens, estimated=estimated))
+    db.execute(
+        row.on_conflict_do_update(
+            index_elements=["user_id", "day"],
+            set_={
+                "tokens": UsageDay.tokens + row.excluded.tokens,
+                "estimated": or_(UsageDay.estimated, row.excluded.estimated),
+            },
+        )
+    )

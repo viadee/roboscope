@@ -107,11 +107,14 @@ def test_the_day_budget_spans_conversations_and_survives_deleting_them(
     h = auth_header(viewer_user)
     assert client.delete(f"/api/v1/assistant/conversations/{first}", headers=h).status_code == 204
 
-    events = say(client, viewer_user, new_conversation(client, viewer_user), "Again")
+    second = new_conversation(client, viewer_user)
+    events = say(client, viewer_user, second, "Again")
 
     assert events == [("error", events[0][1])]
     assert events[0][1]["budget"] == "day"
     assert len(standin.calls) == 1
+    # Refused before it was stored: no unanswered question piles up.
+    assert _conversation(client, viewer_user, second)["messages"] == []
 
 
 def test_the_day_budget_is_per_user(client, db_session, admin_user, viewer_user, standin):

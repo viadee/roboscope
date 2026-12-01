@@ -158,6 +158,11 @@ def post_message(
             detail=f"The provider '{provider.name}' cannot call tools, so it cannot drive "
             "the assistant. Choose a model with tool calling in the AI provider settings.",
         )
+    headers = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
+    if over := budget.reached(db, conv):  # refused before the question is stored
+        return StreamingResponse(
+            iter([sse("error", over)]), media_type="text/event-stream", headers=headers
+        )
     db.add(Message(conversation_id=conv.id, role="user", content=body.content))
     conv.title = conv.title or body.content[:200]
     conv.provider_name = provider.name
@@ -180,11 +185,7 @@ def post_message(
         finally:
             stop_requested.discard(conv.id)
 
-    return StreamingResponse(
-        turn(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
-    )
+    return StreamingResponse(turn(), media_type="text/event-stream", headers=headers)
 
 
 @router.post("/conversations/{conversation_id}/stop", status_code=204)
