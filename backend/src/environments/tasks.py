@@ -385,6 +385,7 @@ def create_venv(env_id: int) -> dict:
             return {"status": "error", "message": str(exc)}
 
 
+@finishes("package")  # waiting conversations go on (#100)
 def install_package(env_id: int, package_name: str, version: str | None = None) -> dict:
     """Install a pip package in an environment's virtualenv."""
     _active_package_tasks[(env_id, package_name)] = True
@@ -558,6 +559,7 @@ def _install_package_inner(env_id: int, package_name: str, version: str | None =
             return {"status": "error", "message": error_msg}
 
 
+@finishes("package")  # waiting conversations go on (#100)
 def upgrade_package(env_id: int, package_name: str) -> dict:
     """Upgrade a pip package to its latest version."""
     _active_package_tasks[(env_id, package_name)] = True
@@ -748,6 +750,7 @@ def _broadcast_docker_build_log(env_id: int, line: str, done: bool = False) -> N
         logger.warning("No event loop available to broadcast docker build log for env %d", env_id)
 
 
+@finishes("docker")  # waiting conversations go on (#100)
 def build_docker_image(env_id: int) -> dict:
     """Build a Docker image for an environment with all its packages."""
     import io
@@ -923,6 +926,7 @@ def _enrich_docker_error(error: str) -> str:
     return error
 
 
+@finishes("rfbrowser")  # waiting conversations go on (#100)
 def rfbrowser_init_task(env_id: int) -> dict:
     """Run 'rfbrowser init' for an environment (standalone task)."""
     with get_sync_session() as session:
@@ -981,6 +985,7 @@ def introspect_keywords_task(env_id: int) -> dict:
         return {"status": cache.status, "count": count}
 
 
+@finishes("package")  # waiting conversations go on (#100)
 def uninstall_package(env_id: int, package_name: str) -> dict:
     """Uninstall a pip package from an environment's virtualenv."""
     with get_sync_session() as session:

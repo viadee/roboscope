@@ -194,3 +194,39 @@ describe('AssistantPlan', () => {
     expect(w.emitted('decline')![0][0]).toMatchObject({ id: 11 })
   })
 })
+
+describe('AssistantPendingAction for any action of the application (#100)', () => {
+  it('names an action and fields it has no words for by the API schema, else by name', () => {
+    const w = mountCard({
+      ...pending,
+      action: 'POST /stats/quarantine',
+      summary: 'Add Flaky Quarantine',
+      labels: { suite_name: 'Suite Name' },
+      values: { suite_name: 'Orders', odd_field: 3 },
+    })
+
+    expect(w.find('.pending-action__title').text()).toContain('Add Flaky Quarantine')
+    expect(w.find('.pending-action__title').text()).toContain('POST /stats/quarantine')
+    expect(w.findAll('dt').map((d) => d.text())).toEqual(['Suite Name', 'odd_field'])
+  })
+
+  it('shows a long or nested value as a readable block, and edits it in a text area', async () => {
+    const content = '*** Test Cases ***\nOrder Is Placed\n    Log    placed\n'
+    const config = { args: ['--dryrun'], modifiers: [{ name: 'a'.repeat(60), args: ['x'] }] }
+    const save = vi.fn().mockResolvedValue(undefined)
+    const w = mountCard(
+      { ...pending, action: 'PUT /explorer/{repo_id}/file', values: { content, advanced_config: config } },
+      false,
+      save,
+    )
+
+    const blocks = w.findAll('pre.pending-action__long')
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].text()).toContain('Order Is Placed')
+    expect(blocks[1].text()).toContain('"modifiers": [')
+    await w.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click')
+    expect(w.findAll('textarea')).toHaveLength(2)
+    await w.find('form').trigger('submit')
+    expect(save).toHaveBeenCalledWith({ content, advanced_config: config })
+  })
+})

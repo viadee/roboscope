@@ -1,15 +1,22 @@
-"""Long operations (#99, ADR-0006): the conversation continues when one ends.
+"""Long operations (#99, #100, ADR-0006): the conversation continues when one ends.
 
 Some changing actions answer before their work is done: they dispatch a
-background task on the single task worker. Starting a run (`POST /runs`),
-creating a managed environment (`POST /environments`, the venv build), adding a
-Git repository (`POST /repos`, the clone) and syncing one
-(`POST /repos/{repo_id}/sync`). Such an action is executed as usual, then
-`running` (`approval._execute`): the turn ends, a plan waits.
+background task on the single task worker (a run, an environment build, a
+clone, a package install, a Docker build, ...). Which ones is not listed: an
+action is long when, while it was sent, it dispatched a task wrapped with
+`finishes(kind)`. Such an action is executed as usual, then `running`
+(`approval._execute`): the turn ends, a plan waits.
 
-The task's end is the completion event: the task functions are wrapped with
-`finishes(kind)`, which calls `ended` on the task worker after the task, however
-it ended (a cancelled run's task ends too). `ended` only reads which
+Each wait is bound to the one task its action dispatched, not to the object the
+task works on: `approval._execute` sends the action under a fresh `Sent` in the
+`origin` context variable; `task_executor.dispatch_task` runs the task in a
+copy of the dispatching request's context and tells the task it was dispatched
+(`dispatched`), so the key, e.g. "repo:3@9f2c4e1a0b", names this instance. The
+same task started elsewhere (the auto-sync, setup-default, another user's sync
+of the same repository) carries another tag or none and continues nothing.
+
+The task's end is the completion event: `finishes(kind)` calls `ended` on the
+task worker after the task, however it ended. `ended` only reads which
 conversations wait, then hands each over to a thread of the event loop's thread
 pool (`schedule`), like a request's: never the task worker, which would hold
 every run and build of every user for the length of a model call. There
@@ -26,10 +33,14 @@ it. A shared queue if the backend ever runs several.
 
 import asyncio
 import functools
+import inspect
 import json
 import logging
 import threading
 import time
+import uuid
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 
 import anyio.to_thread
 from sqlalchemy import select
@@ -48,12 +59,37 @@ UNKNOWN = (
     "Its outcome is unknown: the server stopped while it ran. Check in the application "
     "before trying again."
 )
+CRASHED = (
+    "The assistant could not continue after it ended: an internal error. Check in the "
+    "application before trying again."
+)
+# What each kind of task works on, by the id it takes first.
 WHAT = {
     "run": "run #{id}",
     "environment": "the build of environment #{id}",
     "repo": "the clone or sync of repository #{id}",
+    "package": "the package change in environment #{id}",
+    "docker": "the Docker image build of environment #{id}",
+    "rfbrowser": "the Browser library setup (rfbrowser init) of environment #{id}",
+    "analysis": "analysis #{id}",
+    "rf-mcp": "the start of the rf-mcp server",
 }
 RUN_NOT_ENDED = {"pending", "running"}
+# A task's own result that means it worked (`rf-mcp` reports the server's state).
+SUCCEEDED = {"success", "running"}
+
+
+@dataclass
+class Sent:
+    """One action being sent: the tasks it dispatched, tagged with its own id."""
+
+    tag: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
+    started: list[str] = field(default_factory=list)
+
+
+# The action `approval._execute` sends now, in the context of its request and of
+# every task that request dispatches (`task_executor.dispatch_task`).
+origin: ContextVar[Sent | None] = ContextVar("assistant_origin", default=None)
 
 # Operations that ended, by key, with when and the task's result. An action
 # that records its operation after the task already ended finds it here.
@@ -65,22 +101,21 @@ _lock = threading.Lock()
 inflight: set = set()
 
 
-def started(name: str, values: dict, fields: dict) -> str | None:
-    """The long operation an executed action started, e.g. "run:12", or None:
-    from the action's values and its response's single values."""
-    if name == "POST /runs" and fields.get("status") in RUN_NOT_ENDED:
-        return f"run:{fields['id']}"
-    if name == "POST /environments" and values.get("venv_mode", "managed") == "managed":
-        return f"environment:{fields['id']}"
-    if name == "POST /repos" and fields.get("repo_type") == "git":
-        return f"repo:{fields['id']}"
-    if name == "POST /repos/{repo_id}/sync" and fields.get("status") == "syncing":
-        return f"repo:{values['repo_id']}"
-    return None
+def _key(kind: str, object_id) -> str | None:
+    """The key of this task instance, or None when no action of the assistant
+    dispatched it."""
+    sent = origin.get()
+    return f"{kind}:{object_id}@{sent.tag}" if sent else None
+
+
+def parse(key: str) -> tuple[str, str]:
+    """The kind and the object id of a key."""
+    kind, rest = key.split(":", 1)
+    return kind, rest.split("@", 1)[0]
 
 
 def what(key: str) -> str:
-    kind, oid = key.split(":")
+    kind, oid = parse(key)
     return WHAT[kind].format(id=oid)
 
 
@@ -89,18 +124,33 @@ def finishes(kind: str):
     whatever the outcome, continues the conversations waiting for it."""
 
     def wrap(task):
+        first = next(iter(inspect.signature(task).parameters))
+
+        def key(args, kwargs) -> str | None:
+            return _key(kind, args[0] if args else kwargs.get(first))
+
         @functools.wraps(task)
-        def run(object_id, *args, **kwargs):
+        def run(*args, **kwargs):
             result = None
             try:
-                result = task(object_id, *args, **kwargs)
+                result = task(*args, **kwargs)
                 return result
+            except Exception as e:
+                result = {"status": "error", "message": f"{type(e).__name__}: {e}"}
+                raise
             finally:
-                try:
-                    ended(f"{kind}:{object_id}", result)
-                except Exception:
-                    logger.exception("Could not continue the conversations of %s", kind)
+                if k := key(args, kwargs):
+                    try:
+                        ended(k, result)
+                    except Exception:
+                        logger.exception("Could not continue the conversations of %s", k)
 
+        def dispatched(*args, **kwargs):
+            """Called by `dispatch_task` in the dispatching request."""
+            if k := key(args, kwargs):
+                origin.get().started.append(k)
+
+        run.dispatched = dispatched
         return run
 
     return wrap
@@ -197,9 +247,39 @@ def continue_after(conversation_id: int, key: str, result: dict | None) -> None:
                 logger.exception(
                     "Could not continue conversation %s after %s", conversation_id, key
                 )
+                _crashed(db, conversation_id, key)
     finally:
         router._free(conversation_id)
         notify(conversation_id, "idle")
+
+
+def _crashed(db, conversation_id: int, key: str) -> None:
+    """A continuation that failed unexpectedly: its actions still waiting end as
+    failed, with an outcome saying so, instead of `running` until a restart."""
+    from src.assistant import approval
+
+    try:
+        conv = db.get(Conversation, conversation_id)
+        waiting = db.scalars(
+            select(PendingAction).where(
+                PendingAction.conversation_id == conversation_id,
+                PendingAction.operation == key,
+                PendingAction.state == "running",
+            )
+        ).all()
+        done = []
+        for p in waiting:
+            p.state = "failed"
+            p.outcome = f"{p.outcome}\n\n{CRASHED}" if p.outcome else CRASHED
+            done.append((p, p.values, ENDED.format(id=p.id, what=what(key), result=CRASHED)))
+            db.commit()
+            if p.plan_id:
+                done += approval._skip(db, approval._steps(db, p.plan_id), f"step {p.step} failed")
+        if conv is not None:
+            approval._record(db, None, None, conv, done, suffix="-end")
+    except Exception:
+        db.rollback()
+        logger.exception("Could not end the actions of conversation %s", conversation_id)
 
 
 def _continue(db, conv: Conversation, key: str, result: dict | None) -> None:
@@ -260,7 +340,7 @@ def _outcome(ctx, key: str, result: dict | None) -> tuple[bool, str]:
     conversation's owner, masked and cut like any action's result."""
     from src.assistant import actions
 
-    kind, oid = key.split(":")
+    kind, oid = parse(key)
     if kind == "run":
         fields: dict = {}
         status, text = actions.execute(ctx, "GET /runs/{run_id}", {"run_id": int(oid)}, fields)
@@ -273,9 +353,18 @@ def _outcome(ctx, key: str, result: dict | None) -> tuple[bool, str]:
             return True, f"The run passed: {text}"
         _, digest = actions.execute(ctx, "GET /runs/{run_id}/failures", {"run_id": int(oid)})
         return False, f"The run ended {state}: {text}\nIts failure digest: {digest}"
+    if kind == "analysis":  # its task returns nothing: the analysis holds the outcome
+        fields = {}
+        name = "GET /stats/analysis/{analysis_id}"
+        status, text = actions.execute(ctx, name, {"analysis_id": int(oid)}, fields)
+        if status < 400 and fields.get("status") == "completed":
+            return True, f"It succeeded: {text}"
+        return False, UNKNOWN if fields.get("status") in RUN_NOT_ENDED else f"It failed: {text}"
     if result is None:
         return False, UNKNOWN
-    message = ctx.mask(str(result.get("message", "")))
-    if result.get("status") == "success":
-        return True, f"It succeeded: {message}"
-    return False, f"It failed: {message}"
+    rest = {k: v for k, v in result.items() if k != "status"}
+    text = result.get("message") or json.dumps(rest, default=str, ensure_ascii=False)
+    text = ctx.mask(str(text)[: actions.CALL_CHARS])
+    if result.get("status") in SUCCEEDED:
+        return True, f"It succeeded: {text}"
+    return False, f"It failed: {text}"

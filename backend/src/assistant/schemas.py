@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class MessageIn(BaseModel):
@@ -67,6 +67,21 @@ class ActionResponse(BaseModel):
     operation: str | None = None  # the long operation it started, e.g. "run:12"
     created_at: datetime
     updated_at: datetime
+    # From the API schema, for the card: the action's summary and its fields' titles.
+    summary: str = ""
+    labels: dict[str, str] = {}
+
+    @field_validator("operation")
+    @classmethod
+    def _without_tag(cls, v: str | None) -> str | None:
+        return v and v.split("@", 1)[0]  # the instance tag is the server's own
+
+    @model_validator(mode="after")
+    def _labelled(self):
+        from src.assistant.actions import labels
+
+        self.summary, self.labels = labels(self.action)
+        return self
 
 
 class DecisionIn(BaseModel):

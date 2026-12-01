@@ -7,6 +7,7 @@ required.
 All task functions are plain Python callables — no decorators needed.
 """
 
+import contextvars
 import logging
 import uuid
 from collections.abc import Callable
@@ -54,7 +55,12 @@ def dispatch_task(func: Callable[..., Any], *args: Any, **kwargs: Any) -> TaskRe
             logger.exception("Task '%s' (id=%s) failed", task_name, result.id)
 
     try:
-        _executor.submit(_run)
+        # The task runs in a copy of the dispatching request's context, so it
+        # can tell who started it, and may want to know, in that request, that
+        # it was dispatched (`assistant.operations.finishes`).
+        _executor.submit(contextvars.copy_context().run, _run)
+        if note := getattr(func, "dispatched", None):
+            note(*args, **kwargs)
         logger.info("Queued task '%s' (id=%s)", task_name, result.id)
         return result
     except Exception as e:

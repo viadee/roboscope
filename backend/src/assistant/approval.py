@@ -370,18 +370,24 @@ def _execute(
     ctx = ToolContext(db=db, user=user, conversation=conv)
     values, fields = pending.values, {}
     since = time.monotonic()
+    sent = operations.Sent()  # the tasks this action dispatches, bound to it
+    token = operations.origin.set(sent)
     try:
         values = _resolve(pending, steps)
         status, text = actions.execute(ctx, pending.action, values, fields)
     except Exception as e:
         logger.warning("Approved action %s failed to execute: %s", pending.id, e)
         status, text = None, f"Error: {e}"
+    finally:
+        operations.origin.reset(token)
     pending.status_code = status
     pending.outcome = text = ctx.mask(text)  # stored, shown and sent masked (#96)
     pending.result_fields = fields or None
     pending.state = "executed" if status is not None and status < 400 else "failed"
     result = APPROVED.format(id=pending.id, result=text)
-    if pending.state == "executed" and (key := operations.started(pending.action, values, fields)):
+    if pending.state == "executed" and sent.started:
+        # The last task it dispatched: the worker runs them in order.
+        key = sent.started[-1]
         pending.state, pending.operation = "running", key
         result += operations.STARTED.format(what=operations.what(key))
     db.commit()

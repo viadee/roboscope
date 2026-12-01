@@ -8,7 +8,6 @@ import pytest
 from src.assistant import actions
 from src.audit.models import AuditLog
 from src.config import settings
-from src.execution.models import ExecutionRun
 from src.main import app
 from src.repos.models import Repository
 from tests.assistant.conftest import new_conversation, say
@@ -84,12 +83,63 @@ def test_sensitive_areas_are_left_out(path):
     assert actions.excluded_area(path)
 
 
-def test_the_catalog_holds_reading_endpoints_and_the_proposable_changes():
+def test_the_catalog_holds_reading_endpoints_and_every_changing_one_not_left_out():
     catalog = actions.catalog()
-    assert catalog, "the catalog is empty"
     changing = {n for n in catalog if actions.CLASSIFICATION[n] != actions.READ}
     assert changing == actions.PROPOSABLE
-    assert all(name.startswith("GET ") for name in set(catalog) - changing)
+    assert {
+        name
+        for name, path in endpoints()
+        if not is_excluded(name, path)
+        and actions.CLASSIFICATION[name] in (actions.CHANGE, actions.IRREVERSIBLE)
+    } == actions.PROPOSABLE
+    assert all(actions.CLASSIFICATION[n] == actions.READ for n in set(catalog) - changing)
+
+
+# Irreversible actions that are not a DELETE. Reclassifying one is a visible diff here.
+IRREVERSIBLE_NOT_DELETE = {
+    "PUT /explorer/{repo_id}/file",  # overwrites a file
+    "POST /repos/{repo_id}/push",  # reaches the remote
+    "POST /repos/{repo_id}/publish",  # commit and push
+    "POST /runs/{run_id}/heal-report/{heal_index}/apply",  # overwrites a line of a test
+    "POST /runs/{run_id}/cancel",
+    "POST /runs/cancel-all",
+    "PUT /environments/{env_id}/dockerfile",  # overwrites the custom Dockerfile
+    "POST /webhooks/hooks",  # sends run data outside the instance from now on
+    "PATCH /webhooks/hooks/{webhook_id}",  # may point that elsewhere
+    "POST /webhooks/hooks/{webhook_id}/test",  # sends outside now
+    "POST /audit/retention/run",  # deletes old runs and reports
+}
+
+
+def test_every_delete_is_irreversible_and_so_are_these_others():
+    for name, path in endpoints():
+        if name.startswith("DELETE ") and not is_excluded(name, path):
+            assert actions.CLASSIFICATION[name] == actions.IRREVERSIBLE, name
+    others = {
+        n
+        for n, kind in actions.CLASSIFICATION.items()
+        if kind == actions.IRREVERSIBLE and not n.startswith("DELETE ")
+    }
+    assert others == IRREVERSIBLE_NOT_DELETE
+
+
+def test_a_secret_field_is_never_an_actions_parameter(client, standin, admin_user):
+    out = ask(
+        client,
+        standin,
+        admin_user,
+        act("d", "describe_action", name="POST /webhooks/hooks"),
+        act(
+            "c",
+            "call_action",
+            name="POST /webhooks/hooks",
+            params={"name": "ci", "url": "https://ci.example/hook", "secret": "s3cr3t-value"},
+        ),
+    )
+
+    assert "- url (body" in out["d"] and "secret" not in out["d"]
+    assert out["c"].startswith("Error: unknown parameter(s) ['secret']")
 
 
 # --- Through the chat ---
@@ -160,51 +210,35 @@ def test_a_viewer_sees_through_the_chat_what_the_endpoint_shows_them(
     assert json.loads(out["c"]) == direct
 
 
-def test_feature_flags_bind_the_assistant_like_the_endpoint(
-    client, standin, admin_user, monkeypatch
+@pytest.mark.parametrize(
+    "name",
+    [
+        "PATCH /settings",
+        "POST /environments/{env_id}/variables",
+        "PATCH /environments/{env_id}/variables/{var_id}",
+        "PUT /repos/{repo_id}/team",
+        "POST /ai/generate",
+        "POST /debug/sessions",
+        "POST /recordings/sessions",
+        "POST /auth/users",
+        "POST /webhooks/tokens",
+        "POST /settings/sso-emergency-bypass",
+        "POST /assistant/conversations",
+    ],
+)
+def test_a_changing_action_left_out_is_neither_callable_nor_describable(
+    client, standin, admin_user, name
 ):
-    # No reading endpoint is flag-governed yet, so a governed one is made callable
-    # here to show the call passes through the endpoint's own flag gate.
-    name = "POST /environments/{env_id}/packages/{package_name}/retry"
-    monkeypatch.setitem(actions.CLASSIFICATION, name, actions.READ)
-    monkeypatch.setenv("ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT", "false")
-    direct = client.post(
-        "/api/v1/environments/1/packages/requests/retry", headers=auth_header(admin_user)
-    )
-    assert direct.status_code == 403
-
     out = ask(
         client,
         standin,
         admin_user,
-        act("c", "call_action", name=name, params={"env_id": 1, "package_name": "requests"}),
+        act("c", "call_action", name=name, params={}),
+        act("d", "describe_action", name=name),
     )
 
-    assert out["c"].startswith("Error: the application refused with HTTP 403")
-    assert direct.json()["detail"] in out["c"]
-
-
-def test_a_changing_action_outside_the_proposable_ones_is_not_callable(
-    client, standin, admin_user, db_session
-):
-    repo = Repository(name="r", repo_type="local", local_path="/tmp/r", created_by=admin_user.id)
-    db_session.add(repo)
-    db_session.flush()
-
-    out = ask(
-        client,
-        standin,
-        admin_user,
-        act("c", "call_action", name="POST /repos/{repo_id}/push", params={"repo_id": repo.id}),
-        act("d", "describe_action", name="DELETE /environments/{env_id}"),
-        act("f", "find_action", query="push publish commit"),
-    )
-
-    assert out["c"].startswith("Error: there is no action named 'POST /repos/{repo_id}/push'")
+    assert out["c"].startswith(f"Error: there is no action named '{name}'")
     assert out["d"].startswith("Error: there is no action")
-    assert "POST " not in out["f"] and "DELETE " not in out["f"]
-    assert db_session.query(ExecutionRun).count() == 0
-    assert db_session.get(Repository, repo.id) is not None
 
 
 def test_starting_a_run_is_described_with_its_body_and_the_approval(client, standin, admin_user):

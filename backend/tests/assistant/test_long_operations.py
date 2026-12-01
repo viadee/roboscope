@@ -48,13 +48,13 @@ def failed_output(directory: Path) -> str:
 
 
 @pytest.fixture(autouse=True)
-def no_executor(monkeypatch):
-    monkeypatch.setattr("src.execution.router.dispatch_task", lambda *a: SimpleNamespace(id="task"))
+def _continuations(continuations):
+    pass
 
 
 @pytest.fixture(autouse=True)
-def _continuations(continuations):
-    pass
+def no_executor(_continuations, held):
+    """Dispatched tasks wait: no run starts; a test ends it (`end_run`)."""
 
 
 @pytest.fixture
@@ -78,6 +78,11 @@ def started_run(client, standin, user, repo) -> tuple[int, dict]:
     status, events = approve(client, user, cid, pending["id"])
     assert status == 200, events
     return cid, events[0][1]
+
+
+def key_of(db_session, action: dict) -> str:
+    """The operation an action waits for, with the tag of its own instance."""
+    return db_session.get(PendingAction, action["id"]).operation
 
 
 def told(standin) -> list[str]:
@@ -149,7 +154,7 @@ def test_a_cancelled_run_ends_like_any_other(client, standin, runner_user, repo,
     assert client.post(f"/api/v1/runs/{run_id}/cancel", headers=auth_header(runner_user)).is_success
     standin.replies = [[{"text": "It was cancelled."}]]
 
-    operations.ended(f"run:{run_id}", {"status": "cancelled"})
+    operations.ended(key_of(db_session, action), {"status": "cancelled"})
     settle()
 
     assert "The run ended cancelled" in told(standin)[-1]
@@ -277,9 +282,10 @@ def test_an_owner_who_lost_the_chat_gets_no_continued_turn_and_is_told_why(
 
 
 def test_the_task_worker_is_free_while_a_continued_turn_is_generated(
-    client, standin, runner_user, repo, db_session
+    client, standin, runner_user, repo, db_session, held, monkeypatch
 ):
     cid, action = started_run(client, standin, runner_user, repo)
+    monkeypatch.setattr("src.task_executor._executor", held.real)  # the real worker again
     in_reply, release = threading.Event(), threading.Event()
     other_task_ran = threading.Event()
 
@@ -293,7 +299,7 @@ def test_the_task_worker_is_free_while_a_continued_turn_is_generated(
     db_session.flush()
 
     # The run's end arrives on the real task worker, as the task's last act.
-    dispatch_task(operations.ended, action["operation"], {"status": "passed"})
+    dispatch_task(operations.ended, key_of(db_session, action), {"status": "passed"})
     assert in_reply.wait(10)
     dispatch_task(other_task_ran.set)  # another user's run or build
     assert other_task_ran.wait(5), "the task worker is held by a conversation"
@@ -311,7 +317,7 @@ def test_two_operations_ending_together_run_one_turn_at_a_time(
     [second] = [d for e, d in say(client, runner_user, cid, "and more") if e == "action"]
     standin.replies = [[{"text": "started"}]]
     approve(client, runner_user, cid, second["id"])
-    keys = [a["operation"] for a in conversation(client, runner_user, cid)["actions"]]
+    keys = [key_of(db_session, a) for a in conversation(client, runner_user, cid)["actions"]]
     active, overlap = [0], []
 
     def turn():
@@ -322,7 +328,7 @@ def test_two_operations_ending_together_run_one_turn_at_a_time(
 
     standin.replies = [[turn, {"text": "first"}], [turn, {"text": "second"}]]
     for key in keys:
-        db_session.get(ExecutionRun, int(key[4:])).status = "passed"
+        db_session.get(ExecutionRun, int(operations.parse(key)[1])).status = "passed"
     db_session.flush()
 
     for key in keys:
@@ -391,7 +397,6 @@ def test_after_a_restart_a_waiting_conversation_learns_the_runs_outcome(
 def test_after_a_restart_an_operation_whose_outcome_is_lost_is_reported_unknown(
     client, standin, editor, db_session, monkeypatch
 ):
-    monkeypatch.setattr("src.repos.router.dispatch_task", lambda *a: SimpleNamespace(id="t"))
     git = {
         "name": "POST /repos",
         "params": {"name": "remote", "repo_type": "git", "git_url": "https://example.invalid/r"},
@@ -417,7 +422,7 @@ def test_after_a_restart_an_operation_whose_outcome_is_lost_is_reported_unknown(
 
 
 def test_a_failing_environment_build_continues_the_conversation(
-    client, standin, editor, db_session, monkeypatch
+    client, standin, editor, db_session, monkeypatch, held
 ):
     """The real `create_venv`, its uv failing at once, ending before the
     approval has even recorded that it waits (dispatch runs it inline)."""
@@ -429,7 +434,7 @@ def test_a_failing_environment_build_continues_the_conversation(
         "run",
         lambda *a, **k: SimpleNamespace(returncode=1, stderr="uv: disk full", stdout=""),
     )
-    monkeypatch.setattr("src.environments.router.dispatch_task", lambda f, *a: f(*a))
+    monkeypatch.setattr(held, "submit", lambda f, *a: f(*a))  # the worker runs it at once
     standin.replies = [
         [
             {
@@ -454,7 +459,9 @@ def test_a_failing_environment_build_continues_the_conversation(
     assert conv["messages"][-1]["content"] == "The build failed: disk full."
 
 
-def test_the_task_functions_report_their_end(db_session, monkeypatch):
+def test_the_task_functions_report_their_end_only_to_the_action_that_started_them(
+    db_session, monkeypatch
+):
     from src.environments.tasks import create_venv
     from src.execution.tasks import execute_test_run
     from src.repos.tasks import clone_repo, sync_repo
@@ -463,11 +470,22 @@ def test_the_task_functions_report_their_end(db_session, monkeypatch):
     monkeypatch.setattr(operations, "ended", lambda key, result: heard.append((key, result)))
     for module in ("execution", "environments", "repos"):
         monkeypatch.setattr(f"src.{module}.tasks.get_sync_session", lambda: nullcontext(db_session))
+    tasks = (execute_test_run, create_venv, clone_repo, sync_repo)
 
-    for task in (execute_test_run, create_venv, clone_repo, sync_repo):
-        task(99999)  # nothing to work on: the task ends at once
+    for task in tasks:
+        task(99999)  # started elsewhere (the auto-sync, setup-default): nobody waits
+    assert heard == []
 
-    assert [key for key, _ in heard] == ["run:99999", "environment:99999", "repo:99999"] * 1 + [
-        "repo:99999"
+    sent = operations.Sent()
+    token = operations.origin.set(sent)  # as when an approved action dispatched them
+    try:
+        for task in tasks:
+            task(99999)  # nothing to work on: the task ends at once
+    finally:
+        operations.origin.reset(token)
+
+    tag = f"@{sent.tag}"
+    assert [key for key, _ in heard] == [
+        f"{kind}:99999{tag}" for kind in ("run", "environment", "repo", "repo")
     ]
     assert all(result["status"] == "error" for _, result in heard)

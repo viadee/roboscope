@@ -153,3 +153,16 @@ Frontend (Stryker, 21 min for the configured list, 60.7 % overall):
 | `e2e.yml` (push + PRs) | E2E |
 
 Mutation testing is a local / on-demand tool, not a gate.
+
+## The assistant's action catalog: classifying an endpoint
+
+Every endpoint under `/api/v1` is either classified in `backend/src/assistant/actions.py` (`CLASSIFICATION`) or lies in an excluded area (`EXCLUDED_AREAS`). `tests/assistant/test_actions.py` fails for a new endpoint until someone decides; an unclassified endpoint is invisible to the assistant. Classify by reading the handler, not the name:
+
+| Class | Means | The assistant |
+|-------|-------|---------------|
+| `read` | Changes nothing and sends nothing out (a POST that only computes may be read; one that writes a row others see, starts a task, costs money or contacts a host the caller names is not) | calls it at once |
+| `change` | Changes something that can be changed back | proposes it; it runs after the user approves it, alone or in a plan |
+| `irreversible` | Deletes, overwrites without a way back, cancels, pushes or publishes to a remote, discards local changes, purges, or sends something outside the instance (a webhook) | proposes it; the user approves it on its own, even inside an approved plan |
+| `excluded` | Sets or returns a secret, grants a role, is a file upload or a binary/HTML download, or is interactive in a view of its own (recorder, debugger); the reason stands beside it | never sees it |
+
+Pinned invariants: every DELETE is `irreversible`, and the non-DELETE irreversible actions are an explicit list in `test_actions.py` (`IRREVERSIBLE_NOT_DELETE`), so a reclassification shows as a diff. A body field that is a secret and that the action works without goes into `WITHHELD` instead of excluding the whole action. If the endpoint dispatches a background task, wrap the task function with `@finishes(kind)` (`assistant/operations.py`) and add the kind to `WHAT`: the conversation then waits for exactly the task its action dispatched and continues when it ends. Parity with the endpoint for each role is tested in `tests/assistant/test_open_actions.py`.

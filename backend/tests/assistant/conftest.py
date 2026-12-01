@@ -5,16 +5,19 @@ schema rejects it and `src.assistant.providers.STREAMS` knows it only while a
 test has registered it.
 """
 
+import functools
 import json
 import threading
 from contextlib import nullcontext
 
 import pytest
+from sqlalchemy import select
 
+from src import task_executor
 from src.ai.models import AiProvider
 from src.assistant import operations, providers, tools
+from src.assistant.models import PendingAction
 from src.execution.models import ExecutionRun
-from src.task_executor import dispatch_task
 from tests.conftest import auth_header
 
 
@@ -122,14 +125,45 @@ def new_conversation(client, user) -> int:
     return r.json()["id"]
 
 
+class HeldTasks:
+    """The task worker, held: a dispatched task waits here until the test runs it,
+    in the context it was dispatched in, as the worker would."""
+
+    def __init__(self):
+        self.queue: list = []
+
+    def submit(self, fn, *args):
+        self.queue.append(functools.partial(fn, *args))
+
+    def shutdown(self, wait=True):  # the application stopping: held tasks never run
+        self.queue.clear()
+
+    def run(self):
+        """Every task, in order, also those they dispatch; then their continuations."""
+        while self.queue:
+            self.queue.pop(0)()
+        settle()
+
+
+@pytest.fixture
+def held(monkeypatch) -> HeldTasks:
+    tasks = HeldTasks()
+    tasks.real = task_executor._executor
+    monkeypatch.setattr("src.task_executor._executor", tasks)
+    return tasks
+
+
 @pytest.fixture
 def continuations(client, db_session, monkeypatch):
     """A continuation opens its own session: the test's here. Set once the
     application has started and the task worker is idle, so nothing else
     (the start's own tasks) shares the test's session across threads."""
-    idle = threading.Event()
-    dispatch_task(idle.set)
-    assert idle.wait(120)
+    if isinstance(task_executor._executor, HeldTasks):
+        task_executor._executor.queue.clear()  # the start's own tasks never run
+    else:
+        idle = threading.Event()
+        task_executor.dispatch_task(idle.set)
+        assert idle.wait(120)
     monkeypatch.setattr("src.assistant.operations.SessionLocal", lambda: nullcontext(db_session))
 
 
@@ -140,9 +174,14 @@ def settle():
 
 
 def end_run(db_session, run_id: int, status: str = "passed", output_dir: str | None = None):
-    """What the end of `execute_test_run` does: the final status, then the hook."""
+    """What the end of `execute_test_run` does: the final status, then the hook,
+    for the instance each waiting action started (its key carries the tag)."""
     run = db_session.get(ExecutionRun, run_id)
     run.status, run.output_dir = status, output_dir
     db_session.flush()
-    operations.ended(f"run:{run_id}", {"status": status})
+    keys = db_session.scalars(
+        select(PendingAction.operation).where(PendingAction.operation.like(f"run:{run_id}@%"))
+    )
+    for key in set(keys):
+        operations.ended(key, {"status": status})
     settle()

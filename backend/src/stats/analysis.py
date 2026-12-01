@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 import src.auth.models  # noqa: F401
 import src.execution.models  # noqa: F401
 import src.repos.models  # noqa: F401
+from src.assistant.operations import finishes
 from src.database import get_sync_session
 from src.execution.models import ExecutionRun
 from src.reports.models import Report, TestResult
@@ -1147,6 +1148,7 @@ def compute_suite_duration_treemap(
 # --- Orchestrator ---
 
 
+@finishes("analysis")  # waiting conversations go on (#100)
 def run_analysis(analysis_id: int) -> None:
     """Run analysis computation in background thread."""
     with get_sync_session() as session:

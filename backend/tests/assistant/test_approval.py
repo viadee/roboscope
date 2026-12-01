@@ -31,8 +31,8 @@ def start_run(id: str = "c", **values) -> dict:
 
 
 @pytest.fixture(autouse=True)
-def no_executor(monkeypatch):
-    monkeypatch.setattr("src.execution.router.dispatch_task", lambda *a: SimpleNamespace(id="task"))
+def no_executor(held):
+    """Dispatched tasks wait: no run starts."""
 
 
 @pytest.fixture
@@ -341,8 +341,8 @@ def test_the_model_cannot_execute_a_change_by_any_call(
         "POST /runs/../runs",
         "POST /assistant/conversations/{conversation_id}/actions/{action_id}/approve",
         "POST /assistant/conversations/{conversation_id}/actions/{action_id}/decline",
-        "POST /schedules/{schedule_id}/run",
-        "POST /runs/{run_id}/retry",
+        "PATCH /settings",  # left out (#100)
+        "POST /environments/{env_id}/variables",
     ]
     params = {
         "repository_id": repo.id,
@@ -372,7 +372,7 @@ def test_the_model_cannot_execute_a_change_by_any_call(
     assert actions_of(client, admin_user, cid) == []
 
 
-def test_only_the_proposable_set_can_be_proposed(client, standin, admin_user):
+def test_exactly_the_proposable_set_can_be_proposed(client, standin, admin_user):
     changing = [n for n, c in actions.CLASSIFICATION.items() if c != actions.READ]
     standin.replies = [
         [act(str(i), "describe_action", name=n) for i, n in enumerate(changing)],
@@ -383,13 +383,8 @@ def test_only_the_proposable_set_can_be_proposed(client, standin, admin_user):
 
     out = {d["id"]: d["content"] for e, d in events if e == "tool_result"}
     describable = {changing[int(i)] for i, text in out.items() if not text.startswith("Error:")}
-    assert describable == {
-        "POST /repos",
-        "POST /repos/{repo_id}/sync",
-        "DELETE /repos/{repo_id}",
-        "POST /environments",
-        "POST /runs",
-    }
+    assert describable == actions.PROPOSABLE
+    assert "PATCH /settings" not in describable
 
 
 def test_an_action_that_breaks_while_executing_ends_failed_not_stuck(

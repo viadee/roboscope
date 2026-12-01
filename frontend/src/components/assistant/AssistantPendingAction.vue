@@ -24,13 +24,25 @@ const props = defineProps<{
 const emit = defineEmits<{ approve: []; decline: [] }>()
 const { t, te } = useI18n()
 
-/** Actions with a name in plain words; any other shows its API name. */
+/** Actions with a name in plain words; any other shows the summary from the
+ *  API schema, with its API name. */
 const NAMES: Record<string, string> = {
   'POST /runs': 'startRun',
   'POST /repos': 'addRepo',
   'POST /repos/{repo_id}/sync': 'syncRepo',
   'DELETE /repos/{repo_id}': 'deleteRepo',
   'POST /environments': 'createEnvironment',
+  'POST /repos/{repo_id}/checkout': 'checkoutBranch',
+  'POST /environments/{env_id}/packages': 'installPackage',
+  'DELETE /environments/{env_id}/packages/{package_name}': 'uninstallPackage',
+  'DELETE /environments/{env_id}': 'deleteEnvironment',
+  'POST /schedules': 'createSchedule',
+  'POST /webhooks/hooks': 'createWebhook',
+  'POST /runs/{run_id}/cancel': 'cancelRun',
+  'POST /runs/{run_id}/retry': 'retryRun',
+  'POST /explorer/{repo_id}/file': 'createFile',
+  'PUT /explorer/{repo_id}/file': 'saveFile',
+  'DELETE /explorer/{repo_id}/file': 'deleteFile',
 }
 
 /** Values that name an object: shown with its name, loaded with the user's own rights. */
@@ -62,10 +74,12 @@ watch(
   { immediate: true },
 )
 
-const title = computed(() => {
-  const key = NAMES[props.action.action]
-  return key ? t(`assistant.action.names.${key}`) : props.action.action
-})
+const named = computed(() => NAMES[props.action.action])
+const title = computed(() =>
+  named.value
+    ? t(`assistant.action.names.${named.value}`)
+    : props.action.summary || props.action.action,
+)
 
 /** The run, environment or repository the action started working on (#99). */
 const operation = computed<Block | null>(() => {
@@ -79,8 +93,11 @@ const stateKey = computed(() =>
   props.action.state === 'failed' && props.action.operation ? 'operationFailed' : props.action.state,
 )
 
+/** A field in plain words; else its title from the API schema; else its name. */
 const label = (name: string) =>
-  te(`assistant.action.fields.${name}`) ? t(`assistant.action.fields.${name}`) : name
+  te(`assistant.action.fields.${name}`)
+    ? t(`assistant.action.fields.${name}`)
+    : props.action.labels?.[name] || name
 
 /** A plan step's value taken from an earlier step's result. */
 function reference(value: unknown): { from_step: number; field: string } | null {
@@ -91,14 +108,26 @@ function reference(value: unknown): { from_step: number; field: string } | null 
 
 const asText = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value))
 
+/** Longer than a line or over several: shown as a block, nested values indented. */
+const SHORT = 80
+const isLong = (value: unknown) => {
+  const text = asText(value) ?? ''
+  return text.length > SHORT || text.includes('\n')
+}
+const asBlock = (value: unknown) =>
+  typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+
 const values = computed(() =>
   Object.entries(props.action.values).map(([name, value]) => {
     const from = reference(value)
+    const long = !from && isLong(value)
     let text = from
       ? t('assistant.plan.fromStep', { step: from.from_step, field: from.field })
-      : asText(value)
+      : long
+        ? asBlock(value)
+        : asText(value)
     if (names.value[name]) text = `${text} (${names.value[name]})`
-    return { name, label: label(name), value: text }
+    return { name, label: label(name), value: text, long }
   }),
 )
 
@@ -110,11 +139,11 @@ const saving = ref(false)
 
 function startEdit() {
   draft.value = Object.fromEntries(
-    Object.entries(props.action.values).map(([k, v]) => [k, asText(v)]),
+    Object.entries(props.action.values).map(([k, v]) => [k, isLong(v) ? asBlock(v) : asText(v)]),
   )
   editError.value = ''
   editing.value = true
-  nextTick(() => form.value?.querySelector('input')?.focus())
+  nextTick(() => form.value?.querySelector<HTMLElement>('input, textarea')?.focus())
 }
 
 const form = ref<HTMLFormElement | null>(null)
@@ -168,6 +197,7 @@ async function saveEdit() {
   >
     <p class="pending-action__title">
       {{ title }}
+      <code v-if="!named" class="pending-action__api">{{ action.action }}</code>
       <span v-if="action.classification === 'irreversible'" class="pending-action__irreversible">
         {{ t('assistant.action.irreversible') }}
       </span>
@@ -175,7 +205,13 @@ async function saveEdit() {
     <form v-if="editing" ref="form" class="pending-action__values" @submit.prevent="saveEdit">
       <template v-for="v in values" :key="v.name">
         <label :for="`action-${action.id}-${v.name}`">{{ v.label }}</label>
-        <input :id="`action-${action.id}-${v.name}`" v-model="draft[v.name]" type="text" />
+        <textarea
+          v-if="v.long"
+          :id="`action-${action.id}-${v.name}`"
+          v-model="draft[v.name]"
+          rows="6"
+        />
+        <input v-else :id="`action-${action.id}-${v.name}`" v-model="draft[v.name]" type="text" />
       </template>
       <p v-if="editError" class="pending-action__error" role="alert">{{ editError }}</p>
       <div class="pending-action__buttons">
@@ -190,7 +226,10 @@ async function saveEdit() {
     <dl v-else-if="values.length" class="pending-action__values">
       <template v-for="v in values" :key="v.name">
         <dt>{{ v.label }}</dt>
-        <dd>{{ v.value }}</dd>
+        <dd>
+          <pre v-if="v.long" class="pending-action__long">{{ v.value }}</pre>
+          <template v-else>{{ v.value }}</template>
+        </dd>
       </template>
     </dl>
     <p class="pending-action__state" data-testid="assistant-action-state">
@@ -272,7 +311,7 @@ async function saveEdit() {
 }
 .pending-action__values {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   gap: 2px 12px;
   margin: 0 0 6px;
   font-size: 13px;
@@ -284,6 +323,29 @@ async function saveEdit() {
 .pending-action__values dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.pending-action__api {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-muted, #5A6380);
+  overflow-wrap: anywhere;
+}
+.pending-action__long {
+  margin: 0;
+  max-height: 160px;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pending-action__values textarea {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 4px;
+  resize: vertical;
 }
 .pending-action__values input {
   font: inherit;

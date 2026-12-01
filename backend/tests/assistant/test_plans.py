@@ -21,8 +21,8 @@ from tests.conftest import auth_header
 
 
 @pytest.fixture(autouse=True)
-def no_executor(monkeypatch):
-    monkeypatch.setattr("src.execution.router.dispatch_task", lambda *a: SimpleNamespace(id="task"))
+def no_executor(held):
+    """Dispatched tasks wait: no run starts."""
 
 
 @pytest.fixture

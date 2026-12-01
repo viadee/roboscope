@@ -50,6 +50,9 @@ export interface PendingAction {
     | 'skipped'
   status_code: number | null
   outcome: string | null
+  /** From the API schema: the action's summary and its fields' titles. */
+  summary?: string
+  labels?: Record<string, string>
   /** The plan it is a step of (the id of its first step), and its place there from 1. */
   plan_id: number | null
   step: number | null

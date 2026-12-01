@@ -18,27 +18,20 @@ import re
 import anyio.from_thread
 import httpx
 
+from src.assistant import operations
 from src.assistant.tools import TOOLS, Tool, ToolContext
 from src.auth.service import create_access_token
 from src.config import settings
 
-READ = "read"
-CHANGE = "change"
-IRREVERSIBLE = "irreversible"  # deleting, or not undoable: always asks singly
+# The classes (how to classify a new endpoint: docs/TESTING.md, "The assistant's
+# action catalog"). Read the handler, not the name.
+READ = "read"  # changes nothing and sends nothing out: runs at once
+CHANGE = "change"  # changes something that can be changed back: waits for approval
+# Deletes, overwrites without a way back, cancels, pushes or publishes to a
+# remote, or sends something outside the instance: approved singly, even inside
+# an approved plan.
+IRREVERSIBLE = "irreversible"
 EXCLUDED = "excluded"  # deliberately left out (reason beside it)
-
-# The classes the assistant may call at once.
-CALLABLE = {READ}
-# The changing actions the assistant may propose: each waits as a pending action
-# until its user approves it (`approval`), alone or as a step of a plan. A set
-# that makes a realistic plan (#98); #100 classifies and opens the rest.
-PROPOSABLE = {
-    "POST /repos",
-    "POST /repos/{repo_id}/sync",
-    "DELETE /repos/{repo_id}",
-    "POST /environments",
-    "POST /runs",
-}
 
 # Whole areas left out, by path prefix: no endpoint below one is ever an Action,
 # including endpoints added to the area later.
@@ -54,39 +47,42 @@ EXCLUDED_AREAS = {
 }
 
 # Every endpoint outside the excluded areas: "METHOD /path" below the API prefix.
+# Allowed although the body can carry a credential, because the user typed it and
+# what the model reads back is masked (#96, `masking`): a Git URL or an index URL
+# with `user:token@` (masked by shape wherever it comes back).
 CLASSIFICATION = {
     # Repositories
     "GET /repos": READ,
-    "POST /repos": CHANGE,
-    "POST /repos/validate-branch": CHANGE,  # a check, but a POST: no body support yet
+    "POST /repos": CHANGE,  # adds and clones: long (`operations`)
+    "POST /repos/validate-branch": CHANGE,  # contacts the URL it is given: not unasked
     "GET /repos/{repo_id}": READ,
     "PATCH /repos/{repo_id}": CHANGE,
-    "DELETE /repos/{repo_id}": IRREVERSIBLE,
+    "DELETE /repos/{repo_id}": IRREVERSIBLE,  # with its clone, runs and reports
     "PUT /repos/{repo_id}/team": EXCLUDED,  # assigning a team grants its roles
-    "POST /repos/{repo_id}/sync": CHANGE,
+    "POST /repos/{repo_id}/sync": CHANGE,  # git pull, refuses rather than discard: long
     "GET /repos/{repo_id}/status": READ,
     "GET /repos/{repo_id}/diff": READ,
-    "POST /repos/{repo_id}/commit": CHANGE,
+    "POST /repos/{repo_id}/commit": CHANGE,  # a local commit, nothing leaves
     "POST /repos/{repo_id}/push": IRREVERSIBLE,  # reaches the remote
     "POST /repos/{repo_id}/publish": IRREVERSIBLE,  # commit and push to the remote
     "GET /repos/{repo_id}/branches": READ,
-    "POST /repos/{repo_id}/checkout": CHANGE,
+    "POST /repos/{repo_id}/checkout": CHANGE,  # git checkout keeps local changes or refuses
     # Explorer
     "GET /explorer/{repo_id}/tree": READ,
     "GET /explorer/{repo_id}/file": READ,
-    "POST /explorer/{repo_id}/file": CHANGE,
-    "PUT /explorer/{repo_id}/file": CHANGE,
+    "POST /explorer/{repo_id}/file": CHANGE,  # creates; refuses (409) an existing file
+    "PUT /explorer/{repo_id}/file": IRREVERSIBLE,  # overwrites the file's content
     "DELETE /explorer/{repo_id}/file": IRREVERSIBLE,
     "GET /explorer/{repo_id}/search": READ,
     "GET /explorer/{repo_id}/testcases": READ,
     "GET /explorer/{repo_id}/keywords": READ,
     "GET /explorer/{repo_id}/tags": READ,
     "GET /explorer/{repo_id}/library-check": READ,
-    "POST /explorer/{repo_id}/file/rename": CHANGE,
+    "POST /explorer/{repo_id}/file/rename": CHANGE,  # refuses (409) an existing target
     "POST /explorer/{repo_id}/file/open": EXCLUDED,  # opens a program on the server's desktop
     "POST /explorer/{repo_id}/folder/open": EXCLUDED,  # opens a program on the server's desktop
     # Execution
-    "POST /runs": CHANGE,
+    "POST /runs": CHANGE,  # long; the advanced-run gate refuses as at the endpoint
     "GET /runs": READ,
     "GET /modifiers": READ,
     "GET /runs/{run_id}": READ,
@@ -94,10 +90,10 @@ CLASSIFICATION = {
     "GET /runs/{run_id}/selector-health": READ,
     "GET /runs/{run_id}/heal-report": READ,
     "GET /runs/{run_id}/failures": READ,
-    "POST /runs/{run_id}/heal-report/{heal_index}/apply": CHANGE,
-    "POST /runs/{run_id}/cancel": CHANGE,
-    "POST /runs/cancel-all": CHANGE,
-    "POST /runs/{run_id}/retry": CHANGE,
+    "POST /runs/{run_id}/heal-report/{heal_index}/apply": IRREVERSIBLE,  # overwrites a test file
+    "POST /runs/{run_id}/cancel": IRREVERSIBLE,  # a cancelled run cannot go on
+    "POST /runs/cancel-all": IRREVERSIBLE,  # cancels every run the user may cancel
+    "POST /runs/{run_id}/retry": CHANGE,  # a new run: long
     "GET /runs/{run_id}/output": EXCLUDED,  # raw, unmasked log: the failure digest says why
     "GET /runs/{run_id}/report": READ,
     "GET /schedules": READ,
@@ -105,30 +101,32 @@ CLASSIFICATION = {
     "PATCH /schedules/{schedule_id}": CHANGE,
     "DELETE /schedules/{schedule_id}": IRREVERSIBLE,
     "POST /schedules/{schedule_id}/toggle": CHANGE,
-    "POST /schedules/{schedule_id}/run": CHANGE,
+    "POST /schedules/{schedule_id}/run": CHANGE,  # a run now: long
     # Environments
     "GET /environments": READ,
-    "POST /environments": CHANGE,
-    "POST /environments/setup-default": CHANGE,
+    "POST /environments": CHANGE,  # a managed one builds its venv: long
+    "POST /environments/setup-default": CHANGE,  # venv, four packages, maybe an image: long
     "GET /environments/{env_id}": READ,
     "PATCH /environments/{env_id}": CHANGE,
     "DELETE /environments/{env_id}": IRREVERSIBLE,
     "POST /environments/{env_id}/clone": CHANGE,
     "GET /environments/{env_id}/dockerfile": READ,
-    "PUT /environments/{env_id}/dockerfile": CHANGE,
-    "POST /environments/{env_id}/docker-build": CHANGE,
+    "PUT /environments/{env_id}/dockerfile": IRREVERSIBLE,  # overwrites the custom Dockerfile
+    "POST /environments/{env_id}/docker-build": CHANGE,  # long
     "POST /environments/{env_id}/docker-build-dismiss": CHANGE,
     "GET /environments/packages/popular": READ,
-    "GET /environments/packages/search": READ,
+    "GET /environments/packages/search": READ,  # asks the package index, a fixed host
     "GET /environments/{env_id}/packages": READ,
-    "POST /environments/{env_id}/packages": CHANGE,
+    "POST /environments/{env_id}/packages": CHANGE,  # install: long, governed
     "GET /environments/{env_id}/packages/installed": READ,
     "GET /environments/{env_id}/packages/rf-libraries": READ,
-    "GET /environments/{env_id}/keywords": READ,  # may queue a cache rebuild, guarded
-    "POST /environments/{env_id}/packages/{package_name}/upgrade": CHANGE,
-    "POST /environments/{env_id}/packages/{package_name}/retry": CHANGE,
-    "POST /environments/{env_id}/rfbrowser-init": CHANGE,
-    "DELETE /environments/{env_id}/packages/{package_name}": IRREVERSIBLE,
+    # May queue a rebuild of the keyword cache, guarded against repeats: what it
+    # writes is derived from the installed libraries and the same for everyone.
+    "GET /environments/{env_id}/keywords": READ,
+    "POST /environments/{env_id}/packages/{package_name}/upgrade": CHANGE,  # long, governed
+    "POST /environments/{env_id}/packages/{package_name}/retry": CHANGE,  # long, governed
+    "POST /environments/{env_id}/rfbrowser-init": CHANGE,  # long, governed
+    "DELETE /environments/{env_id}/packages/{package_name}": IRREVERSIBLE,  # uninstall: long
     "GET /environments/{env_id}/variables": READ,  # secret values come back as ********
     "POST /environments/{env_id}/variables": EXCLUDED,  # may set a secret value
     "PATCH /environments/{env_id}/variables/{var_id}": EXCLUDED,  # may set a secret value
@@ -160,79 +158,108 @@ CLASSIFICATION = {
     "DELETE /stats/quarantine/{quarantine_id}": IRREVERSIBLE,
     "GET /stats/duration": READ,
     "GET /stats/heatmap": READ,
-    "POST /stats/aggregate": CHANGE,
+    "POST /stats/aggregate": CHANGE,  # rewrites the KPI rows every user's statistics show
     "GET /stats/data-status": READ,
     "GET /stats/analysis/kpis": READ,
-    "POST /stats/analysis": CHANGE,
+    "POST /stats/analysis": CHANGE,  # long
     "GET /stats/analysis": READ,
     "GET /stats/analysis/{analysis_id}": READ,
     # Settings and governance
     "GET /settings": READ,
-    "PATCH /settings": CHANGE,
+    # One body sets any setting: the SSO emergency bypass, feature flags and the
+    # role floors that grant functions to roles, the assistant's own budgets.
+    "PATCH /settings": EXCLUDED,
     "GET /settings/docker-status": READ,
     "GET /config/features": READ,
-    # AI generation
-    "POST /ai/generate": CHANGE,
-    "POST /ai/reverse": CHANGE,
-    "POST /ai/analyze": CHANGE,
-    "POST /ai/apply-patch": CHANGE,
+    # AI generation: the frozen single-prompt generation (ADR-0001), which calls a
+    # model of its own; the assistant replaces it (C3).
+    "POST /ai/generate": EXCLUDED,
+    "POST /ai/reverse": EXCLUDED,
+    "POST /ai/analyze": EXCLUDED,
+    "POST /ai/apply-patch": EXCLUDED,  # applies a patch the generation suggested
     "GET /ai/status/{job_id}": READ,
-    "POST /ai/accept": CHANGE,
-    "POST /ai/validate": CHANGE,
+    "POST /ai/accept": EXCLUDED,  # writes a generated file into the repository
+    "POST /ai/validate": READ,  # checks a spec text, changes nothing
     "GET /ai/drift/{repo_id}": READ,
     "GET /ai/rf-knowledge/status": READ,
     "GET /ai/rf-knowledge/keywords": READ,
     "POST /ai/rf-knowledge/keywords/invalidate": CHANGE,
-    "POST /ai/rf-knowledge/recommend": CHANGE,
+    "POST /ai/rf-knowledge/recommend": READ,  # asks the local rf-mcp server, changes nothing
     "GET /ai/rf-mcp/status": READ,
-    "POST /ai/rf-mcp/setup": CHANGE,
+    "POST /ai/rf-mcp/setup": CHANGE,  # starts the server: long
     "POST /ai/rf-mcp/stop": CHANGE,
-    "POST /ai/xray/export": CHANGE,
-    "POST /ai/xray/import": CHANGE,
-    # Webhooks
+    "POST /ai/xray/export": READ,  # converts a spec text, changes nothing
+    "POST /ai/xray/import": READ,  # converts Xray JSON, changes nothing
+    # Webhooks. A webhook sends run data to its URL: setting one up or changing
+    # it is sending outside the instance. Its signing secret is withheld (WITHHELD).
     "GET /webhooks/events": READ,
-    "POST /webhooks/hooks": EXCLUDED,  # sets the webhook secret
+    "POST /webhooks/hooks": IRREVERSIBLE,
     "GET /webhooks/hooks": READ,
     "GET /webhooks/hooks/{webhook_id}": READ,
-    "PATCH /webhooks/hooks/{webhook_id}": EXCLUDED,  # sets the webhook secret
+    "PATCH /webhooks/hooks/{webhook_id}": IRREVERSIBLE,
     "DELETE /webhooks/hooks/{webhook_id}": IRREVERSIBLE,
-    "POST /webhooks/hooks/{webhook_id}/test": CHANGE,
+    "POST /webhooks/hooks/{webhook_id}/test": IRREVERSIBLE,  # sends to the URL now
     "GET /webhooks/hooks/{webhook_id}/deliveries": READ,
     "POST /webhooks/git": EXCLUDED,  # inbound from a Git host, signed with a secret
-    # Recording
-    "POST /recordings": CHANGE,
+    # Recording. The recorder is interactive: a person records in a browser, in
+    # the recorder view. Sessions come to the chat with test building (C3, C4).
+    "POST /recordings": EXCLUDED,
     "GET /recordings": READ,
     "GET /recordings/{recording_id}": READ,
     "DELETE /recordings/{recording_id}": IRREVERSIBLE,
-    "POST /recordings/{recording_id}/start": CHANGE,
-    "POST /recordings/{recording_id}/start-browser": CHANGE,
+    "POST /recordings/{recording_id}/start": EXCLUDED,
+    "POST /recordings/{recording_id}/start-browser": EXCLUDED,  # a browser on the server
     "POST /recordings/{recording_id}/event": EXCLUDED,  # fed by the recorder, not a user
-    "POST /recordings/{recording_id}/stop": CHANGE,
-    "POST /recordings/{recording_id}/cancel": CHANGE,
+    "POST /recordings/{recording_id}/stop": EXCLUDED,
+    "POST /recordings/{recording_id}/cancel": EXCLUDED,
     "GET /recordings/{recording_id}/robot": READ,
     "GET /recordings/{recording_id}/events": READ,
     "GET /recordings/sessions/capabilities": READ,
-    "POST /recordings/sessions": CHANGE,
-    "POST /recordings/save": CHANGE,
-    "POST /recordings/sessions/{session_id}/start-browser": CHANGE,
-    "POST /recordings/sessions/{session_id}/restart-browser": CHANGE,
-    "DELETE /recordings/sessions/{session_id}": IRREVERSIBLE,
-    "POST /recordings/sessions/reset": CHANGE,
+    "POST /recordings/sessions": EXCLUDED,
+    "POST /recordings/save": EXCLUDED,  # saves what was recorded, from the recorder
+    "POST /recordings/sessions/{session_id}/start-browser": EXCLUDED,
+    "POST /recordings/sessions/{session_id}/restart-browser": EXCLUDED,
+    "DELETE /recordings/sessions/{session_id}": IRREVERSIBLE,  # aborts a session
+    "POST /recordings/sessions/reset": EXCLUDED,
     "GET /recordings/sessions/{session_id}/commands": EXCLUDED,  # server-sent events stream
     # Audit log
     "GET /audit": READ,
     "GET /audit/export": EXCLUDED,  # file download
     "GET /audit/filters": READ,
     "POST /audit/retention/run": IRREVERSIBLE,  # deletes old runs and reports
-    # Debugger
-    "POST /debug/sessions": CHANGE,
-    "POST /debug/sessions/{session_id}/continue": CHANGE,
-    "POST /debug/sessions/{session_id}/next": CHANGE,
-    "POST /debug/sessions/{session_id}/stepIn": CHANGE,
-    "POST /debug/sessions/{session_id}/stepOut": CHANGE,
-    "POST /debug/sessions/{session_id}/disconnect": CHANGE,
+    # Debugger: interactive stepping through a test with live variable values, in
+    # the debugger view.
+    "POST /debug/sessions": EXCLUDED,
+    "POST /debug/sessions/{session_id}/continue": EXCLUDED,
+    "POST /debug/sessions/{session_id}/next": EXCLUDED,
+    "POST /debug/sessions/{session_id}/stepIn": EXCLUDED,
+    "POST /debug/sessions/{session_id}/stepOut": EXCLUDED,
+    "POST /debug/sessions/{session_id}/disconnect": EXCLUDED,
     "GET /debug/sessions/{session_id}/state": EXCLUDED,  # live variable values, secrets too
-    "POST /debug/sessions/install-prerequisites": CHANGE,
+    "POST /debug/sessions/install-prerequisites": EXCLUDED,  # installs the debugger's server
+}
+
+# Body fields the assistant never sets, by action: a secret. The action works
+# without them; the user sets them in the action's view.
+WITHHELD = {
+    "POST /webhooks/hooks": {"secret"},
+    "PATCH /webhooks/hooks/{webhook_id}": {"secret"},
+}
+
+
+def excluded_area(path: str) -> str | None:
+    return next((a for a in EXCLUDED_AREAS if path == a or path.startswith(a + "/")), None)
+
+
+# The classes the assistant may call at once.
+CALLABLE = {READ}
+# The actions the assistant may propose: every changing or irreversible one not
+# left out. Each waits as a pending action until its user approves it
+# (`approval`), alone or as a step of a plan.
+PROPOSABLE = {
+    name
+    for name, kind in CLASSIFICATION.items()
+    if kind in (CHANGE, IRREVERSIBLE) and not excluded_area(name.split(" ", 1)[1])
 }
 
 FIND_LIMIT = 8  # actions listed per search
@@ -241,10 +268,6 @@ CALL_CHARS = 8000  # response text fed back to the model (~2k tokens)
 # A path parameter that is not an integer: one plain segment, so no value can
 # leave the chosen path (no slash, no dot-segment, no percent-escape).
 _SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
-
-
-def excluded_area(path: str) -> str | None:
-    return next((a for a in EXCLUDED_AREAS if path == a or path.startswith(a + "/")), None)
 
 
 def _app():
@@ -325,9 +348,23 @@ def _params(action: dict) -> list[dict]:
     if body:
         schema = _deref(body["schema"])
         required = set(schema.get("required", []))
+        withheld = WITHHELD.get(f"{action['method']} {action['path']}", set())
         for name, field in schema.get("properties", {}).items():
-            out.append({"name": name, "in": "body", "required": name in required, "schema": field})
+            if name not in withheld:
+                out.append(
+                    {"name": name, "in": "body", "required": name in required, "schema": field}
+                )
     return out
+
+
+def labels(name: str) -> tuple[str, dict[str, str]]:
+    """What a person reads for an action: its summary and each parameter's title,
+    from the API schema (empty for a name no longer in the catalog)."""
+    action = catalog().get(name)
+    if action is None:
+        return "", {}
+    fields = {p["name"]: p["schema"].get("title") or p["name"] for p in _params(action)}
+    return action["op"].get("summary", ""), fields
 
 
 def describe_action(args: dict, ctx: ToolContext) -> str:
@@ -442,8 +479,10 @@ def _request(
     transport = httpx.ASGITransport(
         app=_app(), raise_app_exceptions=False, client=(f"assistant-user-{ctx.user.id}", 0)
     )
+    sent = operations.origin.get()  # the approved action this request is, if any
 
     async def send() -> httpx.Response:
+        operations.origin.set(sent)  # seen by the endpoint and the tasks it dispatches
         async with httpx.AsyncClient(transport=transport, base_url="http://assistant") as c:
             return await c.request(
                 method,
