@@ -17,6 +17,7 @@ from src.auth.constants import Role
 from src.execution.models import ExecutionRun
 from src.repos.models import Repository
 from tests.assistant.conftest import new_conversation, say, sse_events
+from tests.assistant.test_actions import refused
 from tests.conftest import auth_header
 
 URL = "/api/v1/assistant/conversations"
@@ -365,7 +366,7 @@ def test_the_model_cannot_execute_a_change_by_any_call(
     out = {d["id"]: d["content"] for e, d in events if e == "tool_result"}
     assert out["0"].startswith("Error: unknown parameter(s)")  # extra values are refused
     for i in range(1, len(names)):
-        assert out[str(i)].startswith("Error: there is no action named"), names[i]
+        assert refused(out[str(i)]), names[i]
     assert out["t1"].startswith("Error: there is no tool")
     assert out["t2"].startswith("Error: there is no tool")
     assert runs(db_session) == 0

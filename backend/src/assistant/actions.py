@@ -34,16 +34,23 @@ IRREVERSIBLE = "irreversible"
 EXCLUDED = "excluded"  # deliberately left out (reason beside it)
 
 # Whole areas left out, by path prefix: no endpoint below one is ever an Action,
-# including endpoints added to the area later.
+# including endpoints added to the area later. Each with its reason and the view
+# (a route of the frontend) where a person does it, or None.
 EXCLUDED_AREAS = {
-    "/auth": "authentication, sessions, SSO, identity providers, users and their roles",
-    "/teams": "teams carry roles: role management",
-    "/group-mappings": "identity-provider groups grant roles: role management",
-    "/repos/{repo_id}/members": "per-repository roles: role management",
-    "/webhooks/tokens": "API tokens are credentials",
-    "/settings/sso-emergency-bypass": "the emergency bypass of SSO",
-    "/ai/providers": "sets model provider API keys",
-    "/assistant": "the assistant's own conversations",
+    "/auth": (
+        "authentication, sessions, SSO, identity providers, users and their roles",
+        "/settings",
+    ),
+    "/teams": ("teams carry roles: role management", "/admin/teams"),
+    "/group-mappings": (
+        "identity-provider groups grant roles: role management",
+        "/admin/identity-providers",
+    ),
+    "/repos/{repo_id}/members": ("per-repository roles: role management", "/repos"),
+    "/webhooks/tokens": ("API tokens are credentials", "/settings"),
+    "/settings/sso-emergency-bypass": ("the emergency bypass of SSO", "/admin/emergency-bypass"),
+    "/ai/providers": ("sets model provider API keys", "/settings"),
+    "/assistant": ("the assistant's own conversations", None),
 }
 
 # Every endpoint outside the excluded areas: "METHOD /path" below the API prefix.
@@ -269,8 +276,43 @@ def classify(name: str, values: dict) -> str:
     return kind
 
 
+# The view (a route of the frontend) where a person does what an action excluded
+# on its own does; an excluded action not listed has none to offer.
+EXCLUDED_VIEWS = {
+    "PUT /repos/{repo_id}/team": "/admin/teams",
+    "POST /environments/{env_id}/variables": "/environments",
+    "PATCH /environments/{env_id}/variables/{var_id}": "/environments",
+    "PATCH /settings": "/settings",
+    "GET /audit/export": "/settings",
+    "POST /ai/generate": "/explorer",
+    "POST /ai/reverse": "/explorer",
+    "POST /recordings": "/recordings/new",
+    "POST /recordings/sessions": "/recordings/new",
+    "POST /debug/sessions": "/explorer",
+}
+UNAVAILABLE = "not available in the chat"
+
+
 def excluded_area(path: str) -> str | None:
     return next((a for a in EXCLUDED_AREAS if path == a or path.startswith(a + "/")), None)
+
+
+def unavailable(name: str) -> str | None:
+    """For an action left out of the catalog: that it is not in the chat, why, and
+    the view to open instead (rendered as a link by the chat). None otherwise, and
+    for a name that is no endpoint: the text never carries words of the model's."""
+    prefix = settings.API_V1_PREFIX
+    method, _, path = name.partition(" ")
+    if method.lower() not in _app().openapi()["paths"].get(prefix + path, {}):
+        return None
+    if area := excluded_area(path):
+        reason, view = EXCLUDED_AREAS[area]
+        text = f"{name} is {UNAVAILABLE} ({reason})"
+    elif CLASSIFICATION.get(name) == EXCLUDED:
+        view, text = EXCLUDED_VIEWS.get(name), f"{name} is {UNAVAILABLE}"
+    else:
+        return None
+    return f"{text}; open {view}" if view else f"{text}."
 
 
 # The classes the assistant may call at once.
@@ -322,6 +364,8 @@ def _summary(action: dict) -> str:
 def _action(name: str) -> dict:
     action = catalog().get(name.strip())
     if action is None:
+        if why := unavailable(name.strip()):
+            raise ValueError(why)
         raise ValueError(
             f"there is no action named '{name}'. Use find_action; names look like 'GET /runs'."
         )
@@ -334,12 +378,21 @@ def find_action(args: dict, ctx: ToolContext) -> str:
     words = [w[:4] for w in re.findall(r"[a-z0-9]+", str(args.get("query", "")).lower())]
     words = [w for w in words if len(w) >= 3]
     hits = []
+
+    def match(name: str, text: str, summary: str) -> None:
+        text = f"{re.sub(r'\{[^}]*\}', '', name)} {text}".lower()  # `repo_id` says nothing
+        if score := sum(w in text for w in words):  # ties: the shorter, more general first
+            hits.append((-score, len(name), name, summary))
+
     for name, action in catalog().items():
-        path = re.sub(r"\{[^}]*\}", "", name)  # `repo_id` says nothing about repositories
-        text = f"{path} {' '.join(action['op'].get('tags', []))} {_summary(action)}".lower()
-        score = sum(w in text for w in words)
-        if score:  # ties: the shorter, more general action first
-            hits.append((-score, len(name), name, _summary(action)))
+        tags = " ".join(action["op"].get("tags", []))
+        match(name, f"{tags} {_summary(action)}", _summary(action))
+    # What the chat may not do, with the view to open instead (spec stories 23, 49).
+    for area, (reason, view) in EXCLUDED_AREAS.items():
+        if view:
+            match(area, reason, f"{reason}; {UNAVAILABLE}; open {view}")
+    for name, view in EXCLUDED_VIEWS.items():
+        match(name, "", f"{UNAVAILABLE}; open {view}")
     if not hits:
         return "No action matches. Try other words."
     lines = [f"{n}: {summary}"[:LINE_CHARS] for *_, n, summary in sorted(hits)[:FIND_LIMIT]]

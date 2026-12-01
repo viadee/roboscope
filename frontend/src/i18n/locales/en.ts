@@ -2190,6 +2190,7 @@ export default {
     send: 'Send',
     stop: 'Stop',
     usedTool: 'Used tool: {name}',
+    openView: 'Not available in the chat. Open {route}',
     action: {
       approve: 'Approve',
       decline: 'Decline',

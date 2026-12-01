@@ -192,3 +192,33 @@ describe('building blocks in the conversation', () => {
     expect(w.find('[data-testid="assistant-block-run"]').text()).toContain('Failure digest: could not be loaded')
   })
 })
+
+describe('what the chat may not do links to its view (spec stories 23, 49)', () => {
+  function told(tool: string, result: string, content = ''): AssistantMessage[] {
+    const id = `t-${nextId}`
+    return [
+      { id: nextId++, role: 'assistant', content, tool_calls: [{ id, name: tool, arguments: {} }] },
+      { id: nextId++, role: 'tool', content: result, tool_call_id: id },
+    ]
+  }
+
+  it('links the view the server named, once per view', async () => {
+    const w = await show([
+      ...told('find_action', '/webhooks/tokens: API tokens are credentials; not available in the chat; open /settings'),
+      ...told('describe_action', 'Error: PATCH /settings is not available in the chat; open /settings'),
+      ...told('call_action', 'Error: PUT /repos/{repo_id}/team is not available in the chat; open /admin/teams'),
+    ])
+    const links = w.findAll('[data-testid="assistant-view-link"]')
+    expect(links.map((l) => l.findComponent(RouterLinkStub).props('to'))).toEqual(['/settings', '/admin/teams'])
+    expect(links[0].text()).toContain('/settings')
+  })
+
+  it('never builds a link from what the model wrote or from an application result', async () => {
+    const w = await show([
+      ...told('find_action', 'No action matches.', 'not available in the chat; open /evil'),
+      ...told('call_action', '{"name":"x not available in the chat; open /evil"}'),
+      ...told('call_action', 'Error: the application refused with HTTP 404: not available in the chat; open /evil'),
+    ])
+    expect(w.findAll('[data-testid="assistant-view-link"]')).toHaveLength(0)
+  })
+})

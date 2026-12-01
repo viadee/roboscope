@@ -11,7 +11,7 @@ import type { AssistantMessage, PendingAction } from '@/api/assistant.api'
 import AssistantBlock from './AssistantBlock.vue'
 import AssistantPendingAction from './AssistantPendingAction.vue'
 import AssistantPlan from './AssistantPlan.vue'
-import { blocksOf } from './blocks'
+import { blocksOf, viewsOf } from './blocks'
 
 const { t } = useI18n()
 const {
@@ -30,6 +30,7 @@ const {
   edit,
 } = useAssistant()
 const blocks = computed(() => blocksOf(current.value?.messages ?? []))
+const views = computed(() => viewsOf(current.value?.messages ?? []))
 
 /** The log scrolls by itself, so the newest answer and its cards are in view:
  *  to the end when a conversation opens, and while new content arrives, unless
@@ -135,6 +136,15 @@ function onKeydown(e: KeyboardEvent) {
             :key="`${b.kind}-${b.id}`"
             :block="b"
           />
+          <RouterLink
+            v-for="route in views[i]"
+            :key="route"
+            :to="route"
+            class="assistant__view"
+            data-testid="assistant-view-link"
+          >
+            {{ t('assistant.openView', { route }) }}
+          </RouterLink>
 
         </div>
       </template>
@@ -212,6 +222,11 @@ function onKeydown(e: KeyboardEvent) {
 .assistant__msg--assistant {
   align-self: flex-start;
   background: var(--color-bg, #f5f7fb);
+}
+.assistant__view {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
 }
 .assistant__tool {
   display: block;

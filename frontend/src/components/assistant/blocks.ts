@@ -25,6 +25,34 @@ const SOURCES: [RegExp, BlockKind, string][] = [
   [/^GET \/environments\/\{env_id\}/, 'environment', 'env_id'],
 ]
 
+/** The server's words for an action the chat may not do, with the view to open
+ *  (`actions.unavailable` and `find_action` in the backend). Only these exact
+ *  shapes of these tools' results count: the route comes from the server, never
+ *  from text the model wrote or an application result. */
+const ROUTE = String.raw`(\/[a-z][a-z0-9\-/]*)`
+const VIEW_SOURCES: Record<string, RegExp> = {
+  find_action: new RegExp(String.raw`^\S+: .*; not available in the chat; open ${ROUTE}$`, 'gm'),
+  describe_action: new RegExp(String.raw`^Error: [A-Z]+ \/\S* is not available in the chat(?: \([^)]*\))?; open ${ROUTE}$`, 'g'),
+}
+VIEW_SOURCES.call_action = VIEW_SOURCES.describe_action
+
+/** The views to open of each message, aligned with `messages`, each once per answer. */
+export function viewsOf(messages: AssistantMessage[]): string[][] {
+  let seen: string[] = []
+  return messages.map((message) => {
+    if (message.role === 'user') seen = []
+    const out: string[] = []
+    for (const call of message.tool_calls ?? []) {
+      const pattern = VIEW_SOURCES[call.name]
+      const result = messages.find((m) => m.role === 'tool' && m.tool_call_id === call.id)
+      for (const [, route] of pattern && result ? result.content.matchAll(pattern) : []) {
+        if (!seen.includes(route)) out.push(route), seen.push(route)
+      }
+    }
+    return out
+  })
+}
+
 /**
  * The blocks of each message, aligned with `messages`: one per object the
  * assistant's calls were about, in call order, each object once per answer

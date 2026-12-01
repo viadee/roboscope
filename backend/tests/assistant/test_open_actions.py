@@ -22,6 +22,7 @@ from src.reports.models import Report
 from src.repos.models import Repository
 from src.task_executor import dispatch_task
 from tests.assistant.conftest import new_conversation, say, settle
+from tests.assistant.test_actions import refused
 from tests.assistant.test_approval import URL, act, actions_of, approve
 from tests.assistant.test_plans import approve_plan, plan
 from tests.conftest import auth_header
@@ -285,7 +286,7 @@ def test_an_excluded_action_is_not_proposable_singly_or_in_a_plan(
     events = say(client, admin_user, cid, "do it")
 
     out = {d["id"]: d["content"] for e, d in events if e == "tool_result"}
-    assert out["c"].startswith("Error: there is no action named")
+    assert refused(out["c"])
     assert out["p"].startswith(f"Error: step 2: '{name.strip()}' cannot be a step of a plan")
     assert actions_of(client, admin_user, cid) == []
     assert db_session.query(Repository).filter_by(name="x").count() == 0
