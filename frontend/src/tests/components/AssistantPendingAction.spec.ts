@@ -147,6 +147,32 @@ describe('AssistantPendingAction names and editing', () => {
     const w = mountCard({ ...pending, values: { repository_id: { from_step: 1, field: 'id' } } })
     expect(w.text()).toContain('the result of step 1: id')
   })
+
+  // Chat-first review: the card never asks to approve a target nobody saw.
+  const deleteStep = {
+    ...pending,
+    action: 'DELETE /repos/{repo_id}',
+    classification: 'irreversible',
+    plan_id: 3,
+    step: 2,
+    values: { repo_id: { from_step: 1, field: 'id' } },
+  }
+
+  it('once the earlier step ran, shows the value it takes and its name, not the pointer', async () => {
+    const w = mountCard({ ...deleteStep, resolved: { repo_id: 1 } })
+    await flushPromises()
+    expect(w.find('dd').text()).toBe('1 (orders)')
+    expect(w.text()).not.toContain('the result of step')
+    const approve = w.findAll('button').find((b) => b.text() === 'Approve')!
+    expect(approve.attributes('disabled')).toBeUndefined()
+  })
+
+  it('an irreversible step cannot be approved before the value it takes is known', () => {
+    const w = mountCard(deleteStep)
+    const approve = w.findAll('button').find((b) => b.text() === 'Approve')!
+    expect(approve.attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('once step 1 has run')
+  })
 })
 
 describe('AssistantPlan', () => {

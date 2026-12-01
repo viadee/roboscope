@@ -2211,6 +2211,8 @@ export default {
       cancel: 'Cancelar',
       invalidValue: '{name} no es un valor válido. Escríbalo en JSON, p. ej. 3, true o ["a"].',
       irreversible: 'Irreversible: se aprueba por separado',
+      waitsForTarget:
+        'Toma su destino del paso {step}: podrá aprobarlo cuando el paso {step} se haya ejecutado y el destino se muestre aquí.',
       unsignedWebhook:
         'El webhook envía sin firma hasta que defina un secreto de firma en la vista de webhooks.',
       names: {

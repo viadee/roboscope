@@ -388,55 +388,88 @@ def test_a_departure_from_the_approved_plan_is_a_new_pending_action(
     assert stored[1]["values"] == delete_old["params"]  # the plan's step is unchanged
 
 
-def test_a_reference_cannot_smuggle_a_value_into_a_path(client, standin, admin_user, db_session):
-    sync = {
-        "name": "POST /repos/{repo_id}/sync",
-        "params": {"repo_id": {"from_step": 1, "field": "local_path"}},
-    }
-    cid, steps = propose_plan(
-        client, standin, admin_user, add_repo("x%2F..%2Fauth"), sync, run_of(1)
-    )
-    standin.replies = [[{"text": "Step 2 failed."}]]
-
-    approve_plan(client, admin_user, cid, steps[0]["plan_id"])
-
-    stored = actions_of(client, admin_user, cid)
-    assert [a["state"] for a in stored] == ["executed", "failed", "skipped"]
-    assert stored[1]["status_code"] is None  # refused before any request
-    assert "must be an integer" in stored[1]["outcome"]
-    assert runs(db_session) == 0
+ENV = {"name": "POST /environments", "params": {"name": "scratch"}}
 
 
-def test_a_reference_takes_only_a_single_value(
-    client, standin, admin_user, db_session, continuations
-):
-    cid, steps = propose_plan(
-        client,
-        standin,
-        admin_user,
-        {"name": "POST /runs", "params": {"repository_id": 1, "target_path": "."}},
-        {
-            "name": "POST /repos",
-            "params": {
-                "name": {"from_step": 1, "field": "advanced_config"},
-                "local_path": "/x",
-                "repo_type": "local",
+@pytest.mark.parametrize(
+    "steps",
+    [
+        # An environment's id is no repository's id (chat-first review).
+        [
+            ENV,
+            {
+                "name": "DELETE /repos/{repo_id}",
+                "params": {"repo_id": {"from_step": 1, "field": "id"}},
             },
-        },
-    )
-    db_session.add(
-        Repository(id=1, name="one", repo_type="local", local_path="/1", created_by=admin_user.id)
-    )
-    db_session.flush()
-    standin.replies = [[{"text": "started"}], [{"text": "failed"}]]
+        ],  # noqa: E501
+        [ENV, run_of(1)],
+        # Only the earlier object's id: no path, name or list smuggled in.
+        [
+            add_repo(),
+            {
+                "name": "POST /repos/{repo_id}/sync",
+                "params": {"repo_id": {"from_step": 1, "field": "local_path"}},
+            },
+        ],  # noqa: E501
+        [add_repo(), run_of(1, field="name")],
+        [
+            {"name": "POST /runs", "params": {"repository_id": 1, "target_path": "."}},
+            {
+                "name": "POST /repos",
+                "params": {
+                    "name": {"from_step": 1, "field": "advanced_config"},
+                    "local_path": "/x",
+                    "repo_type": "local",
+                },
+            },  # noqa: E501
+        ],
+    ],
+)
+def test_a_reference_takes_only_the_id_of_an_object_of_the_kind_it_names(
+    client, standin, admin_user, db_session, old_repo, steps
+):
+    standin.replies = [[plan(*steps)], [{"text": "sorry"}]]
+    cid = new_conversation(client, admin_user)
 
+    events = say(client, admin_user, cid, "tidy up")
+
+    [result] = [d["content"] for e, d in events if e == "tool_result"]
+    assert result.startswith("Error: step 2:") and "only the id of" in result, result
+    assert actions_of(client, admin_user, cid) == []
+    assert repos(db_session) == ["legacy"]
+
+
+def test_an_irreversible_step_is_approved_only_once_its_target_is_known_and_shown(
+    client, standin, admin_user, db_session, old_repo
+):
+    """Regression (chat-first review): an irreversible step whose target came
+    from an earlier step could be approved while the card showed only 'the
+    result of step 1: id'. Now it waits until step 1 ran and shows the value."""
+    delete = {
+        "name": "DELETE /repos/{repo_id}",
+        "params": {"repo_id": {"from_step": 1, "field": "id"}},
+    }
+    cid, steps = propose_plan(client, standin, admin_user, add_repo("fresh"), delete)
+
+    status, detail = approve(client, admin_user, cid, steps[1]["id"])
+    assert status == 409 and "step 1" in detail
+    assert steps[1]["resolved"] == {}
+
+    standin.replies = [[{"text": "Added; approve the delete when you are sure."}]]
     approve_plan(client, admin_user, cid, steps[0]["plan_id"])
-    end_run(db_session, db_session.query(ExecutionRun).one().id)  # step 2 waits for it (#99)
+    fresh = db_session.query(Repository).filter_by(name="fresh").one()
+    shown = actions_of(client, admin_user, cid)[1]
+    assert shown["state"] == "pending"
+    assert shown["resolved"] == {"repo_id": fresh.id}  # the card shows it (with its name)
 
-    stored = actions_of(client, admin_user, cid)
-    assert [a["state"] for a in stored] == ["executed", "failed"]
-    assert "no single value" in stored[1]["outcome"]
-    assert repos(db_session) == ["one"]
+    standin.replies = [[{"text": "Deleted."}]]
+    assert (
+        approve(client, admin_user, cid, shown["id"], digests={str(shown["id"]): shown["digest"]})[
+            0
+        ]
+        == 200
+    )  # noqa: E501
+    assert repos(db_session) == ["legacy"]
 
 
 def test_nobody_else_can_approve_edit_or_decline_a_plan(
@@ -578,22 +611,19 @@ def test_a_later_step_takes_the_real_value_and_never_a_secret(
         )
     )
     db_session.flush()
-    secret_name = {
-        "name": "POST /runs",
-        "params": {"repository_id": {"from_step": 1, "field": "name"}, "target_path": "."},
-    }
-    cid, steps = propose_plan(client, standin, admin_user, add_repo(secret), run_of(1), secret_name)
-    standin.replies = [[{"text": "started"}], [{"text": "step 3 failed"}]]
+    cid, steps = propose_plan(client, standin, admin_user, add_repo(secret), run_of(1))
+    standin.replies = [[{"text": "started"}], [{"text": "done"}]]
 
     _, events = approve_plan(client, admin_user, cid, steps[0]["plan_id"])
-    end_run(db_session, db_session.query(ExecutionRun).one().id)  # step 3 waits for it (#99)
+    end_run(db_session, db_session.query(ExecutionRun).one().id)
 
     stored = actions_of(client, admin_user, cid)
-    # Step 2 took the real id; step 3 could not take the secret name.
-    assert [a["state"] for a in stored] == ["executed", "executed", "failed"]
+    # Step 2 took the real id (a reference takes nothing but an id).
+    assert [a["state"] for a in stored] == ["executed", "executed"]
     repo = db_session.query(Repository).one()
     assert db_session.query(ExecutionRun).one().repository_id == repo.id
-    assert "no single value 'name'" in stored[2]["outcome"]
+    assert stored[1]["resolved"] == {"repository_id": repo.id}
+    assert all(secret not in str(a.result_fields) for a in db_session.query(PendingAction))
     # Nothing shown, streamed, stored as an outcome or sent to the model holds it.
     shown = [{**a, "values": None} for a in stored]  # values are the model's own words
     assert secret not in str(shown)

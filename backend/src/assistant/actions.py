@@ -432,6 +432,34 @@ def _params(action: dict) -> list[dict]:
     return out
 
 
+def returns(name: str) -> str | None:
+    """The kind of object an action answers with: its response schema's name."""
+    action = catalog().get(name)
+    for code in ("200", "201") if action else ():
+        schema = action["op"].get("responses", {}).get(code, {}).get("content", {})
+        ref = schema.get("application/json", {}).get("schema", {}).get("$ref", "")
+        if ref:
+            return ref.rsplit("/", 1)[1]
+    return None
+
+
+# Body fields that name the same object as a path parameter does.
+SAME_OBJECT = {"repository_id": "repo_id", "environment_id": "env_id"}
+
+
+def names_kind(param: str) -> str | None:
+    """The kind of object a parameter names: what the shortest reading action
+    with it as its last path parameter answers with (`GET /repos/{repo_id}`:
+    RepoResponse). None for a parameter that names no object of the catalog."""
+    p = "{" + SAME_OBJECT.get(param, param) + "}"
+    getters = sorted(
+        (len(a["path"]), n)
+        for n, a in catalog().items()
+        if n.startswith("GET ") and a["path"].endswith(p)
+    )
+    return returns(getters[0][1]) if getters else None
+
+
 def labels(name: str) -> tuple[str, dict[str, str]]:
     """What a person reads for an action: its summary and each parameter's title,
     from the API schema (empty for a name no longer in the catalog)."""

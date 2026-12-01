@@ -2211,6 +2211,8 @@ export default {
       cancel: 'Cancel',
       invalidValue: '{name} is not a valid value. Write it as JSON, e.g. 3, true or ["a"].',
       irreversible: 'Irreversible: approved on its own',
+      waitsForTarget:
+        'Takes its target from step {step}: you can approve it once step {step} has run and the target is shown here.',
       unsignedWebhook:
         'The webhook sends unsigned until you set a signing secret in the webhook view.',
       names: {

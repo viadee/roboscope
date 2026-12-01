@@ -75,6 +75,9 @@ class ActionResponse(BaseModel):
     # Of the values as stored now: an approval sends back the digests it showed
     # (`DecisionIn.digests`), refused with 409 if they changed since.
     digest: str = ""
+    # A plan step's values taken from earlier steps that have run, by name: what
+    # the card shows instead of the pointer (`approval.resolved`).
+    resolved: dict = Field(default_factory=dict)
 
     @field_validator("operation")
     @classmethod

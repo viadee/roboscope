@@ -204,9 +204,11 @@ def editor(db_session, runner_user):
 def test_a_plan_waits_for_the_run_and_resumes_with_its_next_step(
     client, standin, editor, db_session
 ):
-    run_name = {"name": "POST /repos", "params": {"name": "after", "repo_type": "local"}}
-    run_name["params"]["local_path"] = {"from_step": 2, "field": "target_path"}
-    cid, steps = propose_plan(client, standin, editor, add_repo(), run_of(1), run_name)
+    rename = {
+        "name": "PATCH /repos/{repo_id}",
+        "params": {"repo_id": {"from_step": 1, "field": "id"}, "default_branch": "after"},
+    }
+    cid, steps = propose_plan(client, standin, editor, add_repo(), run_of(1), rename)
     standin.replies = [[{"text": "The run is going."}]]
 
     approve_plan(client, editor, cid, steps[0]["plan_id"])
@@ -219,8 +221,8 @@ def test_a_plan_waits_for_the_run_and_resumes_with_its_next_step(
 
     states = [a["state"] for a in conversation(client, editor, cid)["actions"]]
     assert states == ["executed", "executed", "executed"]
-    # Step 3 took step 2's outcome.
-    assert db_session.query(Repository).filter_by(name="after").one().local_path == "."
+    # Step 3 ran only after the run ended, on step 1's repository.
+    assert db_session.query(Repository).filter_by(name="orders").one().default_branch == "after"
     assert conversation(client, editor, cid)["messages"][-1]["content"] == "All done."
 
 

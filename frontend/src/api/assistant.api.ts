@@ -60,6 +60,8 @@ export interface PendingAction {
   operation?: string | null
   /** Of the values as stored: sent back on approval, so another tab's edit is noticed. */
   digest?: string
+  /** A plan step's values taken from earlier steps that have run, as the server resolved them. */
+  resolved?: Record<string, unknown>
   created_at: string
   updated_at: string
 }

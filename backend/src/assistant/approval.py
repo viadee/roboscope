@@ -86,6 +86,40 @@ def references(values: dict, step: int | None) -> set[str]:
     return refs
 
 
+def check_kinds(steps: list[tuple[str, dict]]) -> None:
+    """A reference takes only the `id` of the object an earlier step answers
+    with, for a parameter that names an object of that same kind, both read off
+    the API schema (`actions.returns`, `actions.names_kind`): a repository's id
+    from a step that adds a repository, never an environment's id."""
+    for i, (_, values) in enumerate(steps, 1):
+        for param in references(values, i):
+            n, field = values[param]["from_step"], values[param]["field"]
+            source = steps[n - 1][0]
+            gives, wants = actions.returns(source), actions.names_kind(param)
+            if field != "id" or wants is None or gives != wants:
+                raise ValueError(
+                    f"step {i}: '{param}' takes only the id of {wants or 'no object'} from an "
+                    f"earlier step that answers with one; step {n} ({source}) answers with "
+                    f"{gives or 'no object'}"
+                )
+
+
+def resolved(db: Session, pending: PendingAction) -> dict:
+    """The values of a plan step's references whose earlier step has run, as
+    they will be taken: shown on the card in place of the pointer."""
+    refs = references(pending.values, pending.step) if pending.step else set()
+    if not refs:
+        return {}
+    steps, out = _steps(db, pending.plan_id), {}
+    for name in refs:
+        ref = pending.values[name]
+        source = steps[ref["from_step"] - 1]
+        value = (source.result_fields or {}).get(ref["field"])
+        if source.state == "executed" and value is not None:
+            out[name] = value
+    return out
+
+
 def check(name: str, values: dict, step: int | None = None) -> None:
     """Values the action accepts, before they are stored: from the model or the user."""
     if len(json.dumps(values)) > MAX_VALUES_CHARS:
@@ -137,6 +171,7 @@ def propose_plan(args: dict, ctx: ToolContext) -> str:
         except ValueError as e:
             raise ValueError(f"step {i}: {e}") from e
         checked.append((name, values))
+    check_kinds(checked)
     rows = [_pending(ctx, name, values, step=i) for i, (name, values) in enumerate(checked, 1)]
     ctx.db.flush()
     for row in rows:
@@ -153,8 +188,9 @@ TOOLS["propose_plan"] = Tool(
         "Propose a plan: changing actions that run in this order once the user approves "
         "them. Use it when a wish needs more than one changing action; nothing runs before "
         "the user agrees, and an irreversible step is approved on its own. A later step can "
-        'take a value from an earlier step\'s result: {"from_step": 1, "field": "id"} as '
-        "the parameter's value."
+        'take the id of what an earlier step creates: {"from_step": 1, "field": "id"} as '
+        "the value of a parameter that names that kind of object (a repository's id for "
+        "repo_id or repository_id, an environment's for env_id or environment_id)."
     ),
     parameters={
         "type": "object",
@@ -237,6 +273,17 @@ def approve(
     whether anything ran (the conversation then continues)."""
     pending = _get(db, conv, action_id)
     _unchanged([pending], seen)
+    if pending.state == "pending" and pending.classification == actions.IRREVERSIBLE:
+        # Its own approval names exactly its target: not before every value it
+        # takes from an earlier step is known, and shown (`resolved`).
+        unknown = references(pending.values, pending.step) - set(resolved(db, pending))
+        if unknown:
+            n = min(pending.values[p]["from_step"] for p in unknown)
+            raise HTTPException(
+                status_code=409,
+                detail=f"This irreversible step takes its target from step {n}: approve it "
+                f"once step {n} has run and its value is shown here.",
+            )
     to = "accepted" if pending.plan_id else "approved"
     if not _claim(db, [PendingAction.id == action_id, PendingAction.state == "pending"], to):
         raise _already(db, pending)
@@ -296,6 +343,9 @@ def edit(
     pending = _get(db, conv, action_id)
     try:
         check(pending.action, values, pending.step)
+        if pending.plan_id:
+            plan = _steps(db, pending.plan_id)
+            check_kinds([(s.action, values if s.id == pending.id else s.values) for s in plan])
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     before = pending.values

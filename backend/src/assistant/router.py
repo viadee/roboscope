@@ -271,7 +271,9 @@ def get_conversation(
             **ConversationSummary.model_validate(conv).model_dump(),
             "messages": messages,
             "actions": [
-                ActionResponse.model_validate(a).model_copy(update={"outcome": mask(a.outcome)})
+                ActionResponse.model_validate(a).model_copy(
+                    update={"outcome": mask(a.outcome), "resolved": approval.resolved(db, a)}
+                )
                 for a in actions_of(db, conv.id)
             ],
             "working": _running(conv.id),
@@ -450,7 +452,9 @@ def _decided(db, user, conv, body: DecisionIn | None, decide) -> StreamingRespon
     token = _occupy(db, conv)
     try:
         shown, ran = decide()
-        head = [sse("action", action_data(p)) for p in shown]
+        head = [
+            sse("action", {**action_data(p), "resolved": approval.resolved(db, p)}) for p in shown
+        ]
         if not ran:  # accepted only, waiting for an earlier step: nothing to answer about
             done = {"message_id": None, "stopped": False, "tokens_used": conv.tokens_used}
             tail = [sse("done", {**done, "tokens_estimated": conv.tokens_estimated})]

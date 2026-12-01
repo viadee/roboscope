@@ -55,9 +55,16 @@ const LOADERS: Record<string, (id: number) => Promise<{ name: string }>> = {
 }
 const names = ref<Record<string, string>>({})
 
+/** The values as they will be taken: a reference to an earlier step that has
+ *  run is replaced by the value the server resolved (never by model text). */
+const effective = computed<Record<string, unknown>>(() => ({
+  ...props.action.values,
+  ...(props.action.resolved ?? {}),
+}))
+
 // Again after an edit, so a changed id never shows the old object's name.
 watch(
-  () => props.action.values,
+  effective,
   (values) => {
     names.value = {}
     for (const [name, value] of Object.entries(values)) {
@@ -65,7 +72,7 @@ watch(
       if (load && Number.isInteger(value)) {
         load(value as number).then(
           (o) => {
-            if (props.action.values[name] === value) names.value = { ...names.value, [name]: o.name }
+            if (effective.value[name] === value) names.value = { ...names.value, [name]: o.name }
           },
           () => {}, // gone or not visible to this user: the id alone
         )
@@ -118,8 +125,16 @@ const isLong = (value: unknown) => {
 const asBlock = (value: unknown) =>
   typeof value === 'string' ? value : JSON.stringify(value, null, 2)
 
+/** An irreversible step whose target is not known yet: the earlier step it
+ *  waits for (the server refuses its approval until then), else null. */
+const waitsFor = computed<number | null>(() => {
+  if (props.action.state !== 'pending' || props.action.classification !== 'irreversible') return null
+  const open = Object.values(effective.value).map(reference).filter((r) => r !== null)
+  return open.length ? Math.min(...open.map((r) => r.from_step)) : null
+})
+
 const values = computed(() =>
-  Object.entries(props.action.values).map(([name, value]) => {
+  Object.entries(effective.value).map(([name, value]) => {
     const from = reference(value)
     const long = !from && isLong(value)
     let text = from
@@ -246,12 +261,15 @@ async function saveEdit() {
       <summary>{{ t('assistant.action.outcome') }}</summary>
       <pre>{{ action.outcome }}</pre>
     </details>
+    <p v-if="waitsFor !== null" class="pending-action__note" data-testid="assistant-action-waits">
+      {{ t('assistant.action.waitsForTarget', { step: waitsFor }) }}
+    </p>
     <div v-if="action.state === 'pending' && !editing" class="pending-action__buttons">
       <BaseButton
         type="button"
         variant="primary"
         size="sm"
-        :disabled="disabled"
+        :disabled="disabled || waitsFor !== null"
         @click="emit('approve')"
       >
         {{ t('assistant.action.approve') }}

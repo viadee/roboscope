@@ -2211,6 +2211,8 @@ export default {
       cancel: 'Abbrechen',
       invalidValue: '{name} ist kein gültiger Wert. Als JSON schreiben, z. B. 3, true oder ["a"].',
       irreversible: 'Nicht umkehrbar: wird einzeln freigegeben',
+      waitsForTarget:
+        'Übernimmt sein Ziel aus Schritt {step}: freigeben können Sie ihn, sobald Schritt {step} gelaufen ist und das Ziel hier angezeigt wird.',
       unsignedWebhook:
         'Der Webhook sendet unsigniert, bis Sie in der Webhook-Ansicht ein Signatur-Geheimnis setzen.',
       names: {
