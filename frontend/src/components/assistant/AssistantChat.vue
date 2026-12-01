@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { useAssistant } from '@/composables/useAssistant'
 
 const { t } = useI18n()
-const { current, streamState, busy, error, draft, send } = useAssistant()
+const { current, streamState, busy, error, draft, send, stop } = useAssistant()
 
 async function submit() {
   const text = draft.value.trim()
@@ -27,15 +27,19 @@ function onKeydown(e: KeyboardEvent) {
 <template>
   <section class="assistant" :aria-label="t('assistant.title')" data-testid="assistant-chat">
     <div v-if="current?.messages.length" class="assistant__log" role="log" aria-live="polite">
-      <div
-        v-for="(m, i) in current.messages"
-        :key="m.id ?? `local-${i}`"
-        class="assistant__msg"
-        :class="`assistant__msg--${m.role}`"
-      >
-        <span class="sr-only">{{ m.role === 'user' ? t('assistant.you') : t('assistant.title') }}:</span>
-        {{ m.content }}
-      </div>
+      <template v-for="(m, i) in current.messages" :key="m.id ?? `local-${i}`">
+        <div
+          v-if="m.role !== 'tool'"
+          class="assistant__msg"
+          :class="`assistant__msg--${m.role}`"
+        >
+          <span class="sr-only">{{ m.role === 'user' ? t('assistant.you') : t('assistant.title') }}:</span>
+          {{ m.content }}
+          <span v-for="c in m.tool_calls ?? []" :key="c.id" class="assistant__tool">
+            {{ t('assistant.usedTool', { name: c.name }) }}
+          </span>
+        </div>
+      </template>
     </div>
     <p v-if="streamState === 'connecting'" class="text-muted text-sm" role="status">
       {{ t('assistant.connecting') }}
@@ -53,7 +57,10 @@ function onKeydown(e: KeyboardEvent) {
         :placeholder="t('assistant.placeholder')"
         @keydown="onKeydown"
       />
-      <button type="submit" class="btn btn-primary" :disabled="busy || !draft.trim()">
+      <button v-if="busy" type="button" class="btn btn-secondary" @click="stop">
+        {{ t('assistant.stop') }}
+      </button>
+      <button v-else type="submit" class="btn btn-primary" :disabled="!draft.trim()">
         {{ t('assistant.send') }}
       </button>
     </form>
@@ -91,6 +98,11 @@ function onKeydown(e: KeyboardEvent) {
 .assistant__msg--assistant {
   align-self: flex-start;
   background: var(--color-bg, #f5f7fb);
+}
+.assistant__tool {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted, #5A6380);
 }
 .assistant__prompt {
   display: flex;

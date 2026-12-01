@@ -16,6 +16,7 @@ import {
   getConversation,
   renameConversation,
   listConversations,
+  stopAnswer,
   streamMessage,
   type Conversation,
   type ConversationSummary,
@@ -88,21 +89,45 @@ async function send(content: string): Promise<void> {
         streamState.value = 'live'
       },
       onDelta: (text) => (answer.content += text),
+      onToolCall: (call) => (answer.tool_calls = [...(answer.tool_calls ?? []), call]),
       onDone: () => (done = true),
       onError: (detail) => (error.value = detail),
     })
   } catch (e) {
     error.value = message(e)
   }
-  if (done) {
-    streamState.value = 'idle'
+  if (opened) {
+    // The server stored each completed step (answer, tool calls, results) and
+    // never a failed one: show what it kept.
+    try {
+      const stored = await getConversation(conv.id)
+      if (current.value?.id === conv.id) current.value = stored
+    } catch {
+      /* keep the streamed version */
+    }
   } else {
-    // Failed, or the stream ended without `done`: the partial answer was not
-    // stored, and neither was the question if the stream never opened.
-    streamState.value = 'error'
-    conv.messages.splice(conv.messages.length - (opened ? 1 : 2))
+    conv.messages.splice(conv.messages.length - 2) // the server refused the question
   }
+  streamState.value = done ? 'idle' : 'error'
   listConversations().then((list) => (conversations.value = list), () => {})
+}
+
+/** Ask the server to stop the running answer; its stream then ends as usual. */
+async function stop(): Promise<void> {
+  if (!hasToken() || !current.value || !busy.value) return
+  try {
+    await stopAnswer(current.value.id)
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+/** Forget the previous user's chat on logout. */
+function reset(): void {
+  available.value = false
+  conversations.value = []
+  draft.value = ''
+  startNew()
 }
 
 async function rename(id: number, title: string): Promise<void> {
@@ -132,7 +157,9 @@ export function useAssistant() {
     open,
     startNew,
     send,
+    stop,
     rename,
     remove,
+    reset,
   }
 }

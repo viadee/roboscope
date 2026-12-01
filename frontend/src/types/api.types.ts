@@ -80,6 +80,7 @@ export interface AiProviderCreateRequest {
   temperature?: number
   max_tokens?: number
   is_default?: boolean
+  supports_tools?: boolean
 }
 
 export interface AiProviderUpdateRequest {
@@ -91,6 +92,7 @@ export interface AiProviderUpdateRequest {
   temperature?: number
   max_tokens?: number
   is_default?: boolean
+  supports_tools?: boolean
 }
 
 export interface AiGenerateRequest {

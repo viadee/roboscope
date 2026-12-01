@@ -1,10 +1,19 @@
 import apiClient from './client'
 import i18n from '@/i18n'
 
+export interface ToolCall {
+  id: string
+  name: string
+  arguments: Record<string, unknown>
+}
+
+/** A `tool` message is the result of the assistant message's call `tool_call_id`. */
 export interface AssistantMessage {
   id?: number
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant' | 'tool'
   content: string
+  tool_calls?: ToolCall[] | null
+  tool_call_id?: string | null
 }
 
 export interface ConversationSummary {
@@ -40,11 +49,17 @@ export async function deleteConversation(id: number): Promise<void> {
   await apiClient.delete(`/assistant/conversations/${id}`)
 }
 
+/** Stop the running answer; the stream then ends with `done` and `stopped: true`. */
+export async function stopAnswer(id: number): Promise<void> {
+  await apiClient.post(`/assistant/conversations/${id}/stop`)
+}
+
 export interface StreamHandlers {
   /** The server accepted the message and the stream is open. */
   onOpen: () => void
   onDelta: (text: string) => void
-  onDone: (data: { message_id: number; tokens_used: number }) => void
+  onToolCall: (call: ToolCall) => void
+  onDone: (data: { message_id: number | null; tokens_used: number; stopped: boolean }) => void
   onError: (detail: string) => void
 }
 
@@ -99,6 +114,7 @@ export async function streamMessage(id: number, content: string, h: StreamHandle
       const event = /^event: (.*)$/m.exec(block)?.[1]
       const data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] ?? '{}')
       if (event === 'delta') h.onDelta(data.text)
+      else if (event === 'tool_call') h.onToolCall(data)
       else if (event === 'done') h.onDone(data)
       else if (event === 'error') h.onError(data.detail)
     }

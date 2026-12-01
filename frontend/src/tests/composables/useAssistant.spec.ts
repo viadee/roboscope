@@ -8,6 +8,7 @@ const {
   getConversation,
   renameConversation,
   deleteConversation,
+  stopAnswer,
 } = vi.hoisted(() => ({
   getFeatures: vi.fn(),
   getProviders: vi.fn(),
@@ -16,6 +17,7 @@ const {
   getConversation: vi.fn(),
   renameConversation: vi.fn(),
   deleteConversation: vi.fn(),
+  stopAnswer: vi.fn(),
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
 vi.mock('@/api/ai.api', () => ({ getProviders }))
@@ -26,6 +28,7 @@ vi.mock('@/api/assistant.api', async (orig) => ({
   getConversation,
   renameConversation,
   deleteConversation,
+  stopAnswer,
 }))
 
 import { useAssistant } from '@/composables/useAssistant'
@@ -59,6 +62,7 @@ describe('useAssistant', () => {
     getProviders.mockResolvedValue([{ id: 1, name: 'Claude' }])
     listConversations.mockResolvedValue([])
     createConversation.mockResolvedValue({ id: 7, title: '' })
+    getConversation.mockRejectedValue(new Error('not stubbed'))
     useAssistant().startNew()
   })
 
@@ -115,16 +119,84 @@ describe('useAssistant', () => {
       ['assistant', 'Three tests.'],
     ])
 
-    s.send('done', { message_id: 9, tokens_used: 5 })
+    const stored = {
+      id: 7,
+      title: 'Why did the run fail?',
+      messages: [
+        { id: 1, role: 'user', content: 'Why did the run fail?' },
+        { id: 2, role: 'assistant', content: 'Three tests.' },
+      ],
+    }
+    getConversation.mockResolvedValue(stored)
+    s.send('done', { message_id: 2, tokens_used: 5, stopped: false })
     s.close()
     await sending
     expect(a.streamState.value).toBe('idle')
     expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/assistant/conversations/7/messages')
+    expect(getConversation).toHaveBeenCalledWith(7) // the stored version replaces the streamed one
+    expect(a.current.value).toEqual(stored)
   })
 
-  it('shows the error and drops the empty answer when the turn fails', async () => {
+  it('shows a tool call on the answer while it streams', async () => {
     const s = controlledStream()
     vi.mocked(fetch).mockResolvedValue(s.response)
+    const a = useAssistant()
+    const sending = a.send('Look')
+    await flush()
+
+    s.send('tool_call', { id: 'c1', name: 'find_action', arguments: { query: 'runs' } })
+    await flush()
+    expect(a.current.value?.messages[1].tool_calls).toEqual([
+      { id: 'c1', name: 'find_action', arguments: { query: 'runs' } },
+    ])
+
+    s.send('done', { message_id: 3, tokens_used: 1, stopped: false })
+    s.close()
+    await sending
+  })
+
+  it('stops a running answer through the server, and only while one runs', async () => {
+    const s = controlledStream()
+    vi.mocked(fetch).mockResolvedValue(s.response)
+    const a = useAssistant()
+    await a.stop()
+    expect(stopAnswer).not.toHaveBeenCalled()
+
+    const sending = a.send('Long question')
+    await flush()
+    await a.stop()
+    expect(stopAnswer).toHaveBeenCalledWith(7)
+
+    s.send('done', { message_id: null, tokens_used: 0, stopped: true })
+    s.close()
+    await sending
+    expect(a.streamState.value).toBe('idle')
+  })
+
+  it('forgets the previous user on reset', async () => {
+    listConversations.mockResolvedValue([{ id: 3, title: 'Earlier' }])
+    getConversation.mockResolvedValue({ id: 3, title: 'Earlier', messages: [] })
+    const a = useAssistant()
+    await a.init()
+    await a.open(3)
+    a.draft.value = 'half typed'
+
+    a.reset()
+
+    expect(a.available.value).toBe(false)
+    expect(a.conversations.value).toEqual([])
+    expect(a.current.value).toBeNull()
+    expect(a.draft.value).toBe('')
+  })
+
+  it('shows the error and what the server kept when the turn fails', async () => {
+    const s = controlledStream()
+    vi.mocked(fetch).mockResolvedValue(s.response)
+    getConversation.mockResolvedValue({
+      id: 7,
+      title: 'hi',
+      messages: [{ id: 1, role: 'user', content: 'hi' }],
+    })
     const a = useAssistant()
     const sending = a.send('hi')
     await flush()

@@ -26,6 +26,7 @@ const form = ref<AiProviderCreateRequest>({
   temperature: 0.3,
   max_tokens: 4096,
   is_default: false,
+  supports_tools: true,
 })
 
 const providerTypes = [
@@ -86,6 +87,7 @@ function resetForm() {
     temperature: 0.3,
     max_tokens: 4096,
     is_default: false,
+    supports_tools: true,
   }
   error.value = ''
 }
@@ -106,6 +108,7 @@ function openEditDialog(provider: AiProvider) {
     temperature: provider.temperature,
     max_tokens: provider.max_tokens,
     is_default: provider.is_default,
+    supports_tools: provider.supports_tools,
   }
   error.value = ''
   showEditDialog.value = true
@@ -200,7 +203,15 @@ async function handleSetDefault(provider: AiProvider) {
           <td>
             <span class="badge badge-info">{{ p.provider_type }}</span>
           </td>
-          <td>{{ p.model_name }}</td>
+          <td>
+            {{ p.model_name }}
+            <span
+              v-if="!p.supports_tools"
+              class="badge badge-warning"
+              :title="t('ai.noToolsHint')"
+              data-testid="provider-no-tools"
+            >{{ t('ai.noTools') }}</span>
+          </td>
           <td>
             <span :class="p.has_api_key ? 'text-success' : 'text-muted'">
               {{ p.has_api_key ? '***' : '-' }}
@@ -265,6 +276,12 @@ async function handleSetDefault(provider: AiProvider) {
             {{ t('ai.setAsDefault') }}
           </label>
         </div>
+        <div class="form-group">
+          <label class="checkbox-label" :title="t('ai.noToolsHint')">
+            <input v-model="form.supports_tools" type="checkbox" />
+            {{ t('ai.supportsTools') }}
+          </label>
+        </div>
       </div>
       <template #footer>
         <BaseButton variant="secondary" @click="showAddDialog = false">{{ t('common.cancel') }}</BaseButton>
@@ -318,6 +335,12 @@ async function handleSetDefault(provider: AiProvider) {
           <label class="checkbox-label">
             <input v-model="form.is_default" type="checkbox" />
             {{ t('ai.setAsDefault') }}
+          </label>
+        </div>
+        <div class="form-group">
+          <label class="checkbox-label" :title="t('ai.noToolsHint')">
+            <input v-model="form.supports_tools" type="checkbox" />
+            {{ t('ai.supportsTools') }}
           </label>
         </div>
       </div>
@@ -412,6 +435,11 @@ async function handleSetDefault(provider: AiProvider) {
 .badge-info {
   background: var(--color-primary-bg);
   color: var(--color-primary);
+}
+
+.badge-warning {
+  background: #fff4e5;
+  color: var(--color-accent, #D4883E);
 }
 
 .badge-success {

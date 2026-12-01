@@ -13,6 +13,7 @@ const { getFeatures, getProviders, api } = vi.hoisted(() => ({
     renameConversation: vi.fn(),
     deleteConversation: vi.fn(),
     streamMessage: vi.fn(),
+    stopAnswer: vi.fn(),
   },
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
@@ -21,6 +22,7 @@ vi.mock('@/api/assistant.api', () => api)
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 import DashboardView from '@/views/DashboardView.vue'
+import { useAssistant } from '@/composables/useAssistant'
 
 async function mountDashboard() {
   const w = mount(DashboardView, {
@@ -114,5 +116,54 @@ describe('start page with the assistant', () => {
     await flushPromises()
     expect(api.deleteConversation).toHaveBeenCalledWith(3)
     expect(w.find('[data-testid="conversation-open-3"]').exists()).toBe(false)
+  })
+})
+
+describe('the assistant chat during and after a turn', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(localStorage.getItem).mockReturnValue('tok')
+    getFeatures.mockResolvedValue({ flags: { assistant: true }, locked: {} })
+    getProviders.mockResolvedValue([{ id: 1 }])
+    api.listConversations.mockResolvedValue([{ id: 3, title: 'Earlier' }])
+    useAssistant().reset() // the composable is a singleton
+  })
+
+  it('names the tools used and hides their raw results', async () => {
+    api.getConversation.mockResolvedValue({
+      id: 3,
+      title: 'Earlier',
+      messages: [
+        { id: 1, role: 'user', content: 'Look' },
+        { id: 2, role: 'assistant', content: '', tool_calls: [{ id: 'c1', name: 'echo', arguments: {} }] },
+        { id: 3, role: 'tool', content: 'RAW RESULT', tool_call_id: 'c1' },
+        { id: 4, role: 'assistant', content: 'Found it.' },
+      ],
+    })
+    const w = await mountDashboard()
+    await w.find('[data-testid="conversation-open-3"]').trigger('click')
+    await flushPromises()
+    const chat = w.find('[data-testid="assistant-chat"]').text()
+    expect(chat).toContain('Used tool: echo')
+    expect(chat).toContain('Found it.')
+    expect(chat).not.toContain('RAW RESULT')
+  })
+
+  it('offers stop instead of send while an answer runs', async () => {
+    api.createConversation.mockResolvedValue({ id: 7, title: '' })
+    api.streamMessage.mockImplementation((_id: number, _c: string, h: { onOpen: () => void }) => {
+      h.onOpen()
+      return new Promise(() => {}) // the answer keeps running
+    })
+    api.stopAnswer.mockResolvedValue(undefined)
+    const w = await mountDashboard()
+    await w.find('#assistant-input').setValue('A long question')
+    await w.find('form.assistant__prompt').trigger('submit')
+    await flushPromises()
+
+    const stop = w.find('form.assistant__prompt button')
+    expect(stop.text()).toBe('Stop')
+    await stop.trigger('click')
+    expect(api.stopAnswer).toHaveBeenCalledWith(7)
   })
 })

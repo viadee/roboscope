@@ -486,6 +486,8 @@ export interface AiProvider {
   temperature: number
   max_tokens: number
   is_default: boolean
+  /** The model can call tools, so it can drive the assistant. */
+  supports_tools: boolean
   created_by: number
   created_at: string
   updated_at: string
