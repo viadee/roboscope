@@ -393,7 +393,9 @@ def test_a_reference_cannot_smuggle_a_value_into_a_path(client, standin, admin_u
         "name": "POST /repos/{repo_id}/sync",
         "params": {"repo_id": {"from_step": 1, "field": "local_path"}},
     }
-    cid, steps = propose_plan(client, standin, admin_user, add_repo("x%2F..%2Fauth"), sync, run_of(1))
+    cid, steps = propose_plan(
+        client, standin, admin_user, add_repo("x%2F..%2Fauth"), sync, run_of(1)
+    )
     standin.replies = [[{"text": "Step 2 failed."}]]
 
     approve_plan(client, admin_user, cid, steps[0]["plan_id"])
@@ -481,6 +483,33 @@ def test_nothing_is_approved_while_a_turn_runs_in_the_conversation(
     # Free again once the turn ended.
     standin.replies = [[{"text": "ok"}]]
     assert approve_plan(client, editor, cid, steps[0]["plan_id"])[0] == 200
+
+
+def test_a_turn_that_outlasts_any_time_lease_still_holds_its_conversation(
+    client, standin, editor, monkeypatch
+):
+    """Regression (chat-first review): the lease was 15 minutes, a turn can last
+    about 20 (10 model calls of up to 120 s each); after it, a second tab took
+    the conversation. Here every time lease has run out at once."""
+    from src.assistant import router
+
+    monkeypatch.setattr(router, "BUSY_LEASE", 0, raising=False)
+    cid, steps = propose_plan(client, standin, editor, add_repo(), run_of(1))
+    seen = {}
+
+    def meanwhile():
+        h = auth_header(editor)
+        seen["say"] = client.post(
+            f"{URL}/{cid}/messages", json={"content": "hi"}, headers=h
+        ).status_code
+        seen["working"] = client.get(f"{URL}/{cid}", headers=h).json()["working"]
+        seen["delete"] = client.delete(f"{URL}/{cid}", headers=h).status_code
+
+    standin.replies = [[meanwhile, {"text": "still answering"}]]
+    say(client, editor, cid, "what is the plan?")
+
+    assert seen == {"say": 409, "working": True, "delete": 409}
+    assert client.delete(f"{URL}/{cid}", headers=auth_header(editor)).status_code == 204
 
 
 def test_an_action_left_running_by_a_crash_becomes_failed_and_is_never_rerun(
@@ -574,7 +603,10 @@ def test_a_later_step_takes_the_real_value_and_never_a_secret(
             "irreversible",
         ),
         (
-            {"name": "PATCH /environments/{env_id}", "params": {"env_id": 1, "extra_index_url": "h"}},
+            {
+                "name": "PATCH /environments/{env_id}",
+                "params": {"env_id": 1, "extra_index_url": "h"},
+            },
             "irreversible",
         ),
         (add_repo(), "change"),
@@ -598,9 +630,7 @@ def test_a_value_that_points_at_a_host_makes_the_step_irreversible(
     assert (first == "pending") == (kind == "irreversible")
 
 
-def test_editing_in_an_index_url_makes_the_pending_step_irreversible(
-    client, standin, admin_user
-):
+def test_editing_in_an_index_url_makes_the_pending_step_irreversible(client, standin, admin_user):
     env = {"name": "POST /environments", "params": {"name": "e"}}
     cid, [shown, _] = propose_plan(client, standin, admin_user, env, add_repo("other"))
 

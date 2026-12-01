@@ -168,9 +168,11 @@ def continuations(client, db_session, monkeypatch):
 
 
 def settle():
-    """Wait for every continuation scheduled so far."""
-    for future in list(operations.inflight):
-        future.result(timeout=20)
+    """Wait for every continuation scheduled so far, and those they schedule (one
+    that waited for a busy conversation runs again when it is freed)."""
+    while operations.inflight:
+        for future in list(operations.inflight):
+            future.result(timeout=20)
 
 
 def end_run(db_session, run_id: int, status: str = "passed", output_dir: str | None = None):

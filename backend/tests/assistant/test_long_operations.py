@@ -115,6 +115,36 @@ def test_a_started_run_ends_the_turn_and_the_conversation_waits_for_it(
     assert conversation(client, runner_user, cid)["messages"][-1]["content"] == "Passed."
 
 
+def test_a_continuation_waits_for_a_running_turn_without_holding_a_thread(
+    client, standin, runner_user, repo, db_session
+):
+    """Regression (chat-first review): a continuation busy-polled a thread of
+    the shared pool for up to the lease while a turn ran; enough of them starve
+    every request. It now returns at once and runs again when the turn ends."""
+    import concurrent.futures
+
+    cid, action = started_run(client, standin, runner_user, repo)
+    run = db_session.get(ExecutionRun, int(action["operation"][4:]))
+    seen = {}
+
+    def meanwhile():  # the run ends while the user's turn runs
+        run.status = "passed"
+        db_session.flush()
+        operations.ended(key_of(db_session, action), {"status": "passed"})
+        pending = list(operations.inflight)
+        _, waiting = concurrent.futures.wait(pending, timeout=2)
+        seen["threads held"] = len(waiting)
+
+    standin.replies = [[meanwhile, {"text": "Still running."}], [{"text": "Passed."}]]
+    say(client, runner_user, cid, "how is it going?")
+    settle()
+
+    assert seen == {"threads held": 0}
+    conv = conversation(client, runner_user, cid)
+    assert conv["actions"][0]["state"] == "executed"
+    assert conv["messages"][-1]["content"] == "Passed."  # continued after the turn
+
+
 def test_the_end_of_the_run_starts_a_turn_with_its_result(
     client, standin, runner_user, repo, db_session
 ):
@@ -472,7 +502,9 @@ def test_an_action_that_dispatches_several_tasks_ends_with_all_of_them_and_fails
 
     monkeypatch.setattr(env_router, "_is_docker_available", lambda: False)
     monkeypatch.setattr(
-        tasks, "create_venv", operations.finishes("environment")(lambda env_id: {"status": "success"})
+        tasks,
+        "create_venv",
+        operations.finishes("environment")(lambda env_id: {"status": "success"}),
     )
 
     def install(env_id, package_name, version=None):

@@ -207,7 +207,10 @@ def test_what_the_chat_may_not_do_is_found_with_the_view_it_lives_in(client, sta
         act("n", "describe_action", name="POST /assistant/conversations"),  # no view
     )
 
-    assert "/webhooks/tokens: API tokens are credentials; not available in the chat; open /settings" in out["f"]
+    assert (
+        "/webhooks/tokens: API tokens are credentials; not available in the chat; open /settings"
+        in out["f"]
+    )
     assert out["a"] == (
         "Error: POST /webhooks/tokens is not available in the chat (API tokens are "
         "credentials); open /settings"
@@ -222,9 +225,19 @@ def test_every_view_named_for_an_excluded_action_is_a_view_of_the_application():
     routes = set(actions.EXCLUDED_VIEWS.values()) | {
         route for _, route in actions.EXCLUDED_AREAS.values()
     }
-    known = {"/settings", "/repos", "/runs", "/environments", "/explorer", "/stats",
-             "/admin/teams", "/admin/identity-providers", "/admin/emergency-bypass",
-             "/recordings/new", None}  # fmt: skip  (frontend/src/router/index.ts)
+    known = {
+        "/settings",
+        "/repos",
+        "/runs",
+        "/environments",
+        "/explorer",
+        "/stats",
+        "/admin/teams",
+        "/admin/identity-providers",
+        "/admin/emergency-bypass",
+        "/recordings/new",
+        None,
+    }  # fmt: skip  (frontend/src/router/index.ts)
     assert routes <= known
     assert set(actions.EXCLUDED_VIEWS) <= {
         n for n, kind in actions.CLASSIFICATION.items() if kind == actions.EXCLUDED

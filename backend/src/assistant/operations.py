@@ -22,8 +22,9 @@ task worker after each task, however it ended. `ended` only reads which
 conversations wait, then hands each over to a thread of the event loop's thread
 pool (`schedule`), like a request's: never the task worker, which would hold
 every run and build of every user for the length of a model call. There
-`continue_after` takes the conversation's lease (waiting while a turn of the
-user runs), reads the outcome as the conversation's owner with their rights at
+`continue_after` takes the conversation's lease (while a turn of the user runs,
+it returns at once and is scheduled again when that turn ends, so no thread
+waits), reads the outcome as the conversation's owner with their rights at
 that moment (for a run its failure digest, never raw output), records it, runs
 the plan's next steps, and runs a turn with it. If the owner lost the chat
 meanwhile, it stops and the conversation says why.
@@ -117,6 +118,8 @@ def track(sent: Sent) -> None:
         for tag in [t for t, s in _groups.items() if now - s.at > KEEP]:
             del _groups[tag]
         _groups[sent.tag] = sent
+
+
 # Continuations scheduled and not finished (tests wait for them).
 inflight: set = set()
 
@@ -269,7 +272,11 @@ def notify(conversation_id: int, state: str) -> None:
 def continue_after(conversation_id: int, key: str, results: Results) -> None:
     from src.assistant import router
 
-    router.occupy_when_free(conversation_id)  # one turn at a time, also of two operations
+    # One turn at a time, also of two operations. While a turn runs it returns
+    # at once and runs again when that turn frees the conversation: no thread waits.
+    token = router.occupy_or_defer(conversation_id, key, results)
+    if token is None:
+        return
     try:
         with SessionLocal() as db:
             try:
@@ -283,7 +290,7 @@ def continue_after(conversation_id: int, key: str, results: Results) -> None:
                 )
                 _crashed(db, conversation_id, key)
     finally:
-        router._free(conversation_id)
+        router._free(conversation_id, token)
         notify(conversation_id, "idle")
 
 

@@ -8,7 +8,7 @@ other user, administrators included, gets 404.
 
 import logging
 import threading
-import time
+import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
 from itertools import chain
@@ -115,50 +115,74 @@ def _own_conversation(db: Session, user: User, conversation_id: int) -> Conversa
     return conv
 
 
-# Conversations with a running turn or execution, and since when: one at a time.
+# Conversations with a running turn or execution, by the holder's token: one at
+# a time. Held until the holder frees it, however long a turn takes, never by a
+# clock: a stream frees it when it ends, or when its generator is collected
+# without having run (`_while_occupied`).
 # ponytail: in-process, like `stop_requested`; a shared store if the backend
-# ever runs more than one worker process. A lease, so a stream whose generator
-# never started cannot block its conversation for good.
-_busy: dict[int, float] = {}
+# ever runs more than one worker process.
+_busy: dict[int, object] = {}
 _busy_lock = threading.Lock()
-BUSY_LEASE = 15 * 60  # seconds, longer than any turn
+# Continuations that found their conversation busy, by conversation: run again
+# when it is freed. They hold no thread while they wait (`occupy_or_defer`).
+_deferred: dict[int, list[tuple]] = {}
 
 
 def _running(conversation_id: int) -> bool:
-    return time.monotonic() - _busy.get(conversation_id, float("-inf")) < BUSY_LEASE
+    return conversation_id in _busy
 
 
-def _occupy(db: Session, conv: Conversation) -> None:
+def _take(conversation_id: int) -> object | None:
+    """The conversation's lease, or None while it is held. Call under `_busy_lock`."""
+    if conversation_id in _busy:
+        return None
+    token = _busy[conversation_id] = object()
+    return token
+
+
+def _occupy(db: Session, conv: Conversation) -> object:
     """409 while the conversation has a running turn or execution; otherwise
-    hold it until `_free`."""
+    hold it until `_free` with the token returned."""
     with _busy_lock:
-        if _running(conv.id):
-            raise HTTPException(
-                status_code=409,
-                detail="The assistant is still working in this conversation. Wait until it "
-                "has finished, or stop it.",
-            )
-        _busy[conv.id] = time.monotonic()
+        token = _take(conv.id)
+    if token is None:
+        raise HTTPException(
+            status_code=409,
+            detail="The assistant is still working in this conversation. Wait until it "
+            "has finished, or stop it.",
+        )
     try:
         approval.recover(db, conv)  # nothing runs now: an action still executing was a crash's
     except BaseException:
-        _free(conv.id)
+        _free(conv.id, token)
         raise
+    return token
 
 
-def _free(conversation_id: int) -> None:
-    _busy.pop(conversation_id, None)
+def _free(conversation_id: int, token: object) -> None:
+    """Release the lease if `token` still holds it; continuations that waited
+    for it are scheduled again."""
+    from src.assistant import operations
+
+    with _busy_lock:
+        if _busy.get(conversation_id) is not token:
+            return
+        del _busy[conversation_id]
+        waiting = _deferred.pop(conversation_id, [])
+    for args in waiting:
+        operations.schedule(conversation_id, *args)
 
 
-def occupy_when_free(conversation_id: int) -> None:
-    """Hold the conversation like `_occupy`, waiting while a turn runs in it
-    rather than refusing: a continuation after a long operation (`operations`)."""
-    while True:
-        with _busy_lock:
-            if not _running(conversation_id):
-                _busy[conversation_id] = time.monotonic()
-                return
-        time.sleep(0.2)  # ponytail: polls; a condition variable if it ever matters
+def occupy_or_defer(conversation_id: int, *args) -> object | None:
+    """Hold the conversation for a continuation after a long operation
+    (`operations`), or, while a turn runs in it, None: the continuation is kept
+    with `args` and scheduled again when the turn frees it, so a waiting
+    continuation holds no thread of the shared pool."""
+    with _busy_lock:
+        token = _take(conversation_id)
+        if token is None:
+            _deferred.setdefault(conversation_id, []).append(args)
+    return token
 
 
 def refusal(db: Session, user: User, conv: Conversation) -> str | None:
@@ -177,18 +201,26 @@ def refusal(db: Session, user: User, conv: Conversation) -> str | None:
 
 @contextmanager
 def _occupied(db: Session, conv: Conversation) -> Iterator[None]:
-    _occupy(db, conv)
+    token = _occupy(db, conv)
     try:
         yield
     finally:
-        _free(conv.id)
+        _free(conv.id, token)
 
 
-def _while_occupied(conversation_id: int, events: Iterator[str]) -> Iterator[str]:
-    try:
-        yield from events
-    finally:
-        _free(conversation_id)
+def _while_occupied(conversation_id: int, token: object, events: Iterator[str]) -> Iterator[str]:
+    """The stream holding the lease: freed when it ends, or, if it never ran
+    (the client left before), when the generator is collected."""
+
+    def stream() -> Iterator[str]:
+        try:
+            yield from events
+        finally:
+            _free(conversation_id, token)
+
+    out = stream()
+    weakref.finalize(out, _free, conversation_id, token)
+    return out
 
 
 @router.get("/conversations", response_model=list[ConversationSummary])
@@ -265,12 +297,22 @@ def rename_conversation(
 def delete_conversation(
     conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> Response:
+    """409 while a turn or an execution runs in it, like any other change."""
     conv = _own_conversation(db, user, conversation_id)
-    # Explicit: SQLite enforces ON DELETE CASCADE only with the foreign_keys pragma.
-    db.execute(delete(Message).where(Message.conversation_id == conv.id))
-    db.execute(delete(PendingAction).where(PendingAction.conversation_id == conv.id))
-    db.delete(conv)
-    db.commit()
+    with _busy_lock:
+        token = _take(conv.id)
+    if token is None:
+        raise HTTPException(
+            status_code=409, detail="The assistant is still working in this conversation."
+        )
+    try:
+        # Explicit: SQLite enforces ON DELETE CASCADE only with the foreign_keys pragma.
+        db.execute(delete(Message).where(Message.conversation_id == conv.id))
+        db.execute(delete(PendingAction).where(PendingAction.conversation_id == conv.id))
+        db.delete(conv)
+        db.commit()
+    finally:
+        _free(conv.id, token)
     return Response(status_code=204)
 
 
@@ -288,7 +330,7 @@ def post_message(
     provider = _tool_provider(db)
     if over := budget.reached(db, conv):  # refused before the question is stored
         return _stream(iter([sse("error", over)]))
-    _occupy(db, conv)
+    token = _occupy(db, conv)
     try:
         db.add(Message(conversation_id=conv.id, role="user", content=body.content))
         conv.title = conv.title or body.content[:200]
@@ -297,9 +339,10 @@ def post_message(
         conv.updated_at = func.now()
         db.commit()
     except BaseException:
-        _free(conv.id)
+        _free(conv.id, token)
         raise
-    return _stream(_while_occupied(conv.id, _turn(db, user, conv, provider, body.locale)))
+    turn = _turn(db, user, conv, provider, body.locale)
+    return _stream(_while_occupied(conv.id, token, turn))
 
 
 def chat_provider(db: Session) -> AiProvider | None:
@@ -394,7 +437,7 @@ def approve_plan(
 
 
 def _decided(db, user, conv, body: DecisionIn | None, decide) -> StreamingResponse:
-    _occupy(db, conv)
+    token = _occupy(db, conv)
     try:
         shown, ran = decide()
         head = [sse("action", action_data(p)) for p in shown]
@@ -412,9 +455,9 @@ def _decided(db, user, conv, body: DecisionIn | None, decide) -> StreamingRespon
                 db.commit()
                 tail = _turn(db, user, conv, provider, body.locale if body else None)
     except BaseException:
-        _free(conv.id)
+        _free(conv.id, token)
         raise
-    return _stream(_while_occupied(conv.id, chain(head, tail)))
+    return _stream(_while_occupied(conv.id, token, chain(head, tail)))
 
 
 @router.post(
