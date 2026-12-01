@@ -46,8 +46,34 @@ class ConversationSummary(BaseModel):
     updated_at: datetime
 
 
+class ActionResponse(BaseModel):
+    """A changing action the assistant proposed, and what became of it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tool_call_id: str  # the assistant's call that proposed it
+    action: str  # "POST /runs"
+    values: dict
+    classification: str  # change, irreversible
+    state: str  # pending, approved (executing), executed, failed, declined
+    status_code: int | None
+    outcome: str | None  # the application's answer, once executed or failed
+    created_at: datetime
+    updated_at: datetime
+
+
+class DecisionIn(BaseModel):
+    """Approving takes no values: what runs is what was stored and shown."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    locale: str | None = Field(None, max_length=10)  # the language of the continued answer
+
+
 class ConversationResponse(ConversationSummary):
     messages: list[MessageResponse]
+    actions: list[ActionResponse] = []
 
 
 class UsageRow(BaseModel):

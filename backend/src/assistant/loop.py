@@ -3,7 +3,9 @@ back to it, until it answers without a call (ADR-0006).
 
 A turn yields server-sent events: `delta` `{text}` per piece of answer;
 `tool_call` `{id, name, arguments}` and `tool_result` `{id, name, content}` per
-call; then `done` `{message_id, tokens_used, tokens_estimated, stopped}`. A reached
+call, followed by `action` `{ActionResponse}` when the call proposed a changing
+action (the turn then ends after that step); then
+`done` `{message_id, tokens_used, tokens_estimated, stopped}`. A reached
 budget ends the turn before the next model call with `error`
 `{budget, limit, detail}` (see `budget`). Each completed step (an
 answer with its calls and their results) is stored as it completes, so a failed
@@ -20,8 +22,9 @@ from sqlalchemy.orm import Session
 
 from src.ai.models import AiProvider
 from src.assistant import budget
-from src.assistant.models import Conversation, Message
+from src.assistant.models import Conversation, Message, PendingAction
 from src.assistant.providers import stream_reply
+from src.assistant.schemas import ActionResponse
 from src.assistant.tools import TOOLS, ToolContext
 
 logger = logging.getLogger("roboscope.assistant")
@@ -46,6 +49,20 @@ stop_requested: set[int] = set()
 
 def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def action_data(pending: PendingAction) -> dict:
+    return ActionResponse.model_validate(pending).model_dump(mode="json")
+
+
+def actions_of(db: Session, conversation_id: int) -> list[PendingAction]:
+    return list(
+        db.scalars(
+            select(PendingAction)
+            .where(PendingAction.conversation_id == conversation_id)
+            .order_by(PendingAction.id)
+        )
+    )
 
 
 def messages_of(db: Session, conversation_id: int) -> list[Message]:
@@ -105,6 +122,9 @@ def run_turn(
                 )
             )
             yield sse("tool_result", {"id": call["id"], "name": call["name"], "content": content})
+            for pending in ctx.proposed:
+                if pending.tool_call_id == call["id"]:
+                    yield sse("action", action_data(pending))
         # Added only after the tools ran: a tool sharing this session may commit
         # or roll back, and must neither store a call without its result nor
         # discard the step.
@@ -119,7 +139,9 @@ def run_turn(
         db.add_all(results)
         budget.count(db, conv, tokens, estimated=not reported)
         db.commit()
-        if stopped or not calls:
+        # A proposed change ends the turn: the model waits for the user's decision,
+        # and the approval continues the conversation with the outcome.
+        if stopped or not calls or ctx.proposed:
             yield sse(
                 "done",
                 {
@@ -143,6 +165,7 @@ def _run_tool(call: dict, ctx: ToolContext) -> str:
     tool = TOOLS.get(call["name"])
     if tool is None:
         return f"Error: there is no tool named '{call['name']}'"
+    ctx.call_id = call["id"]
     try:
         result = tool.run(call["arguments"], ctx)
     except Exception as e:

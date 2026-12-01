@@ -8,7 +8,7 @@ the model sees; it does not end the turn.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -24,6 +24,10 @@ class ToolContext:
     db: Session
     user: User
     conversation: Conversation
+    call_id: str = ""  # the tool call being run
+    # Changing actions proposed in this turn (`approval.propose`): the turn ends
+    # after the step that proposed one.
+    proposed: list = field(default_factory=list)
 
 
 @dataclass

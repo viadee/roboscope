@@ -7,7 +7,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, select
 
-from src.assistant.models import Conversation, Message
+from src.assistant.models import Conversation, Message, PendingAction
 from src.database import get_sync_session
 from src.execution.models import ExecutionRun
 from src.reports.models import Report, TestResult
@@ -114,6 +114,9 @@ def enforce_retention(dry_run: bool = False) -> dict:
 
             # Explicit: SQLite enforces ON DELETE CASCADE only with the foreign_keys pragma.
             session.execute(delete(Message).where(Message.conversation_id.in_(old_conversations)))
+            session.execute(
+                delete(PendingAction).where(PendingAction.conversation_id.in_(old_conversations))
+            )
             session.execute(delete(Conversation).where(Conversation.id.in_(old_conversations)))
 
             session.commit()

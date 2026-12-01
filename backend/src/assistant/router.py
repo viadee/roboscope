@@ -7,23 +7,37 @@ other user, administrators included, gets 404.
 """
 
 import logging
+from collections.abc import Iterator
+from itertools import chain
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
 
+from src.ai.models import AiProvider
 from src.ai.router import _resolve_provider
 from src.assistant import (
     actions,  # noqa: F401  (registers the action tools)
+    approval,
     budget,
 )
-from src.assistant.loop import SYSTEM_PROMPT, messages_of, run_turn, sse, stop_requested
-from src.assistant.models import Conversation, Message, UsageDay
+from src.assistant.loop import (
+    SYSTEM_PROMPT,
+    action_data,
+    actions_of,
+    messages_of,
+    run_turn,
+    sse,
+    stop_requested,
+)
+from src.assistant.models import Conversation, Message, PendingAction, UsageDay
 from src.assistant.schemas import (
+    ActionResponse,
     ConversationRename,
     ConversationResponse,
     ConversationSummary,
+    DecisionIn,
     MessageIn,
     UsageRow,
 )
@@ -113,6 +127,7 @@ def get_conversation(
         {
             **ConversationSummary.model_validate(conv).model_dump(),
             "messages": messages_of(db, conv.id),
+            "actions": actions_of(db, conv.id),
         }
     )
 
@@ -138,6 +153,7 @@ def delete_conversation(
     conv = _own_conversation(db, user, conversation_id)
     # Explicit: SQLite enforces ON DELETE CASCADE only with the foreign_keys pragma.
     db.execute(delete(Message).where(Message.conversation_id == conv.id))
+    db.execute(delete(PendingAction).where(PendingAction.conversation_id == conv.id))
     db.delete(conv)
     db.commit()
     return Response(status_code=204)
@@ -154,6 +170,18 @@ def post_message(
     `error` `{detail}` last. Completed steps stay stored; the failed one does not.
     """
     conv = _own_conversation(db, user, conversation_id)
+    provider = _tool_provider(db)
+    if over := budget.reached(db, conv):  # refused before the question is stored
+        return _stream(iter([sse("error", over)]))
+    db.add(Message(conversation_id=conv.id, role="user", content=body.content))
+    conv.title = conv.title or body.content[:200]
+    conv.provider_name = provider.name
+    conv.updated_at = func.now()
+    db.commit()
+    return _stream(_turn(db, user, conv, provider, body.locale))
+
+
+def _tool_provider(db: Session) -> AiProvider:
     provider = _resolve_provider(db, None)  # 400 when none is configured
     if not provider.supports_tools:
         raise HTTPException(
@@ -161,34 +189,74 @@ def post_message(
             detail=f"The provider '{provider.name}' cannot call tools, so it cannot drive "
             "the assistant. Choose a model with tool calling in the AI provider settings.",
         )
+    return provider
+
+
+def _stream(events: Iterator[str]) -> StreamingResponse:
     headers = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
-    if over := budget.reached(db, conv):  # refused before the question is stored
-        return StreamingResponse(
-            iter([sse("error", over)]), media_type="text/event-stream", headers=headers
-        )
-    db.add(Message(conversation_id=conv.id, role="user", content=body.content))
-    conv.title = conv.title or body.content[:200]
-    conv.provider_name = provider.name
-    conv.updated_at = func.now()
-    db.commit()
+    return StreamingResponse(events, media_type="text/event-stream", headers=headers)
+
+
+def _turn(
+    db: Session, user: User, conv: Conversation, provider: AiProvider, locale: str | None
+) -> Iterator[str]:
     stop_requested.discard(conv.id)
-    system = _system_prompt(body.locale)
     ctx = ToolContext(db=db, user=user, conversation=conv)
+    try:
+        yield from run_turn(db, conv, provider, _system_prompt(locale), ctx)
+    except (RuntimeError, ValueError) as e:
+        db.rollback()
+        yield sse("error", {"detail": str(e)})
+    except Exception:
+        db.rollback()
+        logger.exception("Assistant turn failed in conversation %s", conv.id)
+        yield sse("error", {"detail": "The assistant failed to answer."})
+    finally:
+        stop_requested.discard(conv.id)
 
-    def turn():
-        try:
-            yield from run_turn(db, conv, provider, system, ctx)
-        except (RuntimeError, ValueError) as e:
-            db.rollback()
-            yield sse("error", {"detail": str(e)})
-        except Exception:
-            db.rollback()
-            logger.exception("Assistant turn failed in conversation %s", conv.id)
-            yield sse("error", {"detail": "The assistant failed to answer."})
-        finally:
-            stop_requested.discard(conv.id)
 
-    return StreamingResponse(turn(), media_type="text/event-stream", headers=headers)
+@router.post("/conversations/{conversation_id}/actions/{action_id}/approve")
+def approve_action(
+    conversation_id: int,
+    action_id: int,
+    request: Request,
+    body: DecisionIn | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    """Execute a pending action as its conversation's owner, then continue the
+    conversation with the outcome. Streams `action` `{ActionResponse}` (executed
+    or failed), then the continued turn's events (see `loop`).
+
+    The action runs here, inside this request, before the stream starts: the
+    in-process call needs this request's event loop (`actions._request`).
+    """
+    conv = _own_conversation(db, user, conversation_id)
+    pending = approval.decide(db, request, user, conv, action_id, approve=True)
+    head = iter([sse("action", action_data(pending))])
+    try:
+        provider = _tool_provider(db)
+    except HTTPException as e:  # executed; only the answer about it is not possible
+        return _stream(chain(head, [sse("error", {"detail": e.detail})]))
+    conv.provider_name = provider.name
+    db.commit()
+    return _stream(chain(head, _turn(db, user, conv, provider, body.locale if body else None)))
+
+
+@router.post(
+    "/conversations/{conversation_id}/actions/{action_id}/decline", response_model=ActionResponse
+)
+def decline_action(
+    conversation_id: int,
+    action_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> PendingAction:
+    """Decline a pending action. The model reads it as declined, with the
+    instruction to stop that path, at the conversation's next turn."""
+    conv = _own_conversation(db, user, conversation_id)
+    return approval.decide(db, request, user, conv, action_id, approve=False)
 
 
 @router.post("/conversations/{conversation_id}/stop", status_code=204)

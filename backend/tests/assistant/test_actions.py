@@ -84,11 +84,12 @@ def test_sensitive_areas_are_left_out(path):
     assert actions.excluded_area(path)
 
 
-def test_only_reading_endpoints_are_in_the_catalog():
+def test_the_catalog_holds_reading_endpoints_and_the_proposable_changes():
     catalog = actions.catalog()
     assert catalog, "the catalog is empty"
-    assert all(actions.CLASSIFICATION[name] == actions.READ for name in catalog)
-    assert all(name.startswith("GET ") for name in catalog)
+    changing = {n for n in catalog if actions.CLASSIFICATION[n] != actions.READ}
+    assert changing == actions.PROPOSABLE
+    assert all(name.startswith("GET ") for name in set(catalog) - changing)
 
 
 # --- Through the chat ---
@@ -183,7 +184,9 @@ def test_feature_flags_bind_the_assistant_like_the_endpoint(
     assert direct.json()["detail"] in out["c"]
 
 
-def test_a_changing_action_is_not_callable(client, standin, admin_user, db_session):
+def test_a_changing_action_outside_the_proposable_ones_is_not_callable(
+    client, standin, admin_user, db_session
+):
     repo = Repository(name="r", repo_type="local", local_path="/tmp/r", created_by=admin_user.id)
     db_session.add(repo)
     db_session.flush()
@@ -192,16 +195,24 @@ def test_a_changing_action_is_not_callable(client, standin, admin_user, db_sessi
         client,
         standin,
         admin_user,
-        act("c", "call_action", name="POST /runs", params={"repository_id": repo.id}),
+        act("c", "call_action", name="POST /repos/{repo_id}/sync", params={"repo_id": repo.id}),
         act("d", "describe_action", name="DELETE /repos/{repo_id}"),
-        act("f", "find_action", query="start run delete repository"),
+        act("f", "find_action", query="sync delete repository"),
     )
 
-    assert out["c"].startswith("Error: there is no action named 'POST /runs'")
+    assert out["c"].startswith("Error: there is no action named 'POST /repos/{repo_id}/sync'")
     assert out["d"].startswith("Error: there is no action")
     assert "POST " not in out["f"] and "DELETE " not in out["f"]
     assert db_session.query(ExecutionRun).count() == 0
     assert db_session.get(Repository, repo.id) is not None
+
+
+def test_starting_a_run_is_described_with_its_body_and_the_approval(client, standin, admin_user):
+    out = ask(client, standin, admin_user, act("d", "describe_action", name="POST /runs"))
+
+    assert "waits for the user's approval" in out["d"]
+    assert "- target_path (body, string, required)" in out["d"]
+    assert "- run_type (body, single | folder | batch | scheduled, optional)" in out["d"]
 
 
 def test_excluded_actions_are_not_callable_under_any_spelling(client, standin, admin_user):

@@ -213,7 +213,7 @@ def test_only_administrators_see_usage(client, viewer_user, standin):
 def test_the_retention_job_removes_conversations_older_than_the_setting(
     client, db_session, admin_user, standin
 ):
-    from src.assistant.models import Conversation, Message
+    from src.assistant.models import Conversation, Message, PendingAction
     from src.audit.retention import enforce_retention
 
     _setting(db_session, "report_retention_days", "30")
@@ -225,6 +225,15 @@ def test_the_retention_job_removes_conversations_older_than_the_setting(
     db_session.get(Conversation, old).updated_at = datetime.now(UTC).replace(
         tzinfo=None
     ) - timedelta(days=31)
+    db_session.add(
+        PendingAction(
+            conversation_id=old,
+            tool_call_id="c",
+            action="POST /runs",
+            values={},
+            classification="change",
+        )
+    )
     db_session.flush()
 
     with patch("src.audit.retention.get_sync_session") as session:
@@ -238,3 +247,4 @@ def test_the_retention_job_removes_conversations_older_than_the_setting(
         recent
     ]
     assert db_session.query(Message).filter_by(conversation_id=old).count() == 0
+    assert db_session.query(PendingAction).filter_by(conversation_id=old).count() == 0

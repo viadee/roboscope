@@ -44,6 +44,30 @@ class Message(Base, TimestampMixin):
     tool_call_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
+class PendingAction(Base, TimestampMixin):
+    """A changing action the model proposed, waiting for its user (ADR-0007).
+
+    It executes only through the approval endpoint, as the conversation's owner,
+    built from `values` as stored here: never from anything the model sends later.
+    State: pending, then approved (claimed, executing), then executed or failed;
+    or pending, then declined. `outcome` is the application's answer.
+    """
+
+    __tablename__ = "assistant_actions"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("assistant_conversations.id", ondelete="CASCADE"), index=True
+    )
+    tool_call_id: Mapped[str] = mapped_column(String(100))  # the call that proposed it
+    action: Mapped[str] = mapped_column(String(200))  # "POST /runs"
+    values: Mapped[dict] = mapped_column(JSON)  # parameters by name: path, query, body
+    classification: Mapped[str] = mapped_column(String(20))
+    state: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class UsageDay(Base):
     """Tokens one user's conversations used on one UTC day. Holds no content and
     outlives deleted conversations, so deleting one does not refill the budget."""
