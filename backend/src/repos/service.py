@@ -24,6 +24,15 @@ def in_workspace(local_path: str) -> bool:
     return path != ws and path.is_relative_to(ws)
 
 
+def workspace_folder_taken(db: Session, name: str) -> bool:
+    """True when a repository already uses the workspace folder a Git repository
+    named `name` would be cloned into (a renamed one keeps its folder). Compared
+    case-insensitively: one folder on macOS and Windows."""
+    target = str(Path(settings.WORKSPACE_DIR) / name).lower()
+    paths = db.scalars(select(Repository.local_path))
+    return any(str(Path(p)).lower() == target for p in paths if p)
+
+
 def list_repositories(
     db: Session, user_id: int | None = None, is_admin: bool = False
 ) -> list[Repository]:

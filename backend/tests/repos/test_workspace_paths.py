@@ -28,7 +28,7 @@ def workspace(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "name",
-    ["/srv/roboscope/data", "../x", "..", ".", "a/b", "a\\b", ".branch-runs", "x\x00y", " "],
+    ["/srv/roboscope/data", "../x", "..", ".", "a/b", "a\\b", ".branch-runs", "x\x00y", " ", "a*b", "a?b", "a<b", "a|b", "a\"b"],
 )
 @patch("src.repos.router.dispatch_task")
 def test_a_git_repository_name_must_be_one_plain_path_segment(
@@ -110,6 +110,32 @@ def test_deleting_a_local_folder_repository_leaves_the_folder(
     db_session.flush()
     assert client.delete(f"{URL}/{repo.id}", headers=auth_header(admin_user)).status_code == 204
     assert folder.exists()
+
+
+@pytest.mark.parametrize("name", ["foo", "FOO"])
+@patch("src.repos.router.dispatch_task")
+def test_a_new_repository_never_takes_the_folder_of_another(
+    dispatch, client, admin_user, db_session, workspace, name
+):
+    """A renamed repository keeps its folder: a new one named like its old name
+    (or differing in case only, one folder on macOS and Windows) would have
+    cloned over it."""
+    clone = workspace / "foo"
+    clone.mkdir()
+    (clone / "keep.txt").write_text("x")
+    repo = Repository(
+        name="foo", git_url="https://h/x.git", local_path=str(clone), created_by=admin_user.id
+    )
+    db_session.add(repo)
+    db_session.flush()
+    h = auth_header(admin_user)
+    assert client.patch(f"{URL}/{repo.id}", json={"name": "bar"}, headers=h).status_code == 200
+
+    r = client.post(URL, json={"name": name, "git_url": "https://h/y.git"}, headers=h)
+
+    assert r.status_code == 409, r.text
+    dispatch.assert_not_called()
+    assert (clone / "keep.txt").exists()
 
 
 @pytest.mark.parametrize("where", ["outside", "workspace"])
