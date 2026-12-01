@@ -45,11 +45,11 @@ def check_repo_name(name: str) -> str:
         not name.strip()
         or name != name.strip()
         or name.startswith(".")
-        or any(c in name for c in '/\\:')
+        or any(c in name for c in '/\\:*?"<>|')  # separators, and what Windows refuses
         or any(ord(c) < 32 or ord(c) == 127 for c in name)
     ):
         raise ValueError(
-            "name must be a plain folder name: no '/', '\\', ':', control characters, "
+            "name must be a plain folder name: no / \\ : * ? \" < > |, control characters, "
             "leading dot or surrounding spaces"
         )
     return name
