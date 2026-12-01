@@ -2170,7 +2170,7 @@ export default {
   assistant: {
     title: 'Assistant',
     promptLabel: 'Your request to the assistant',
-    placeholder: 'What would you like to do? For example: Why did last night\'s run fail?',
+    placeholder: 'What would you like to do?',
     send: 'Send',
     connecting: 'Connecting…',
     failed: 'The assistant could not answer.',

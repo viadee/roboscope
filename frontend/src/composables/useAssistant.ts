@@ -29,7 +29,9 @@ const error = ref('')
 
 const hasToken = () => !!localStorage.getItem('access_token')
 
-/** Shown only with the flag explicitly on and a provider configured. */
+/** Shown only with the flag explicitly on and a provider configured. Reads the
+ *  flags directly: useFeatureFlags treats a flag as on while loading, which
+ *  would flash this default-off feature. */
 async function init(): Promise<void> {
   if (!hasToken()) return
   try {
@@ -72,10 +74,14 @@ async function send(content: string): Promise<void> {
   conv.messages.push({ role: 'user', content })
   conv.messages.push({ role: 'assistant', content: '' })
   const answer = conv.messages[conv.messages.length - 1]
+  let opened = false
   let done = false
   try {
     await streamMessage(conv.id, content, {
-      onOpen: () => (streamState.value = 'live'),
+      onOpen: () => {
+        opened = true
+        streamState.value = 'live'
+      },
       onDelta: (text) => (answer.content += text),
       onDone: () => (done = true),
       onError: (detail) => (error.value = detail),
@@ -86,9 +92,10 @@ async function send(content: string): Promise<void> {
   if (done) {
     streamState.value = 'idle'
   } else {
-    // Failed, or the stream ended without `done`: the partial answer was not stored.
+    // Failed, or the stream ended without `done`: the partial answer was not
+    // stored, and neither was the question if the stream never opened.
     streamState.value = 'error'
-    conv.messages.splice(conv.messages.indexOf(answer), 1)
+    conv.messages.splice(conv.messages.length - (opened ? 1 : 2))
   }
   listConversations().then((list) => (conversations.value = list), () => {})
 }

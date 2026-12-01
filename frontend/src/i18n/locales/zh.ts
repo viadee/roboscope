@@ -2068,7 +2068,7 @@ const overrides: Dict = {
   assistant: {
     title: '助手',
     promptLabel: '您对助手的请求',
-    placeholder: '您想做什么？例如：昨晚的运行为什么失败？',
+    placeholder: '您想做什么？',
     send: '发送',
     connecting: '正在连接…',
     failed: '助手无法回答。',

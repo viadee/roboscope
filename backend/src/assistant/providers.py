@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 import httpx
 
 from src.ai.encryption import decrypt_api_key
-from src.ai.llm_client import openai_compatible_url
+from src.ai.llm_client import anthropic_url, openai_compatible_url
 from src.ai.models import AiProvider
 from src.insecure_tls import tls_verify
 
@@ -51,7 +51,7 @@ def _sse_data(client: httpx.Client, url: str, headers: dict, payload: dict) -> I
 
 
 def stream_anthropic(provider: AiProvider, system: str, messages: list[dict]) -> Iterator[dict]:
-    url = f"{(provider.api_base_url or 'https://api.anthropic.com').rstrip('/')}/v1/messages"
+    url = anthropic_url(provider)
     headers = {"anthropic-version": "2023-06-01"}
     if key := _api_key(provider):
         headers["x-api-key"] = key

@@ -122,6 +122,11 @@ def _call_openai_compatible(
     return LlmResponse(content=content, tokens_used=tokens)
 
 
+def anthropic_url(provider: AiProvider) -> str:
+    """The Messages API URL of an Anthropic provider."""
+    return f"{(provider.api_base_url or 'https://api.anthropic.com').rstrip('/')}/v1/messages"
+
+
 def _call_anthropic(
     provider: AiProvider,
     api_key: str | None,
@@ -131,8 +136,7 @@ def _call_anthropic(
     """Call the Anthropic Messages API."""
     import httpx
 
-    base_url = provider.api_base_url or "https://api.anthropic.com"
-    url = f"{base_url.rstrip('/')}/v1/messages"
+    url = anthropic_url(provider)
 
     headers: dict[str, str] = {
         "Content-Type": "application/json",

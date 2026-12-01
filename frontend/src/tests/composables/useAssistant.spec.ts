@@ -124,6 +124,17 @@ describe('useAssistant', () => {
     expect(a.current.value?.messages.map((m) => m.role)).toEqual(['user'])
   })
 
+  it('drops the question too when the server refused it before the stream opened', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({ detail: 'No LLM provider configured' }), { status: 400 }),
+    )
+    const a = useAssistant()
+    await a.send('hi')
+    expect(a.streamState.value).toBe('error')
+    expect(a.error.value).toBe('No LLM provider configured')
+    expect(a.current.value?.messages).toEqual([])
+  })
+
   it('reopens a stored conversation', async () => {
     getConversation.mockResolvedValue({ id: 3, title: 'Earlier', messages: [{ role: 'user', content: 'x' }] })
     const a = useAssistant()
