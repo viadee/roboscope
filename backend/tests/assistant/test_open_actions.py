@@ -330,7 +330,7 @@ def test_another_sync_of_the_same_repository_does_not_continue_the_conversation(
     from src.repos.tasks import sync_repo
 
     repo = _repo(
-        db_session, admin_user, tmp_path / "clone", "git", git_url=f"file://{origin}"
+        db_session, admin_user, tmp_path / "workspace" / "clone", "git", git_url=f"file://{origin}"
     )
     dispatch_task(sync_repo, repo.id)  # the auto-sync, queued first: nobody's action
     cid, pending = proposed(client, standin, editor_user, "POST /repos/{repo_id}/sync",

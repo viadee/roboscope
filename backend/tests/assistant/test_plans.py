@@ -393,7 +393,7 @@ def test_a_reference_cannot_smuggle_a_value_into_a_path(client, standin, admin_u
         "name": "POST /repos/{repo_id}/sync",
         "params": {"repo_id": {"from_step": 1, "field": "local_path"}},
     }
-    cid, steps = propose_plan(client, standin, admin_user, add_repo("..%2Fauth"), sync, run_of(1))
+    cid, steps = propose_plan(client, standin, admin_user, add_repo("x%2F..%2Fauth"), sync, run_of(1))
     standin.replies = [[{"text": "Step 2 failed."}]]
 
     approve_plan(client, admin_user, cid, steps[0]["plan_id"])
