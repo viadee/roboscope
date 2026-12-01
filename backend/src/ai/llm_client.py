@@ -34,15 +34,8 @@ def call_llm(provider: AiProvider, system_prompt: str, user_prompt: str) -> LlmR
         return _call_openai_compatible(provider, api_key, system_prompt, user_prompt)
 
 
-def _call_openai_compatible(
-    provider: AiProvider,
-    api_key: str | None,
-    system_prompt: str,
-    user_prompt: str,
-) -> LlmResponse:
-    """Call an OpenAI-compatible API (OpenAI, OpenRouter, Ollama, Azure)."""
-    import httpx
-
+def openai_compatible_url(provider: AiProvider) -> str:
+    """The chat-completions URL of an OpenAI-compatible provider."""
     base_url = provider.api_base_url
     if not base_url and provider.provider_type == "litellm":
         raise ValueError(
@@ -56,8 +49,19 @@ def _call_openai_compatible(
             base_url = "http://localhost:11434/v1"
         else:
             base_url = "https://api.openai.com/v1"
+    return f"{base_url.rstrip('/')}/chat/completions"
 
-    url = f"{base_url.rstrip('/')}/chat/completions"
+
+def _call_openai_compatible(
+    provider: AiProvider,
+    api_key: str | None,
+    system_prompt: str,
+    user_prompt: str,
+) -> LlmResponse:
+    """Call an OpenAI-compatible API (OpenAI, OpenRouter, Ollama, Azure)."""
+    import httpx
+
+    url = openai_compatible_url(provider)
 
     headers: dict[str, str] = {"Content-Type": "application/json"}
     if api_key:

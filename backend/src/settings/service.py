@@ -220,6 +220,13 @@ DEFAULT_SETTINGS = [
         "category": "features",
         "description": "Enable DataDriver dynamic test generation from a CSV data source.",
     },
+    {
+        "key": "features.assistant",
+        "value": "false",
+        "value_type": "bool",
+        "category": "features",
+        "description": "Show the assistant's prompt on the start page. It sends what users type to the configured AI provider.",
+    },
 ]
 
 

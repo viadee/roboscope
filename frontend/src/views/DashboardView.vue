@@ -8,15 +8,19 @@
  * destinations (Repos, Explorer, Runs, Stats, …) so a fresh user can
  * navigate the whole product without scanning the sidebar.
  */
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store'
 import { todaysTipKey } from '@/utils/dailyTip'
+import AssistantChat from '@/components/assistant/AssistantChat.vue'
+import { useAssistant } from '@/composables/useAssistant'
 
 const router = useRouter()
 const auth = useAuthStore()
 const { t } = useI18n()
+const { available: assistantAvailable, init: initAssistant } = useAssistant()
+onMounted(initAssistant)
 
 interface DashboardCard {
   title: string
@@ -102,6 +106,8 @@ function go(to: string) {
 
 <template>
   <div class="page-content">
+    <AssistantChat v-if="assistantAvailable" />
+
     <div class="page-header">
       <h1>{{ t('dashboard.title') }}</h1>
       <p class="text-muted">{{ t('dashboard.subtitle') }}</p>

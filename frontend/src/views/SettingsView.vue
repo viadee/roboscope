@@ -59,6 +59,7 @@ const SETTING_DESC_IDS: Record<string, string> = {
   'features.executionPythonPath': 'execPythonPath',
   'features.executionVariableFile': 'execVariableFile',
   'features.executionDataDriver': 'execDataDriver',
+  'features.assistant': 'assistant',
 }
 function settingDescription(setting: { key: string; description?: string | null }): string {
   const id = SETTING_DESC_IDS[setting.key]

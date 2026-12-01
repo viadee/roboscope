@@ -39,6 +39,9 @@ FEATURE_FLAGS: dict[str, bool] = {
     # EXEC.11: runtime user-code listeners (curated listeners need no flag),
     # ADMIN-only, default OFF.
     "executionCustomListenerUserCode": False,
+    # Chat-first (#89): the assistant sends content to a model provider, an
+    # outbound destination the administrator opts into. Default OFF.
+    "assistant": False,
 }
 
 SETTINGS_CATEGORY = "features"

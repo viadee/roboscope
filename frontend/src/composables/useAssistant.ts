@@ -1,0 +1,98 @@
+/**
+ * The assistant's chat on the start page: availability, the user's
+ * conversations, and the streaming of an answer.
+ *
+ * Singleton state, so a conversation survives navigating away and back.
+ * Every server call is gated on a login token (CLAUDE.md: "Singleton
+ * composables + authenticated endpoints"): a 401 from here would send the
+ * axios interceptor into the login redirect loop.
+ */
+import { ref } from 'vue'
+import { getFeatures } from '@/api/governance.api'
+import { getProviders } from '@/api/ai.api'
+import {
+  createConversation,
+  getConversation,
+  listConversations,
+  streamMessage,
+  type Conversation,
+  type ConversationSummary,
+} from '@/api/assistant.api'
+
+export type StreamState = 'idle' | 'connecting' | 'live' | 'error'
+
+const available = ref(false)
+const conversations = ref<ConversationSummary[]>([])
+const current = ref<Conversation | null>(null)
+const streamState = ref<StreamState>('idle')
+const error = ref('')
+
+const hasToken = () => !!localStorage.getItem('access_token')
+
+/** Shown only with the flag explicitly on and a provider configured. */
+async function init(): Promise<void> {
+  if (!hasToken()) return
+  try {
+    const { flags } = await getFeatures()
+    available.value = flags.assistant === true && (await getProviders()).length > 0
+    if (available.value) conversations.value = await listConversations()
+  } catch {
+    available.value = false
+  }
+}
+
+async function open(id: number): Promise<void> {
+  if (!hasToken()) return
+  current.value = await getConversation(id)
+  streamState.value = 'idle'
+  error.value = ''
+}
+
+function startNew(): void {
+  current.value = null
+  streamState.value = 'idle'
+  error.value = ''
+}
+
+async function send(content: string): Promise<void> {
+  if (!hasToken() || !content.trim()) return
+  error.value = ''
+  streamState.value = 'connecting'
+  const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+  try {
+    if (!current.value) {
+      current.value = { ...(await createConversation()), messages: [] }
+    }
+  } catch (e) {
+    streamState.value = 'error'
+    error.value = message(e)
+    return
+  }
+  const conv = current.value
+  conv.messages.push({ role: 'user', content })
+  conv.messages.push({ role: 'assistant', content: '' })
+  const answer = conv.messages[conv.messages.length - 1]
+  let done = false
+  try {
+    await streamMessage(conv.id, content, {
+      onOpen: () => (streamState.value = 'live'),
+      onDelta: (text) => (answer.content += text),
+      onDone: () => (done = true),
+      onError: (detail) => (error.value = detail),
+    })
+  } catch (e) {
+    error.value = message(e)
+  }
+  if (done) {
+    streamState.value = 'idle'
+  } else {
+    // Failed, or the stream ended without `done`: the partial answer was not stored.
+    streamState.value = 'error'
+    conv.messages.splice(conv.messages.indexOf(answer), 1)
+  }
+  listConversations().then((list) => (conversations.value = list), () => {})
+}
+
+export function useAssistant() {
+  return { available, conversations, current, streamState, error, init, open, startNew, send }
+}

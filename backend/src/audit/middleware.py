@@ -58,6 +58,7 @@ _RESOURCE_MAP = [
     (re.compile(r"/api/v1/webhooks/tokens"), "api_token"),
     (re.compile(r"/api/v1/webhooks/hooks"), "webhook"),
     (re.compile(r"/api/v1/webhooks/git"), "git_webhook"),
+    (re.compile(r"/api/v1/assistant"), "assistant"),
     (re.compile(r"/api/v1/ai"), "ai"),
     (re.compile(r"/api/v1/stats"), "stats"),
     (re.compile(r"/api/v1/explorer"), "explorer"),
