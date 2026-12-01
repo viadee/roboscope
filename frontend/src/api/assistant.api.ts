@@ -58,6 +58,18 @@ export interface UsageRow {
   conversations: number
 }
 
+/** The provider the chat sends to: one an administrator opted in for the assistant. */
+export interface ProviderInUse {
+  name: string
+  provider_type: string
+  model_name: string
+}
+
+/** Null when no provider is opted in for the assistant: the chat is unavailable. */
+export async function getChatProvider(): Promise<ProviderInUse | null> {
+  return (await apiClient.get<ProviderInUse | null>('/assistant/provider')).data
+}
+
 export async function getUsage(): Promise<UsageRow[]> {
   return (await apiClient.get<UsageRow[]>('/assistant/usage')).data
 }

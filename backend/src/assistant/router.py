@@ -16,7 +16,6 @@ from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
 
 from src.ai.models import AiProvider
-from src.ai.router import _resolve_provider
 from src.assistant import (
     actions,  # noqa: F401  (registers the action tools)
     approval,
@@ -39,6 +38,7 @@ from src.assistant.schemas import (
     ConversationSummary,
     DecisionIn,
     MessageIn,
+    ProviderInUse,
     UsageRow,
 )
 from src.assistant.tools import ToolContext
@@ -56,6 +56,10 @@ FLAG = "assistant"
 # enforces its own floor.
 ROLE_KEY = "features.assistant.role"
 # The interface locales; the assistant is told to answer in the user's.
+NO_PROVIDER = (
+    "No AI provider is opted in for the assistant. An administrator opts one in "
+    "in the AI provider settings."
+)
 LANGUAGES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "zh": "Chinese"}
 
 
@@ -181,8 +185,29 @@ def post_message(
     return _stream(_turn(db, user, conv, provider, body.locale))
 
 
+def chat_provider(db: Session) -> AiProvider | None:
+    """The provider the chat uses: only ever one an administrator opted in for
+    the assistant (#96), the default first, else the oldest. Resolved at every
+    turn, so a conversation whose provider lost its opt-in goes on with another
+    opted-in provider, or is refused before anything is sent."""
+    return db.scalars(
+        select(AiProvider)
+        .where(AiProvider.assistant_opt_in.is_(True))
+        .order_by(AiProvider.is_default.desc(), AiProvider.id)
+    ).first()
+
+
+@router.get("/provider", response_model=ProviderInUse | None)
+def provider_in_use(db: Session = Depends(get_db)) -> AiProvider | None:
+    """Where the chat's words go, named near the prompt; null when no provider
+    is opted in, so the start page hides the prompt (and tells an administrator)."""
+    return chat_provider(db)
+
+
 def _tool_provider(db: Session) -> AiProvider:
-    provider = _resolve_provider(db, None)  # 400 when none is configured
+    provider = chat_provider(db)
+    if provider is None:
+        raise HTTPException(status_code=400, detail=NO_PROVIDER)
     if not provider.supports_tools:
         raise HTTPException(
             status_code=400,

@@ -436,6 +436,7 @@ def execute(ctx: ToolContext, name: str, values: dict) -> tuple[int, str]:
         body = json.dumps(r.json(), separators=(",", ":"), ensure_ascii=False)
     except ValueError:
         body = r.text
+    body = ctx.mask(body)  # before the cut, so no secret is cut into a prefix that shows
     if len(body) > CALL_CHARS:
         body = (
             f"{body[:CALL_CHARS]}\n[Cut: {CALL_CHARS} of {len(body)} characters shown. "

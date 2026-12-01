@@ -24,6 +24,9 @@ class AiProvider(Base, TimestampMixin):
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     # Whether the model can call tools; without, it cannot drive the assistant.
     supports_tools: Mapped[bool] = mapped_column(Boolean, default=True)
+    # An administrator opted in to sending the assistant's conversations to this
+    # provider (#96). Off by default: data leaves the network only by decision.
+    assistant_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
 
 

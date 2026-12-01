@@ -37,6 +37,7 @@ def create_provider(db: Session, data: AiProviderCreate, user_id: int) -> AiProv
         max_tokens=data.max_tokens,
         is_default=data.is_default,
         supports_tools=data.supports_tools,
+        assistant_opt_in=data.assistant_opt_in,
         created_by=user_id,
     )
     # If marked as default, unset other defaults
@@ -75,6 +76,8 @@ def update_provider(db: Session, provider_id: int, data: AiProviderUpdate) -> Ai
         provider.is_default = data.is_default
     if data.supports_tools is not None:
         provider.supports_tools = data.supports_tools
+    if data.assistant_opt_in is not None:
+        provider.assistant_opt_in = data.assistant_opt_in
 
     db.flush()
     return provider

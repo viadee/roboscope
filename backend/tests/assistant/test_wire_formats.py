@@ -155,6 +155,7 @@ def _provider(db, user, provider_type):
             provider_type=provider_type,
             model_name="m",
             api_key_encrypted=encrypt_api_key("sk-test"),
+            assistant_opt_in=True,
             created_by=user.id,
         )
     )

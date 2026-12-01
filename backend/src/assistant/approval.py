@@ -85,15 +85,14 @@ def decide(
         raise HTTPException(status_code=409, detail=f"The action is already {pending.state}.")
 
     if approve:
+        ctx = ToolContext(db=db, user=user, conversation=conv)
         try:
-            status, text = actions.execute(
-                ToolContext(db=db, user=user, conversation=conv), pending.action, pending.values
-            )
+            status, text = actions.execute(ctx, pending.action, pending.values)
         except Exception as e:  # never left "approved": that state cannot be decided again
             logger.warning("Approved action %s failed to execute: %s", pending.id, e)
             status, text = None, f"Error: {e}"
         pending.status_code = status
-        pending.outcome = text
+        pending.outcome = text = ctx.mask(text)  # stored, shown and sent masked (#96)
         pending.state = "executed" if status is not None and status < 400 else "failed"
         result = APPROVED.format(id=pending.id, result=text)
     else:

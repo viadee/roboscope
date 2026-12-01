@@ -692,6 +692,7 @@ def _provider_to_response(provider: AiProvider) -> dict:
         "max_tokens": provider.max_tokens,
         "is_default": provider.is_default,
         "supports_tools": provider.supports_tools,
+        "assistant_opt_in": provider.assistant_opt_in,
         "created_by": provider.created_by,
         "created_at": provider.created_at,
         "updated_at": provider.updated_at,

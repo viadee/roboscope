@@ -488,6 +488,8 @@ export interface AiProvider {
   is_default: boolean
   /** The model can call tools, so it can drive the assistant. */
   supports_tools: boolean
+  /** An administrator opted in to the assistant sending conversations here. */
+  assistant_opt_in: boolean
   created_by: number
   created_at: string
   updated_at: string

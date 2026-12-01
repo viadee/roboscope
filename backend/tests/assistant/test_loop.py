@@ -260,7 +260,11 @@ def test_a_provider_that_cannot_call_tools_is_marked_and_refused(client, admin_u
     assert r.status_code == 201
     assert r.json()["supports_tools"] is True  # the default
     pid = r.json()["id"]
-    r = client.patch(f"/api/v1/ai/providers/{pid}", json={"supports_tools": False}, headers=h)
+    r = client.patch(
+        f"/api/v1/ai/providers/{pid}",
+        json={"supports_tools": False, "assistant_opt_in": True},
+        headers=h,
+    )
     assert r.json()["supports_tools"] is False
     listed = client.get("/api/v1/ai/providers", headers=h).json()
     assert [p["supports_tools"] for p in listed] == [False]

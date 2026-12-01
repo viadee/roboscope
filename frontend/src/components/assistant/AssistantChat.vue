@@ -12,7 +12,8 @@ import AssistantPendingAction from './AssistantPendingAction.vue'
 import { blocksOf } from './blocks'
 
 const { t } = useI18n()
-const { current, streamState, busy, error, draft, send, stop, approve, decline } = useAssistant()
+const { current, provider, streamState, busy, error, draft, send, stop, approve, decline } =
+  useAssistant()
 const blocks = computed(() => blocksOf(current.value?.messages ?? []))
 
 const actionsOf = (callId: string) =>
@@ -82,6 +83,9 @@ function onKeydown(e: KeyboardEvent) {
       {{ error || t('assistant.failed') }}
     </p>
 
+    <p v-if="provider" class="text-muted text-sm" data-testid="assistant-provider">
+      {{ t('assistant.providerInUse', { name: provider.name, model: provider.model_name }) }}
+    </p>
     <form class="assistant__prompt" @submit.prevent="submit">
       <label for="assistant-input" class="sr-only">{{ t('assistant.promptLabel') }}</label>
       <textarea

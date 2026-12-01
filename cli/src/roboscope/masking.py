@@ -50,15 +50,32 @@ def mask_values(text, values):
     return pattern.sub(MASK, text) if pattern else text
 
 
-@functools.cache
-def _compile(values):
-    # ponytail: masks line by line, so a secret containing a newline is not found, and a
-    # one- or two-character secret masks those characters everywhere.
+def _forms(values):
     forms = set()
     for value in values:
         # The value as printed, inside JSON (escaped, with and without ASCII escapes) and repr.
         forms |= {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}
         forms.add(repr(value)[1:-1])
+    return forms
+
+
+def whole_values(values):
+    """A function masking the given secret values in every printed form, but not their
+    cut-off forms, and holding them only as long as the caller holds it (no cache). For a
+    caller that masks before it cuts (the server's assistant): the cut-off forms cost a
+    regex alternative per prefix and grow too slow for hundreds of secrets."""
+    forms = _forms(set(values) - {None, ""})
+    if not forms:
+        return lambda text: text
+    pattern = re.compile("|".join(re.escape(f) for f in sorted(forms, key=len, reverse=True)))
+    return lambda text: pattern.sub(MASK, text)
+
+
+@functools.cache
+def _compile(values):
+    # ponytail: masks line by line, so a secret containing a newline is not found, and a
+    # one- or two-character secret masks those characters everywhere.
+    forms = _forms(values)
     whole = [re.escape(f) for f in sorted(forms, key=len, reverse=True)]
     cut = []
     for f in forms:

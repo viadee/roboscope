@@ -20,7 +20,7 @@ import { useAssistant } from '@/composables/useAssistant'
 const router = useRouter()
 const auth = useAuthStore()
 const { t } = useI18n()
-const { available: assistantAvailable, init: initAssistant } = useAssistant()
+const { available: assistantAvailable, noProvider, init: initAssistant } = useAssistant()
 onMounted(initAssistant)
 
 interface DashboardCard {
@@ -111,6 +111,15 @@ function go(to: string) {
       <AssistantChat />
       <AssistantStart />
     </template>
+    <p
+      v-else-if="noProvider && auth.hasMinRole('admin')"
+      class="assistant-off"
+      role="status"
+      data-testid="assistant-no-provider"
+    >
+      {{ t('assistant.noProviderAdmin') }}
+      <router-link to="/settings">{{ t('assistant.noProviderLink') }}</router-link>
+    </p>
 
     <div class="page-header">
       <h1>{{ t('dashboard.title') }}</h1>
@@ -144,6 +153,13 @@ function go(to: string) {
 </template>
 
 <style scoped>
+.assistant-off {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--color-bg, #f5f7fb);
+  font-size: 14px;
+}
 .page-header h1 {
   margin-bottom: 4px;
 }

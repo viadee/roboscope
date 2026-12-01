@@ -28,6 +28,16 @@ class ToolContext:
     # Changing actions proposed in this turn (`approval.propose`): the turn ends
     # after the step that proposed one.
     proposed: list = field(default_factory=list)
+    _masker: Callable[[str], str] | None = field(default=None, repr=False)
+
+    def mask(self, text: str) -> str:
+        """`text` with the instance's secrets masked (`masking`). The secrets are
+        read on first use and kept only as long as this context: one request."""
+        if self._masker is None:
+            from src.assistant.masking import masker
+
+            self._masker = masker(self.db)
+        return self._masker(text)
 
 
 @dataclass
