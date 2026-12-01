@@ -277,15 +277,22 @@ def _migrate_sqlite(conn) -> None:
         conn.execute(text(_ASSISTANT_OPT_IN.format(0)))
         logger.info("Migration: added assistant_opt_in column to ai_providers")
 
-    cols = {row[1] for row in conn.execute(text("PRAGMA table_info(assistant_actions)")).fetchall()}
-    for col, kind in _PLAN_COLUMNS:
+    for table, col, kind in _PLAN_COLUMNS:
+        cols = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()}
         if col not in cols:
-            conn.execute(text(f"ALTER TABLE assistant_actions ADD COLUMN {col} {kind}"))
-            logger.info("Migration: added %s column to assistant_actions", col)
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {kind}"))
+            logger.info("Migration: added %s column to %s", col, table)
 
 
-# Chat-first (#98): plan membership, order, and what later steps may take.
-_PLAN_COLUMNS = (("plan_id", "INTEGER"), ("step", "INTEGER"), ("result_fields", "JSON"))
+# Chat-first (#98): plan membership, order, and what later steps may take;
+# (#99) the long operation an action waits for, the language a continued turn answers in.
+_PLAN_COLUMNS = (
+    ("assistant_actions", "plan_id", "INTEGER"),
+    ("assistant_actions", "step", "INTEGER"),
+    ("assistant_actions", "result_fields", "JSON"),
+    ("assistant_actions", "operation", "VARCHAR(40)"),
+    ("assistant_conversations", "locale", "VARCHAR(10)"),
+)
 _EXEC_COLUMNS = (
     ("execution_runs", "advanced_config"),
     ("schedules", "variables"),
@@ -493,8 +500,8 @@ def _migrate_postgres(conn) -> None:
     if not result.fetchone():
         conn.execute(text(_ASSISTANT_OPT_IN.format("FALSE")))
         logger.info("Migration: added assistant_opt_in column to ai_providers")
-    for col, kind in _PLAN_COLUMNS:
-        conn.execute(text(f"ALTER TABLE assistant_actions ADD COLUMN IF NOT EXISTS {col} {kind}"))
+    for table, col, kind in _PLAN_COLUMNS:
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {kind}"))
 
 
 def drop_tables() -> None:

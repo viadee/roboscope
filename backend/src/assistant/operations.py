@@ -53,7 +53,7 @@ WHAT = {
     "environment": "the build of environment #{id}",
     "repo": "the clone or sync of repository #{id}",
 }
-RUNNING = {"pending", "running"}  # a run not ended yet
+RUN_NOT_ENDED = {"pending", "running"}
 
 # Operations that ended, by key, with when and the task's result. An action
 # that records its operation after the task already ended finds it here.
@@ -68,7 +68,7 @@ inflight: set = set()
 def started(name: str, values: dict, fields: dict) -> str | None:
     """The long operation an executed action started, e.g. "run:12", or None:
     from the action's values and its response's single values."""
-    if name == "POST /runs" and fields.get("status") in RUNNING:
+    if name == "POST /runs" and fields.get("status") in RUN_NOT_ENDED:
         return f"run:{fields['id']}"
     if name == "POST /environments" and values.get("venv_mode", "managed") == "managed":
         return f"environment:{fields['id']}"
@@ -114,21 +114,24 @@ def ended(key: str, result: dict | None) -> None:
         for k in [k for k, (t, _) in _ended.items() if now - t > KEEP]:
             del _ended[k]
         _ended[key] = (now, result)
-        with SessionLocal() as db:
-            waiting = set(
-                db.scalars(
-                    select(PendingAction.conversation_id).where(
-                        PendingAction.operation == key, PendingAction.state == "running"
-                    )
+    # After the entry above: an action committed as running before this read
+    # is found here, one committed after finds the entry (`wait`).
+    with SessionLocal() as db:
+        waiting = set(
+            db.scalars(
+                select(PendingAction.conversation_id).where(
+                    PendingAction.operation == key, PendingAction.state == "running"
                 )
             )
+        )
     for conversation_id in waiting:
         schedule(conversation_id, key, result)
 
 
 def wait(pending: PendingAction, since: float) -> None:
     """Call once `pending` is committed as running: an operation that ended
-    since `since` (before the action was sent) continues it now."""
+    since `since` (before the action was sent) continues it now. Both this and
+    `ended` may schedule it; the continuation runs once (`_continue`)."""
     with _lock:
         hit = _ended.get(pending.operation)
     if hit and hit[0] >= since:
@@ -191,7 +194,9 @@ def continue_after(conversation_id: int, key: str, result: dict | None) -> None:
                     _continue(db, conv, key, result)
             except Exception:
                 db.rollback()
-                logger.exception("Could not continue conversation %s after %s", conversation_id, key)
+                logger.exception(
+                    "Could not continue conversation %s after %s", conversation_id, key
+                )
     finally:
         router._free(conversation_id)
         notify(conversation_id, "idle")
@@ -262,7 +267,7 @@ def _outcome(ctx, key: str, result: dict | None) -> tuple[bool, str]:
         if status >= 400:
             return False, f"Reading the run failed. {text}"
         state = fields.get("status")
-        if state in RUNNING:
+        if state in RUN_NOT_ENDED:
             return False, UNKNOWN
         if state == "passed":
             return True, f"The run passed: {text}"

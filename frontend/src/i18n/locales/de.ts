@@ -2201,7 +2201,7 @@ export default {
         failed: 'Die Anwendung hat es abgelehnt.',
         declined: 'Abgelehnt. Es ist nichts geschehen.',
         accepted: 'Freigegeben, wartet auf die Schritte davor.',
-        running: 'Gestartet. Der Assistent macht von selbst weiter, wenn es endet; du kannst weiterschreiben.',
+        running: 'Gestartet. Der Assistent macht von selbst weiter, wenn es endet; Sie können weiterschreiben.',
         operationFailed: 'Gestartet, aber nicht erfolgreich.',
         skipped: 'Nicht ausgeführt: Der Plan endete vor diesem Schritt.',
       },
