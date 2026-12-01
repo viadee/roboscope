@@ -99,7 +99,7 @@ def _pending(ctx: ToolContext, name: str, values: dict, **plan) -> PendingAction
         tool_call_id=ctx.call_id,
         action=name,
         values=values,
-        classification=actions.CLASSIFICATION[name],
+        classification=actions.classify(name, values),
         state="pending",
         **plan,
     )
@@ -276,7 +276,7 @@ def edit(
     n = db.execute(
         update(PendingAction)
         .where(PendingAction.id == action_id, PendingAction.state == "pending")
-        .values(values=values)
+        .values(values=values, classification=actions.classify(pending.action, values))
     ).rowcount
     if not n:
         db.rollback()

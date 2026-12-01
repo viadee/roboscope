@@ -203,6 +203,10 @@ async function saveEdit() {
         {{ t('assistant.action.irreversible') }}
       </span>
     </p>
+    <!-- The assistant never sets a webhook's secret (WITHHELD): say what that means. -->
+    <p v-if="action.action === 'POST /webhooks/hooks'" class="pending-action__note">
+      {{ t('assistant.action.unsignedWebhook') }}
+    </p>
     <form v-if="editing" ref="form" class="pending-action__values" @submit.prevent="saveEdit">
       <template v-for="v in values" :key="v.name">
         <label :for="`action-${action.id}-${v.name}`">{{ v.label }}</label>
@@ -313,6 +317,11 @@ async function saveEdit() {
   font-size: 12px;
   font-weight: 600;
   color: var(--color-danger, #c0392b);
+}
+.pending-action__note {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--color-text-muted, #5A6380);
 }
 .pending-action__values {
   display: grid;

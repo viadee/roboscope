@@ -2210,6 +2210,8 @@ export default {
       cancel: 'Cancel',
       invalidValue: '{name} is not a valid value. Write it as JSON, e.g. 3, true or ["a"].',
       irreversible: 'Irreversible: approved on its own',
+      unsignedWebhook:
+        'The webhook sends unsigned until you set a signing secret in the webhook view.',
       names: {
         startRun: 'Start a run',
         addRepo: 'Add a repository',

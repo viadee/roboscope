@@ -451,8 +451,12 @@ def test_set_up_a_project_for_a_git_repository_and_run_its_tests(
     assert [s["action"] for s in steps] == ["POST /repos", "POST /environments", "POST /runs"]
     assert db_session.query(Repository).count() == 0  # nothing before the approval
 
-    standin.replies = [[{"text": "Cloning."}]]
+    assert steps[0]["classification"] == "irreversible"  # contacts the host it names
     status, _ = approve_plan(client, editor_user, cid, steps[0]["plan_id"])
+    assert status == 200
+    assert states(client, editor_user, cid) == ["pending", "accepted", "accepted"]
+    standin.replies = [[{"text": "Cloning."}]]
+    status, _ = approve(client, editor_user, cid, steps[0]["id"])
     assert status == 200
     assert states(client, editor_user, cid) == ["running", "accepted", "accepted"]
 

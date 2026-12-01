@@ -404,6 +404,7 @@ def test_after_a_restart_an_operation_whose_outcome_is_lost_is_reported_unknown(
     cid, steps = propose_plan(client, standin, editor, git, add_repo("next"))
     standin.replies = [[{"text": "Cloning."}]]
     approve_plan(client, editor, cid, steps[0]["plan_id"])
+    approve(client, editor, cid, steps[0]["id"])  # a Git URL: irreversible, approved on its own
     assert [a["state"] for a in conversation(client, editor, cid)["actions"]] == [
         "running",
         "accepted",

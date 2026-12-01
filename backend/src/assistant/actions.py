@@ -249,6 +249,26 @@ WITHHELD = {
 }
 
 
+# Values that make a changing action irreversible when present (even as a plan
+# step's reference): they point every later install at a host that serves code
+# (an index, an image), or contact a host the caller names (like validate-branch).
+IRREVERSIBLE_WITH = {
+    "POST /environments": {"index_url", "extra_index_url", "docker_image"},
+    "PATCH /environments/{env_id}": {"index_url", "extra_index_url", "docker_image"},
+    "POST /repos": {"git_url"},
+}
+
+
+def classify(name: str, values: dict) -> str:
+    """The classification of this action with these values (`IRREVERSIBLE_WITH`)."""
+    kind = CLASSIFICATION[name]
+    if kind == CHANGE and any(
+        values.get(k) not in (None, "") for k in IRREVERSIBLE_WITH.get(name, ())
+    ):
+        return IRREVERSIBLE
+    return kind
+
+
 def excluded_area(path: str) -> str | None:
     return next((a for a in EXCLUDED_AREAS if path == a or path.startswith(a + "/")), None)
 
@@ -377,6 +397,11 @@ def describe_action(args: dict, ctx: ToolContext) -> str:
         lines.append("Irreversible: the user approves it on its own, even inside a plan.")
     elif kind not in CALLABLE:
         lines.append("Changing: it waits for the user's approval before it runs.")
+        if fields := IRREVERSIBLE_WITH.get(f"{action['method']} {action['path']}"):
+            lines.append(
+                f"Irreversible when it sets {', '.join(sorted(fields))}: then the user "
+                "approves it on its own, even inside a plan."
+            )
     for p in _params(action):
         flag = "required" if p.get("required") else "optional"
         doc = (p.get("description") or p["schema"].get("description") or "")[:LINE_CHARS]

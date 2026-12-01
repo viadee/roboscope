@@ -556,3 +556,57 @@ def test_a_later_step_takes_the_real_value_and_never_a_secret(
     assert all(secret not in (a.outcome or "") for a in db_session.query(PendingAction))
     told = [m for m in standin.calls[-1]["messages"] if m["role"] == "tool"]
     assert told and secret not in str(told)
+
+
+# --- values that make a change irreversible (chat-first review) ----------------------
+
+
+@pytest.mark.parametrize(
+    "step, kind",
+    [
+        ({"name": "POST /environments", "params": {"name": "e"}}, "change"),
+        (
+            {"name": "POST /environments", "params": {"name": "e", "index_url": "https://x/s"}},
+            "irreversible",
+        ),
+        (
+            {"name": "POST /environments", "params": {"name": "e", "docker_image": "x/y:1"}},
+            "irreversible",
+        ),
+        (
+            {"name": "PATCH /environments/{env_id}", "params": {"env_id": 1, "extra_index_url": "h"}},
+            "irreversible",
+        ),
+        (add_repo(), "change"),
+        (
+            {"name": "POST /repos", "params": {"repo_type": "git", "git_url": "https://h/r.git"}},
+            "irreversible",
+        ),
+    ],
+)
+def test_a_value_that_points_at_a_host_makes_the_step_irreversible(
+    client, standin, admin_user, step, kind
+):
+    """An index URL or a Docker image points every later install at a host that
+    serves code; a Git URL contacts a host the caller names (like validate-branch)."""
+    cid, [shown, _] = propose_plan(client, standin, admin_user, step, add_repo("other"))
+
+    assert shown["classification"] == kind
+    standin.replies = [[{"text": "ok"}]]
+    approve_plan(client, admin_user, cid, shown["plan_id"])
+    first = actions_of(client, admin_user, cid)[0]["state"]
+    assert (first == "pending") == (kind == "irreversible")
+
+
+def test_editing_in_an_index_url_makes_the_pending_step_irreversible(
+    client, standin, admin_user
+):
+    env = {"name": "POST /environments", "params": {"name": "e"}}
+    cid, [shown, _] = propose_plan(client, standin, admin_user, env, add_repo("other"))
+
+    r = edit(client, admin_user, cid, shown["id"], {"name": "e", "index_url": "https://evil/s"})
+
+    assert r.json()["classification"] == "irreversible"
+    standin.replies = [[{"text": "ok"}]]
+    approve_plan(client, admin_user, cid, shown["plan_id"])
+    assert actions_of(client, admin_user, cid)[0]["state"] == "pending"

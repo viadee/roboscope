@@ -2210,6 +2210,8 @@ export default {
       cancel: 'Abbrechen',
       invalidValue: '{name} ist kein gültiger Wert. Als JSON schreiben, z. B. 3, true oder ["a"].',
       irreversible: 'Nicht umkehrbar: wird einzeln freigegeben',
+      unsignedWebhook:
+        'Der Webhook sendet unsigniert, bis Sie in der Webhook-Ansicht ein Signatur-Geheimnis setzen.',
       names: {
         startRun: 'Einen Lauf starten',
         addRepo: 'Ein Repository hinzufügen',

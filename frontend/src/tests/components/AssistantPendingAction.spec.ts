@@ -70,6 +70,12 @@ describe('AssistantPendingAction', () => {
     expect(w.text()).toContain('Done.')
     expect(w.find('details').text()).toContain('{"id":9}')
   })
+
+  it('says that a webhook set up here sends unsigned until a secret is set', () => {
+    const hook = { ...pending, action: 'POST /webhooks/hooks', values: { url: 'https://h/x' } }
+    expect(mountCard(hook).text()).toContain('sends unsigned until you set a signing secret')
+    expect(mountCard(pending).text()).not.toContain('unsigned')
+  })
 })
 
 describe('AssistantPendingAction with a long operation (#99)', () => {
