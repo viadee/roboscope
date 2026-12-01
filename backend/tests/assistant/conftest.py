@@ -48,7 +48,11 @@ def standin(db_session, admin_user, chat_enabled, monkeypatch):
     monkeypatch.setitem(providers.STREAMS, "standin", model)
     db_session.add(
         AiProvider(
-            name="Stand-in", provider_type="standin", model_name="script", created_by=admin_user.id
+            name="Stand-in",
+            provider_type="standin",
+            model_name="script",
+            assistant_opt_in=True,
+            created_by=admin_user.id,
         )
     )
     db_session.flush()

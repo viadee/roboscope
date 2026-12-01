@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from src.ai.models import AiProvider
 from src.assistant import budget
+from src.assistant.masking import Masker, mask_calls
 from src.assistant.models import Conversation, Message, PendingAction
 from src.assistant.providers import stream_reply
 from src.assistant.schemas import ActionResponse
@@ -81,7 +82,7 @@ def run_turn(
         if over := budget.reached(db, conv):  # before every model call, not only the first
             yield sse("error", over)
             return
-        history = _trimmed(_history(messages_of(db, conv.id)))
+        history = _trimmed(_history(messages_of(db, conv.id), ctx.mask))
         text: list[str] = []
         calls: list[dict] = []
         tokens, reported = 0, False
@@ -160,7 +161,8 @@ def run_turn(
 def _run_tool(call: dict, ctx: ToolContext) -> str:
     """Execute one tool call and return its result for the model.
 
-    The single place where a tool call is executed.
+    The single place where a tool call is executed, and where every tool's
+    result is masked before it is streamed, stored and sent (#96).
     """
     tool = TOOLS.get(call["name"])
     if tool is None:
@@ -170,20 +172,27 @@ def _run_tool(call: dict, ctx: ToolContext) -> str:
         result = tool.run(call["arguments"], ctx)
     except Exception as e:
         logger.info("Tool %s failed in conversation %s: %s", call["name"], ctx.conversation.id, e)
-        return f"Error: {getattr(e, 'detail', None) or e}"
-    return result if isinstance(result, str) else json.dumps(result)
+        return ctx.mask(f"Error: {getattr(e, 'detail', None) or e}")
+    return ctx.mask(result if isinstance(result, str) else json.dumps(result))
 
 
-def _history(messages: list[Message]) -> list[dict]:
-    """The stored conversation in the neutral shape the providers convert."""
+def _history(messages: list[Message], mask: Masker) -> list[dict]:
+    """The stored conversation in the neutral shape the providers convert.
+
+    Everything but the user's own words is masked again on the way out (#96),
+    tool call arguments included: stored results are masked when stored, and
+    this also catches a value marked secret after it was stored.
+    """
     out = []
     for m in messages:
+        content = m.content if m.role == "user" else mask(m.content)
         if m.role == "tool":
-            out.append({"role": "tool", "tool_call_id": m.tool_call_id, "content": m.content})
+            out.append({"role": "tool", "tool_call_id": m.tool_call_id, "content": content})
         elif m.tool_calls:
-            out.append({"role": m.role, "content": m.content, "tool_calls": m.tool_calls})
+            calls = mask_calls(m.tool_calls, mask)
+            out.append({"role": m.role, "content": content, "tool_calls": calls})
         else:
-            out.append({"role": m.role, "content": m.content})
+            out.append({"role": m.role, "content": content})
     return out
 
 

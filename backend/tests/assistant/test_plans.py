@@ -486,3 +486,46 @@ def test_deleting_the_conversation_removes_its_plans(client, standin, editor, db
     assert client.delete(f"{URL}/{cid}", headers=auth_header(editor)).status_code == 204
 
     assert db_session.query(PendingAction).filter_by(conversation_id=cid).count() == 0
+
+
+# --- masking (#96) ------------------------------------------------------------------------------
+
+
+def test_a_later_step_takes_the_real_value_and_never_a_secret(
+    client, standin, admin_user, db_session
+):
+    from src.encryption import encrypt_value
+    from src.environments.models import Environment, EnvironmentVariable
+
+    secret = "Zq9-hunter2-Pa55w0rd-Xy7"
+    env = Environment(name="stage", created_by=admin_user.id)
+    db_session.add(env)
+    db_session.flush()
+    db_session.add(
+        EnvironmentVariable(
+            environment_id=env.id, key="PASSWORD", value=encrypt_value(secret), is_secret=True
+        )
+    )
+    db_session.flush()
+    secret_name = {
+        "name": "POST /runs",
+        "params": {"repository_id": {"from_step": 1, "field": "name"}, "target_path": "."},
+    }
+    cid, steps = propose_plan(client, standin, admin_user, add_repo(secret), run_of(1), secret_name)
+    standin.replies = [[{"text": "step 3 failed"}]]
+
+    _, events = approve_plan(client, admin_user, cid, steps[0]["plan_id"])
+
+    stored = actions_of(client, admin_user, cid)
+    # Step 2 took the real id; step 3 could not take the secret name.
+    assert [a["state"] for a in stored] == ["executed", "executed", "failed"]
+    repo = db_session.query(Repository).one()
+    assert db_session.query(ExecutionRun).one().repository_id == repo.id
+    assert "no single value 'name'" in stored[2]["outcome"]
+    # Nothing shown, streamed, stored as an outcome or sent to the model holds it.
+    shown = [{**a, "values": None} for a in stored]  # values are the model's own words
+    assert secret not in str(shown)
+    assert secret not in str([d for e, d in events if e != "action"])
+    assert all(secret not in (a.outcome or "") for a in db_session.query(PendingAction))
+    told = [m for m in standin.calls[-1]["messages"] if m["role"] == "tool"]
+    assert told and secret not in str(told)

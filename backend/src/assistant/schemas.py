@@ -88,6 +88,16 @@ class ConversationResponse(ConversationSummary):
     actions: list[ActionResponse] = []
 
 
+class ProviderInUse(BaseModel):
+    """The provider the chat sends to, named near the prompt (#96)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    provider_type: str
+    model_name: str
+
+
 class UsageRow(BaseModel):
     """One user's assistant usage for administrators: counts only, never content."""
 

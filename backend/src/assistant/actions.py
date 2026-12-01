@@ -469,17 +469,31 @@ def call_action(args: dict, ctx: ToolContext) -> str:
     return execute(ctx, name, values)[1]
 
 
-def execute(ctx: ToolContext, name: str, values: dict) -> tuple[int, str]:
+def execute(
+    ctx: ToolContext, name: str, values: dict, fields: dict | None = None
+) -> tuple[int, str]:
     """Send one action as the context's user: its status and the result text for
     the model. A reading action comes from `call_action`; a changing one only
-    from `approval.decide`."""
+    from `approval`.
+
+    `fields`, when given, receives the successful response's top-level single
+    values that masking leaves as they are: what a later step of a plan may
+    take (`approval`), taken from the response, never from the masked text."""
     action = _action(name)
     url, query, body = _prepare(action, values)
     r = _request(ctx, action["method"], url, query, body)
     try:
-        body = json.dumps(r.json(), separators=(",", ":"), ensure_ascii=False)
+        data = r.json()
+        body = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
     except ValueError:
-        body = r.text
+        data, body = None, r.text
+    if fields is not None and isinstance(data, dict) and r.status_code < 400:
+        fields.update(
+            (k, v)
+            for k, v in data.items()
+            if isinstance(v, (str, int, float, bool)) and ctx.mask(str(v)) == str(v)
+        )
+    body = ctx.mask(body)  # before the cut, so no secret is cut into a prefix that shows
     if len(body) > CALL_CHARS:
         body = (
             f"{body[:CALL_CHARS]}\n[Cut: {CALL_CHARS} of {len(body)} characters shown. "

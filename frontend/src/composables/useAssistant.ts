@@ -9,12 +9,12 @@
  */
 import { computed, ref } from 'vue'
 import { getFeatures } from '@/api/governance.api'
-import { getProviders } from '@/api/ai.api'
 import {
   approveAction,
   createConversation,
   declineAction,
   deleteConversation,
+  getChatProvider,
   getConversation,
   renameConversation,
   listConversations,
@@ -23,12 +23,18 @@ import {
   type Conversation,
   type ConversationSummary,
   type PendingAction,
+  type ProviderInUse,
   type StreamHandlers,
 } from '@/api/assistant.api'
 
 export type StreamState = 'idle' | 'connecting' | 'live' | 'error'
 
 const available = ref(false)
+/** Where the chat's words go, named near the prompt. */
+const provider = ref<ProviderInUse | null>(null)
+/** The flag is on but no provider is opted in for the assistant: the start
+ *  page tells an administrator why there is no prompt. */
+const noProvider = ref(false)
 const conversations = ref<ConversationSummary[]>([])
 const current = ref<Conversation | null>(null)
 const streamState = ref<StreamState>('idle')
@@ -40,17 +46,23 @@ const draft = ref('')
 const hasToken = () => !!localStorage.getItem('access_token')
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** Shown only with the flag explicitly on and a provider configured. Reads the
- *  flags directly: useFeatureFlags treats a flag as on while loading, which
- *  would flash this default-off feature. */
+/** Shown only with the flag explicitly on and a provider opted in for the
+ *  assistant. Reads the flags directly: useFeatureFlags treats a flag as on
+ *  while loading, which would flash this default-off feature. */
 async function init(): Promise<void> {
   if (!hasToken()) return
+  noProvider.value = false
   try {
     const { flags } = await getFeatures()
-    const on = flags.assistant === true && (await getProviders()).length > 0
+    if (flags.assistant !== true) {
+      available.value = false
+      return
+    }
     // Refused (403) below the chat's role floor: the prompt stays hidden.
-    if (on) conversations.value = await listConversations()
-    available.value = on
+    provider.value = await getChatProvider()
+    noProvider.value = provider.value === null
+    if (provider.value) conversations.value = await listConversations()
+    available.value = provider.value !== null
   } catch {
     available.value = false
   }
@@ -157,6 +169,8 @@ async function follow(
   }
   streamState.value = done ? 'idle' : 'error'
   listConversations().then((list) => (conversations.value = list), () => {})
+  // An administrator may have changed the opt-in meanwhile: name the provider in use now.
+  getChatProvider().then((p) => (provider.value = p), () => {})
 }
 
 /** Ask the server to stop the running answer; its stream then ends as usual. */
@@ -172,6 +186,8 @@ async function stop(): Promise<void> {
 /** Forget the previous user's chat on logout. */
 function reset(): void {
   available.value = false
+  provider.value = null
+  noProvider.value = false
   conversations.value = []
   draft.value = ''
   startNew()
@@ -194,6 +210,8 @@ async function remove(id: number): Promise<void> {
 export function useAssistant() {
   return {
     available,
+    provider,
+    noProvider,
     conversations,
     current,
     streamState,

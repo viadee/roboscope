@@ -331,17 +331,15 @@ def _advance(
 def _resolve(pending: PendingAction, steps: list[PendingAction]) -> dict:
     """The stored values with each reference replaced by the earlier step's
     outcome, then checked like any value: a resolved value reaches only the
-    parameter it names, as a single value of that parameter's type."""
+    parameter it names, as a single value of that parameter's type. It comes
+    from the earlier response's single values that are no secret
+    (`result_fields`), never from the masked, possibly cut outcome text."""
     values = dict(pending.values)
     for name in references(values, pending.step):
         ref = values[name]
         source = steps[ref["from_step"] - 1]
-        try:
-            result = json.loads(source.outcome or "") if source.state == "executed" else None
-        except ValueError:
-            result = None
-        value = result.get(ref["field"]) if isinstance(result, dict) else None
-        if value is None or isinstance(value, (dict, list)):
+        value = (source.result_fields or {}).get(ref["field"])
+        if source.state != "executed" or value is None:
             raise ValueError(
                 f"'{name}': the result of step {ref['from_step']} has no single value "
                 f"'{ref['field']}'"
@@ -356,17 +354,17 @@ def _execute(
 ) -> tuple[PendingAction, dict, str]:
     """Run one claimed (`approved`) action as `user`: executed or failed, never
     left approved, since that state cannot be decided again."""
-    values = pending.values
+    ctx = ToolContext(db=db, user=user, conversation=conv)
+    values, fields = pending.values, {}
     try:
         values = _resolve(pending, steps)
-        status, text = actions.execute(
-            ToolContext(db=db, user=user, conversation=conv), pending.action, values
-        )
+        status, text = actions.execute(ctx, pending.action, values, fields)
     except Exception as e:
         logger.warning("Approved action %s failed to execute: %s", pending.id, e)
         status, text = None, f"Error: {e}"
     pending.status_code = status
-    pending.outcome = text
+    pending.outcome = text = ctx.mask(text)  # stored, shown and sent masked (#96)
+    pending.result_fields = fields or None
     pending.state = "executed" if status is not None and status < 400 else "failed"
     db.commit()
     return pending, values, APPROVED.format(id=pending.id, result=text)

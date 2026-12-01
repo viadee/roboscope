@@ -273,8 +273,19 @@ def _migrate_sqlite(conn) -> None:
     if "supports_tools" not in cols:
         conn.execute(text(_SUPPORTS_TOOLS.format(1)))
         logger.info("Migration: added supports_tools column to ai_providers")
+    if "assistant_opt_in" not in cols:
+        conn.execute(text(_ASSISTANT_OPT_IN.format(0)))
+        logger.info("Migration: added assistant_opt_in column to ai_providers")
+
+    cols = {row[1] for row in conn.execute(text("PRAGMA table_info(assistant_actions)")).fetchall()}
+    for col, kind in _PLAN_COLUMNS:
+        if col not in cols:
+            conn.execute(text(f"ALTER TABLE assistant_actions ADD COLUMN {col} {kind}"))
+            logger.info("Migration: added %s column to assistant_actions", col)
 
 
+# Chat-first (#98): plan membership, order, and what later steps may take.
+_PLAN_COLUMNS = (("plan_id", "INTEGER"), ("step", "INTEGER"), ("result_fields", "JSON"))
 _EXEC_COLUMNS = (
     ("execution_runs", "advanced_config"),
     ("schedules", "variables"),
@@ -282,6 +293,11 @@ _EXEC_COLUMNS = (
 )
 # Chat-first (#91): whether a provider's model can call tools.
 _SUPPORTS_TOOLS = "ALTER TABLE ai_providers ADD COLUMN supports_tools BOOLEAN NOT NULL DEFAULT {}"
+# Chat-first (#96): an administrator opted in to the assistant using a provider.
+# Off for existing providers too: an upgrade never starts sending data out.
+_ASSISTANT_OPT_IN = (
+    "ALTER TABLE ai_providers ADD COLUMN assistant_opt_in BOOLEAN NOT NULL DEFAULT {}"
+)
 
 
 def _migrate_postgres(conn) -> None:
@@ -468,6 +484,17 @@ def _migrate_postgres(conn) -> None:
     if not result.fetchone():
         conn.execute(text(_SUPPORTS_TOOLS.format("TRUE")))
         logger.info("Migration: added supports_tools column to ai_providers")
+    result = conn.execute(
+        text(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'ai_providers' AND column_name = 'assistant_opt_in'"
+        )
+    )
+    if not result.fetchone():
+        conn.execute(text(_ASSISTANT_OPT_IN.format("FALSE")))
+        logger.info("Migration: added assistant_opt_in column to ai_providers")
+    for col, kind in _PLAN_COLUMNS:
+        conn.execute(text(f"ALTER TABLE assistant_actions ADD COLUMN IF NOT EXISTS {col} {kind}"))
 
 
 def drop_tables() -> None:

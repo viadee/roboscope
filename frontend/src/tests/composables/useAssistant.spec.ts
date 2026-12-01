@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const {
   getFeatures,
-  getProviders,
+  getChatProvider,
   listConversations,
   createConversation,
   getConversation,
@@ -13,7 +13,7 @@ const {
 } = vi.hoisted(() => ({
   declineAction: vi.fn(),
   getFeatures: vi.fn(),
-  getProviders: vi.fn(),
+  getChatProvider: vi.fn(),
   listConversations: vi.fn(),
   createConversation: vi.fn(),
   getConversation: vi.fn(),
@@ -22,9 +22,9 @@ const {
   stopAnswer: vi.fn(),
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
-vi.mock('@/api/ai.api', () => ({ getProviders }))
 vi.mock('@/api/assistant.api', async (orig) => ({
   ...(await orig<typeof import('@/api/assistant.api')>()),
+  getChatProvider,
   listConversations,
   createConversation,
   getConversation,
@@ -62,7 +62,7 @@ describe('useAssistant', () => {
     vi.stubGlobal('fetch', vi.fn())
     setToken('tok')
     getFeatures.mockResolvedValue({ flags: { assistant: true }, locked: {} })
-    getProviders.mockResolvedValue([{ id: 1, name: 'Claude' }])
+    getChatProvider.mockResolvedValue({ name: 'Claude', provider_type: 'anthropic', model_name: 'm' })
     listConversations.mockResolvedValue([])
     createConversation.mockResolvedValue({ id: 7, title: '' })
     getConversation.mockRejectedValue(new Error('not stubbed'))
@@ -86,14 +86,23 @@ describe('useAssistant', () => {
     const a = useAssistant()
     await a.init()
     expect(a.available.value).toBe(false)
-    expect(getProviders).not.toHaveBeenCalled()
+    expect(getChatProvider).not.toHaveBeenCalled()
   })
 
-  it('is unavailable without a provider', async () => {
-    getProviders.mockResolvedValue([])
+  it('is unavailable without a provider opted in for the assistant, and says so', async () => {
+    getChatProvider.mockResolvedValue(null)
     const a = useAssistant()
     await a.init()
     expect(a.available.value).toBe(false)
+    expect(a.noProvider.value).toBe(true)
+    expect(listConversations).not.toHaveBeenCalled()
+  })
+
+  it('names the provider in use', async () => {
+    const a = useAssistant()
+    await a.init()
+    expect(a.provider.value?.name).toBe('Claude')
+    expect(a.noProvider.value).toBe(false)
   })
 
   it('is available with the flag on and a provider, and lists conversations', async () => {

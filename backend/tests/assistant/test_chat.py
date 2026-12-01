@@ -127,7 +127,13 @@ def test_the_stand_in_is_not_selectable_outside_tests(client, db_session, admin_
 
     # A stand-in row smuggled into the database finds no implementation.
     db_session.add(
-        AiProvider(name="S", provider_type="standin", model_name="x", created_by=admin_user.id)
+        AiProvider(
+            name="S",
+            provider_type="standin",
+            model_name="x",
+            assistant_opt_in=True,
+            created_by=admin_user.id,
+        )
     )
     db_session.flush()
     cid = new_conversation(client, admin_user)

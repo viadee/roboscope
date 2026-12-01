@@ -75,6 +75,9 @@ class PendingAction(Base, TimestampMixin):
     outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
     plan_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     step: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The response's top-level single values that are no secret, for later
+    # steps' references (`actions.execute`); `outcome` is masked and may be cut.
+    result_fields: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class UsageDay(Base):

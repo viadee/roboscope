@@ -81,6 +81,7 @@ export interface AiProviderCreateRequest {
   max_tokens?: number
   is_default?: boolean
   supports_tools?: boolean
+  assistant_opt_in?: boolean
 }
 
 export interface AiProviderUpdateRequest {
@@ -93,6 +94,7 @@ export interface AiProviderUpdateRequest {
   max_tokens?: number
   is_default?: boolean
   supports_tools?: boolean
+  assistant_opt_in?: boolean
 }
 
 export interface AiGenerateRequest {

@@ -3,11 +3,11 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import en from '@/i18n/locales/en'
 
-const { getFeatures, getProviders, api } = vi.hoisted(() => ({
+const { getFeatures, api } = vi.hoisted(() => ({
   getFeatures: vi.fn(),
-  getProviders: vi.fn(),
   api: {
     listConversations: vi.fn(),
+    getChatProvider: vi.fn(),
     getConversation: vi.fn(),
     createConversation: vi.fn(),
     renameConversation: vi.fn(),
@@ -17,12 +17,12 @@ const { getFeatures, getProviders, api } = vi.hoisted(() => ({
   },
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
-vi.mock('@/api/ai.api', () => ({ getProviders }))
 vi.mock('@/api/assistant.api', () => api)
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 import DashboardView from '@/views/DashboardView.vue'
 import { useAssistant } from '@/composables/useAssistant'
+import { useAuthStore } from '@/stores/auth.store'
 
 async function mountDashboard() {
   const w = mount(DashboardView, {
@@ -37,7 +37,7 @@ describe('start page with the assistant', () => {
     vi.clearAllMocks()
     vi.mocked(localStorage.getItem).mockReturnValue('tok')
     getFeatures.mockResolvedValue({ flags: { assistant: true }, locked: {} })
-    getProviders.mockResolvedValue([{ id: 1 }])
+    api.getChatProvider.mockResolvedValue({ name: 'Local', provider_type: 'ollama', model_name: 'qwen3' })
     api.listConversations.mockResolvedValue([])
   })
 
@@ -54,10 +54,22 @@ describe('start page with the assistant', () => {
     expect(w.find('[data-testid="tip-of-the-day"]').exists()).toBe(true)
   })
 
-  it('is the plain dashboard without a provider', async () => {
-    getProviders.mockResolvedValue([])
+  it('names the provider in use near the prompt', async () => {
+    const w = await mountDashboard()
+    expect(w.find('[data-testid="assistant-provider"]').text()).toBe('Sent to Local (qwen3)')
+  })
+
+  it('is the plain dashboard without an opted-in provider, and tells only an administrator why', async () => {
+    api.getChatProvider.mockResolvedValue(null)
+    useAuthStore().user = { role: 'admin' } as never
     const w = await mountDashboard()
     expect(w.find('[data-testid="assistant-chat"]').exists()).toBe(false)
+    expect(w.find('[data-testid="assistant-no-provider"]').text()).toContain('no AI provider is opted in')
+
+    useAuthStore().user = { role: 'runner' } as never
+    const plain = await mountDashboard()
+    expect(plain.find('[data-testid="assistant-chat"]').exists()).toBe(false)
+    expect(plain.find('[data-testid="assistant-no-provider"]').exists()).toBe(false)
   })
 
   it('orders prompt, tiles, recent conversations, then the dashboard', async () => {
@@ -124,7 +136,7 @@ describe('the assistant chat during and after a turn', () => {
     vi.clearAllMocks()
     vi.mocked(localStorage.getItem).mockReturnValue('tok')
     getFeatures.mockResolvedValue({ flags: { assistant: true }, locked: {} })
-    getProviders.mockResolvedValue([{ id: 1 }])
+    api.getChatProvider.mockResolvedValue({ name: 'Local', provider_type: 'ollama', model_name: 'qwen3' })
     api.listConversations.mockResolvedValue([{ id: 3, title: 'Earlier' }])
     useAssistant().reset() // the composable is a singleton
   })

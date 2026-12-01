@@ -19,6 +19,7 @@ class AiProviderCreate(BaseModel):
     max_tokens: int = Field(default=4096, ge=256, le=128000)
     is_default: bool = False
     supports_tools: bool = True  # the model can call tools, so it can drive the assistant
+    assistant_opt_in: bool = False  # the assistant may send conversations to this provider
 
 
 class AiProviderUpdate(BaseModel):
@@ -33,6 +34,7 @@ class AiProviderUpdate(BaseModel):
     max_tokens: int | None = None
     is_default: bool | None = None
     supports_tools: bool | None = None
+    assistant_opt_in: bool | None = None
 
 
 class AiProviderResponse(BaseModel):
@@ -50,6 +52,7 @@ class AiProviderResponse(BaseModel):
     max_tokens: int
     is_default: bool
     supports_tools: bool
+    assistant_opt_in: bool
     created_by: int
     created_at: datetime
     updated_at: datetime
