@@ -3,11 +3,15 @@
  * The assistant's prompt on the start page: the open conversation and the
  * prompt. Tiles and recent conversations are in AssistantStart.
  */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAssistant } from '@/composables/useAssistant'
+import AssistantBlock from './AssistantBlock.vue'
+import { blocksOf } from './blocks'
 
 const { t } = useI18n()
 const { current, streamState, busy, error, draft, send, stop } = useAssistant()
+const blocks = computed(() => blocksOf(current.value?.messages ?? []))
 
 async function submit() {
   const text = draft.value.trim()
@@ -38,6 +42,11 @@ function onKeydown(e: KeyboardEvent) {
           <span v-for="c in m.tool_calls ?? []" :key="c.id" class="assistant__tool">
             {{ t('assistant.usedTool', { name: c.name }) }}
           </span>
+          <AssistantBlock
+            v-for="b in blocks[i]"
+            :key="`${b.kind}-${b.id}`"
+            :block="b"
+          />
         </div>
       </template>
     </div>

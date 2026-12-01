@@ -2173,6 +2173,12 @@ export default {
       cancel: 'Nein, abbrechen',
     },
   },
+  failureDigest: {
+    head: '{failed} von {tests} Tests fehlgeschlagen',
+    also: 'Ebenso: {tests}',
+    locator: 'Locator:',
+    omitted: '{causes} weitere Ursachen ({tests} Tests) nicht angezeigt',
+  },
   assistant: {
     title: 'Assistent',
     promptLabel: 'Ihre Anfrage an den Assistenten',
@@ -2205,6 +2211,18 @@ export default {
     budget: {
       conversation: 'Diese Unterhaltung hat ihr Budget von {limit} Tokens erreicht. Beginnen Sie eine neue Unterhaltung, um fortzufahren.',
       day: 'Sie haben Ihr Tagesbudget von {limit} Tokens erreicht. Es erneuert sich um Mitternacht UTC.',
+    },
+    blocks: {
+      loading: 'Wird geladen…',
+      run: 'Lauf #{id}',
+      repo: 'Repository {id}',
+      environment: 'Umgebung {id}',
+      gone: 'existiert nicht mehr',
+      denied: 'Sie haben keinen Zugriff darauf',
+      failed: 'konnte nicht geladen werden',
+      noDigest: 'Keine Fehlerübersicht: Der Lauf hat keine Ergebnisdatei hinterlassen.',
+      localRepo: 'Lokaler Ordner',
+      default: 'Standard',
     },
     usage: {
       title: 'Nutzung des Assistenten je Benutzer',

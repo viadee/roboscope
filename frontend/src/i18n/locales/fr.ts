@@ -2173,6 +2173,12 @@ export default {
       cancel: 'Non, annuler',
     },
   },
+  failureDigest: {
+    head: '{failed} tests sur {tests} ont échoué',
+    also: 'Aussi : {tests}',
+    locator: 'Localisateur :',
+    omitted: '{causes} autres causes ({tests} tests) non affichées',
+  },
   assistant: {
     title: 'Assistant',
     promptLabel: 'Votre demande à l\'assistant',
@@ -2205,6 +2211,18 @@ export default {
     budget: {
       conversation: 'Cette conversation a atteint son budget de {limit} jetons. Commencez une nouvelle conversation pour continuer.',
       day: 'Vous avez atteint votre budget de {limit} jetons pour aujourd\'hui. Il se renouvelle à minuit UTC.',
+    },
+    blocks: {
+      loading: 'Chargement…',
+      run: 'Exécution #{id}',
+      repo: 'Dépôt {id}',
+      environment: 'Environnement {id}',
+      gone: "n'existe plus",
+      denied: "vous n'y avez pas accès",
+      failed: "n'a pas pu être chargé",
+      noDigest: "Pas de résumé des échecs : l'exécution n'a laissé aucun fichier de résultats.",
+      localRepo: 'Dossier local',
+      default: 'Par défaut',
     },
     usage: {
       title: 'Utilisation de l\'assistant par utilisateur',
