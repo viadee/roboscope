@@ -40,7 +40,7 @@ def test_heals_are_not_applied_from_a_server_run():
 def test_branch_run_and_team_keywords_need_the_server_configuration():
     env = {k: v for k, v in os.environ.items() if not k.startswith("ROBOSCOPE_")}
 
-    for args in [("run", "tests", "--branch", "fix"), ("keywords", "click", "--env", "3")]:
+    for args in [("run", ".", "--branch", "fix"), ("keywords", "click", "--env", "3")]:
         result = roboscope(*args, env=env)
 
         assert result.returncode == 2, args
@@ -52,7 +52,7 @@ def test_branch_run_and_team_keywords_need_the_server_configuration():
 
 
 def test_server_only_run_options_need_a_branch():
-    result = roboscope("run", "tests", "--repo", "1")
+    result = roboscope("run", ".", "--repo", "1")
 
     assert result.returncode == 2
     assert "--repo and --env need --branch" in result.stderr
