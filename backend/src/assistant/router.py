@@ -238,7 +238,10 @@ def get_conversation(
         {
             **ConversationSummary.model_validate(conv).model_dump(),
             "messages": messages,
-            "actions": actions_of(db, conv.id),
+            "actions": [
+                ActionResponse.model_validate(a).model_copy(update={"outcome": mask(a.outcome)})
+                for a in actions_of(db, conv.id)
+            ],
             "working": _running(conv.id),
         }
     )
@@ -340,7 +343,7 @@ def _turn(
         yield from run_turn(db, conv, provider, _system_prompt(locale), ctx)
     except (RuntimeError, ValueError) as e:
         db.rollback()
-        yield sse("error", {"detail": str(e)})
+        yield sse("error", {"detail": ctx.mask(str(e))})  # any chat user reads it
     except Exception:
         db.rollback()
         logger.exception("Assistant turn failed in conversation %s", conv.id)

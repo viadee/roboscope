@@ -68,10 +68,15 @@ def secret_values(db: Session) -> list[str]:
     return [v for v in values if v and len(v) >= MIN_SECRET_CHARS]
 
 
+def mask_urls(text: str) -> str:
+    """`text` with the credentials of every URL in it masked (no database needed)."""
+    return _USERINFO.sub(f"{MASK}@", text) if text else text
+
+
 def masker(db: Session) -> Masker:
     """A function masking the instance's secrets and URL credentials in a text."""
     values = whole_values(secret_values(db))
-    return lambda text: _USERINFO.sub(f"{MASK}@", values(text)) if text else text
+    return lambda text: mask_urls(values(text)) if text else text
 
 
 def mask_calls(calls: list[dict] | None, mask: Masker) -> list[dict] | None:

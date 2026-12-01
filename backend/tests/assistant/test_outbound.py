@@ -234,6 +234,36 @@ def test_a_value_marked_secret_after_it_was_stored_is_masked_on_the_way_out(
     assert later not in stored(client, admin_user, cid)
 
 
+def test_an_outcome_marked_secret_after_it_was_stored_is_masked_on_the_way_out(
+    client, standin, admin_user, secret_env, db_session, held
+):
+    later = "Later-Marked-Secret-88"
+    repo = Repository(name=later, repo_type="local", local_path="/tmp/x", created_by=admin_user.id)
+    db_session.add(repo)
+    db_session.flush()
+    patch = {"name": "PATCH /repos/{repo_id}", "params": {"repo_id": repo.id, "auto_sync": False}}
+    standin.replies = [[act("p", "call_action", **patch)]]
+    cid = new_conversation(client, admin_user)
+    [pending] = [d for e, d in say(client, admin_user, cid, "no auto sync") if e == "action"]
+    standin.replies = [[{"text": "done"}]]
+    with client.stream(
+        "POST",
+        f"{URL}/{cid}/actions/{pending['id']}/approve",
+        json={},
+        headers=auth_header(admin_user),
+    ) as r:
+        r.read()
+    assert later in json.loads(stored(client, admin_user, cid))["actions"][0]["outcome"]
+    db_session.add(
+        EnvironmentVariable(
+            environment_id=secret_env.id, key="LATER", value=encrypt_value(later), is_secret=True
+        )
+    )
+    db_session.flush()
+
+    assert later not in json.loads(stored(client, admin_user, cid))["actions"][0]["outcome"]
+
+
 def test_the_users_own_words_are_not_masked(client, standin, admin_user, secret_env):
     standin.replies = [[{"text": "noted"}]]
     cid = new_conversation(client, admin_user)

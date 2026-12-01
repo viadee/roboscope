@@ -344,3 +344,27 @@ def test_a_provider_error_status_reaches_the_user(
 
     assert events[-1][0] == "error"
     assert "401" in events[-1][1]["detail"]
+    assert "invalid api key" not in events[-1][1]["detail"]  # the body goes to the log
+
+
+def test_an_unreachable_provider_is_named_without_its_url_credentials(
+    client, db_session, admin_user, viewer_user, chat_enabled, monkeypatch, caplog
+):
+    """Regression (chat-first review): the provider's URL, `user:token@`
+    included, reached every chat user, a VIEWER too, in the `error` event."""
+    _provider(db_session, admin_user, "openai")
+    db_session.query(AiProvider).one().api_base_url = "https://svc:hunter2-token@llm.corp/v1"
+    db_session.flush()
+
+    def refuse(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(refuse))
+    )
+
+    events = say(client, viewer_user, new_conversation(client, viewer_user), "Why?")
+
+    assert events[-1] == ("error", {"detail": "The model provider is unreachable."})
+    assert "llm.corp" in caplog.text and "hunter2-token" not in caplog.text

@@ -16,6 +16,7 @@ stand-in stays unreachable in production.
 """
 
 import json
+import logging
 from collections.abc import Callable, Iterator
 
 import httpx
@@ -23,7 +24,10 @@ import httpx
 from src.ai.encryption import decrypt_api_key
 from src.ai.llm_client import anthropic_url, openai_compatible_url
 from src.ai.models import AiProvider
+from src.assistant.masking import mask_urls
 from src.insecure_tls import tls_verify
+
+logger = logging.getLogger("roboscope.assistant")
 
 Stream = Callable[[AiProvider, str, list[dict], list[dict]], Iterator[dict]]
 
@@ -38,12 +42,24 @@ def _api_key(provider: AiProvider) -> str | None:
 
 
 def _sse_data(client: httpx.Client, url: str, headers: dict, payload: dict) -> Iterator[dict]:
-    """POST and yield the JSON of each `data:` line of the event stream."""
+    """POST and yield the JSON of each `data:` line of the event stream.
+
+    A failure raises a RuntimeError with a fixed text any chat user may read;
+    the provider's own answer and its URL go to the server log only, the URL's
+    credentials masked."""
     try:
         with client.stream("POST", url, json=payload, headers=headers) as response:
             if response.status_code >= 400:
                 body = response.read().decode(errors="replace")[:500]
-                raise RuntimeError(f"LLM API error {response.status_code}: {body}")
+                logger.warning(
+                    "Model provider %s answered HTTP %s: %s",
+                    mask_urls(url),
+                    response.status_code,
+                    mask_urls(body),
+                )
+                raise RuntimeError(
+                    f"The model provider refused the request (HTTP {response.status_code})."
+                )
             for line in response.iter_lines():
                 if not line.startswith("data:"):
                     continue
@@ -52,9 +68,11 @@ def _sse_data(client: httpx.Client, url: str, headers: dict, payload: dict) -> I
                     return
                 yield json.loads(data)
     except httpx.ConnectError as e:
-        raise RuntimeError(f"LLM provider unreachable at {url}") from e
+        logger.warning("Model provider unreachable at %s: %s", mask_urls(url), e)
+        raise RuntimeError("The model provider is unreachable.") from e
     except httpx.TimeoutException as e:
-        raise RuntimeError(f"LLM provider timed out at {url}") from e
+        logger.warning("Model provider timed out at %s: %s", mask_urls(url), e)
+        raise RuntimeError("The model provider did not answer in time.") from e
 
 
 def _arguments(raw: str) -> dict:
@@ -139,7 +157,8 @@ def stream_anthropic(
             elif kind == "message_delta":
                 yield {"usage": event.get("usage", {}).get("output_tokens", 0)}
             elif kind == "error":
-                raise RuntimeError(f"LLM API error: {event['error'].get('message', '')}")
+                logger.warning("Model provider reported: %s", mask_urls(str(event["error"])))
+                raise RuntimeError("The model provider reported an error.")
 
 
 def _openai_messages(messages: list[dict]) -> list[dict]:

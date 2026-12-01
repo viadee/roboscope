@@ -61,6 +61,19 @@ def test_a_provider_failure_ends_the_stream_with_an_error_and_keeps_the_question
     assert [m["role"] for m in conv.json()["messages"]] == ["user"]
 
 
+def test_an_error_text_is_masked_before_the_browser(client, admin_user, standin, monkeypatch):
+    """Whatever an error says, a URL's credentials never reach the stream."""
+
+    def boom(provider, system, messages, tools):
+        raise RuntimeError("unreachable at https://svc:hunter2-token@llm.corp/v1")
+        yield  # pragma: no cover
+
+    monkeypatch.setitem(providers.STREAMS, "standin", boom)
+    events = say(client, admin_user, new_conversation(client, admin_user), "Hi")
+
+    assert events[-1] == ("error", {"detail": "unreachable at https://***@llm.corp/v1"})
+
+
 # --- privacy -----------------------------------------------------------------
 
 
