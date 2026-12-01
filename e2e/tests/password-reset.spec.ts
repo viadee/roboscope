@@ -11,7 +11,7 @@ test.describe('Admin Password Reset', () => {
     await page.waitForLoadState('networkidle');
 
     // Switch to users tab
-    await page.getByText('Benutzer').click();
+    await page.getByRole('button', { name: 'Benutzer', exact: true }).click();
     await page.waitForLoadState('networkidle');
 
     // Wait for users table to load
@@ -26,7 +26,7 @@ test.describe('Admin Password Reset', () => {
     await page.goto('/settings');
     await page.waitForLoadState('networkidle');
 
-    await page.getByText('Benutzer').click();
+    await page.getByRole('button', { name: 'Benutzer', exact: true }).click();
     await expect(page.getByText('admin@roboscope.local')).toBeVisible({ timeout: 5_000 });
 
     // Click reset password
@@ -40,7 +40,7 @@ test.describe('Admin Password Reset', () => {
     await page.goto('/settings');
     await page.waitForLoadState('networkidle');
 
-    await page.getByText('Benutzer').click();
+    await page.getByRole('button', { name: 'Benutzer', exact: true }).click();
     await expect(page.getByText('admin@roboscope.local')).toBeVisible({ timeout: 5_000 });
 
     // Open dialog
@@ -56,7 +56,7 @@ test.describe('Admin Password Reset', () => {
     await page.goto('/settings');
     await page.waitForLoadState('networkidle');
 
-    await page.getByText('Benutzer').click();
+    await page.getByRole('button', { name: 'Benutzer', exact: true }).click();
     await expect(page.getByText('admin@roboscope.local')).toBeVisible({ timeout: 5_000 });
 
     // Open dialog

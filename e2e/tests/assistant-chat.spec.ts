@@ -345,7 +345,9 @@ test('keyboard only: tile, send, stop, edit, approve, decline, link; focus stays
   await page.keyboard.type('Show the project');
   await page.keyboard.press('Enter');
   await expect(log(page)).toContainText('Here it is.');
-  await tabTo(page, log(page).getByTestId('assistant-block-repo').last().getByRole('link'), 'Shift+Tab');
+  const link = log(page).getByTestId('assistant-block-repo').last().getByRole('link');
+  await expect(link).toBeVisible(); // the block loads its repository first
+  await tabTo(page, link, 'Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/explorer/${repo.id}$`));
 });
