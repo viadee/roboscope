@@ -213,7 +213,7 @@ def test_the_chat_and_the_endpoint_give_the_same_result_and_refusal_for_each_rol
                 assert set(direct.json()) <= set(actions_answer(chat)), role
         seen[role] = direct.status_code
     # Each case shows a refusal or the floor it has; the matrix is not all one answer.
-    assert len(set(seen.values())) > 1 or area == "explorer" or flag[1] == "false", seen
+    assert len(set(seen.values())) > 1 or flag[1] == "false", seen
 
 
 def actions_answer(chat: dict) -> dict:
