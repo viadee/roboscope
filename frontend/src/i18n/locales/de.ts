@@ -2190,6 +2190,8 @@ export default {
     renameLabel: 'Neuer Titel der Unterhaltung',
     delete: 'Löschen',
     confirmDelete: 'Unterhaltung „{title}“ löschen?',
+    renameFailed: 'Die Unterhaltung konnte nicht umbenannt werden.',
+    deleteFailed: 'Die Unterhaltung konnte nicht gelöscht werden.',
   },
   tips: {
     label: 'Tipp des Tages',

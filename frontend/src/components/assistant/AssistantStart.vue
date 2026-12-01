@@ -3,14 +3,14 @@
  * Below the assistant's prompt on the start page: example wishes that fill
  * the prompt, and the user's recent conversations to reopen, rename or delete.
  */
-import { computed, nextTick, ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAssistant } from '@/composables/useAssistant'
+import { useToast } from '@/composables/useToast'
 
 const { t } = useI18n()
-const { conversations, current, streamState, draft, open, startNew, rename, remove } = useAssistant()
-
-const busy = computed(() => streamState.value === 'connecting' || streamState.value === 'live')
+const toast = useToast()
+const { conversations, current, busy, draft, open, startNew, rename, remove } = useAssistant()
 
 // Curated examples of wishes the reading chat (C1) and the changing actions
 // (C2) cover: runs and reports, projects, environments, starting a run.
@@ -18,7 +18,7 @@ const TILES = ['lastRunFailed', 'flakyTests', 'setUpProject', 'createEnvironment
 
 function fill(text: string) {
   draft.value = text
-  document.getElementById('assistant-input')?.focus()
+  focus('assistant-input') // the prompt in AssistantChat
 }
 
 const renaming = ref<number | null>(null)
@@ -31,16 +31,35 @@ async function startRename(id: number, name: string) {
   document.getElementById(`conversation-title-${id}`)?.focus()
 }
 
+const focus = (id: string) => nextTick(() => document.getElementById(id)?.focus())
+
 async function commitRename() {
   const id = renaming.value
+  if (id === null) return // second call from the blur of the removed input
   renaming.value = null
+  focus(`conversation-rename-${id}`)
   const text = title.value.trim()
-  if (id !== null && text) await rename(id, text)
+  if (!text) return
+  try {
+    await rename(id, text)
+  } catch {
+    toast.error(t('common.error'), t('assistant.renameFailed'))
+  }
+}
+
+function cancelRename() {
+  const id = renaming.value
+  renaming.value = null
+  focus(`conversation-rename-${id}`)
 }
 
 async function confirmRemove(id: number, name: string) {
-  if (confirm(t('assistant.confirmDelete', { title: name || t('assistant.untitled') }))) {
+  if (!confirm(t('assistant.confirmDelete', { title: name || t('assistant.untitled') }))) return
+  try {
     await remove(id)
+    focus('assistant-input')
+  } catch {
+    toast.error(t('common.error'), t('assistant.deleteFailed'))
   }
 }
 </script>
@@ -74,7 +93,7 @@ async function confirmRemove(id: number, name: string) {
               maxlength="200"
               :data-testid="`conversation-title-${c.id}`"
               @keydown.enter.prevent="commitRename"
-              @keydown.esc.prevent="renaming = null"
+              @keydown.esc.prevent="cancelRename"
               @blur="commitRename"
             />
           </template>
@@ -88,8 +107,10 @@ async function confirmRemove(id: number, name: string) {
             @click="open(c.id)"
           >{{ c.title || t('assistant.untitled') }}</button>
           <button
+            :id="`conversation-rename-${c.id}`"
             type="button"
             class="assistant-start__action"
+            :disabled="busy"
             :aria-label="`${t('assistant.rename')}: ${c.title || t('assistant.untitled')}`"
             :data-testid="`conversation-rename-${c.id}`"
             @click="startRename(c.id, c.title)"

@@ -7,7 +7,7 @@
  * composables + authenticated endpoints"): a 401 from here would send the
  * axios interceptor into the login redirect loop.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { getFeatures } from '@/api/governance.api'
 import { getProviders } from '@/api/ai.api'
 import {
@@ -28,6 +28,7 @@ const conversations = ref<ConversationSummary[]>([])
 const current = ref<Conversation | null>(null)
 const streamState = ref<StreamState>('idle')
 const error = ref('')
+const busy = computed(() => streamState.value === 'connecting' || streamState.value === 'live')
 /** The prompt's text, shared so a tile on the start page can fill it. */
 const draft = ref('')
 
@@ -124,6 +125,7 @@ export function useAssistant() {
     conversations,
     current,
     streamState,
+    busy,
     error,
     draft,
     init,

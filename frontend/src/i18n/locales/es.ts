@@ -2190,6 +2190,8 @@ export default {
     renameLabel: 'Nuevo título de la conversación',
     delete: 'Eliminar',
     confirmDelete: '¿Eliminar la conversación «{title}»?',
+    renameFailed: 'No se pudo cambiar el nombre de la conversación.',
+    deleteFailed: 'No se pudo eliminar la conversación.',
   },
   tips: {
     label: 'Consejo del día',

@@ -2190,6 +2190,8 @@ export default {
     renameLabel: 'Nouveau titre de la conversation',
     delete: 'Supprimer',
     confirmDelete: 'Supprimer la conversation « {title} » ?',
+    renameFailed: 'La conversation n\'a pas pu être renommée.',
+    deleteFailed: 'La conversation n\'a pas pu être supprimée.',
   },
   tips: {
     label: 'Astuce du jour',

@@ -2088,6 +2088,8 @@ const overrides: Dict = {
     renameLabel: '对话的新标题',
     delete: '删除',
     confirmDelete: '删除对话“{title}”？',
+    renameFailed: '无法重命名该对话。',
+    deleteFailed: '无法删除该对话。',
   },
   tips: {
     label: '每日提示',

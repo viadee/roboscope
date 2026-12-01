@@ -3,13 +3,11 @@
  * The assistant's prompt on the start page: the open conversation and the
  * prompt. Tiles and recent conversations are in AssistantStart.
  */
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAssistant } from '@/composables/useAssistant'
 
 const { t } = useI18n()
-const { current, streamState, error, draft, send } = useAssistant()
-const busy = computed(() => streamState.value === 'connecting' || streamState.value === 'live')
+const { current, streamState, busy, error, draft, send } = useAssistant()
 
 async function submit() {
   const text = draft.value.trim()
