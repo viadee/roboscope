@@ -46,6 +46,17 @@ def test_write_generated_file_rejects_traversal(tmp_path: Path, evil: str) -> No
     assert not Path("/tmp/abs_escape.robot").exists()
 
 
+@pytest.mark.parametrize(
+    "evil", [".git/config", ".GIT/hooks/pre-commit", "sub/../.git/config", ".git./config"]
+)
+def test_write_generated_file_rejects_the_git_folder(tmp_path: Path, evil: str) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    with pytest.raises(ValueError, match=r"\.git"):
+        write_generated_file(repo, evil, "PWNED")
+    assert list((repo / ".git").iterdir()) == []
+
+
 # ----- C2: code-fence stripping tolerates prose -----
 
 
