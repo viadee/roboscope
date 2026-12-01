@@ -18,6 +18,7 @@ const {
   provider,
   streamState,
   busy,
+  continuing,
   error,
   draft,
   send,
@@ -46,7 +47,7 @@ const isDecisionRecord = (m: AssistantMessage) =>
 
 async function submit() {
   const text = draft.value.trim()
-  if (!text || busy.value) return
+  if (!text || busy.value || continuing.value) return
   draft.value = ''
   await send(text)
 }
@@ -76,7 +77,7 @@ function onKeydown(e: KeyboardEvent) {
               v-for="a in actionsOf(c.id).filter((x) => x.plan_id === null)"
               :key="a.id"
               :action="a"
-              :disabled="busy"
+              :disabled="busy || continuing"
               :save="(values) => edit(a, values)"
               @approve="approve(a)"
               @decline="decline(a)"
@@ -85,7 +86,7 @@ function onKeydown(e: KeyboardEvent) {
               v-for="[planId, steps] in plansOf(c.id)"
               :key="`plan-${planId}`"
               :steps="steps"
-              :disabled="busy"
+              :disabled="busy || continuing"
               :save="edit"
               @approve-plan="approveWholePlan(planId)"
               @approve="approve"
@@ -111,6 +112,9 @@ function onKeydown(e: KeyboardEvent) {
     <p v-if="streamState === 'connecting'" class="text-muted text-sm" role="status">
       {{ t('assistant.connecting') }}
     </p>
+    <p v-if="continuing" class="text-muted text-sm" role="status" data-testid="assistant-continuing">
+      {{ t('assistant.continuing') }}
+    </p>
     <p v-if="streamState === 'error'" class="assistant__error" role="alert">
       {{ error || t('assistant.failed') }}
     </p>
@@ -127,7 +131,7 @@ function onKeydown(e: KeyboardEvent) {
         :placeholder="t('assistant.placeholder')"
         @keydown="onKeydown"
       />
-      <button v-if="busy" type="button" class="btn btn-secondary" @click="stop">
+      <button v-if="busy || continuing" type="button" class="btn btn-secondary" @click="stop">
         {{ t('assistant.stop') }}
       </button>
       <button v-else type="submit" class="btn btn-primary" :disabled="!draft.trim()">

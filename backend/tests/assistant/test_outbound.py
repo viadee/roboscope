@@ -194,7 +194,7 @@ def test_an_executed_outcome_is_masked_where_it_is_stored_shown_and_sent(
         events = sse_events(r.read().decode())
 
     outcome = events[0][1]["outcome"]
-    assert events[0][1]["state"] == "executed"
+    assert events[0][1]["state"] == "running"  # the run goes on (#99)
     assert '"target_path":"tests/***.robot"' in outcome
     conv = json.loads(stored(client, admin_user, cid))
     assert conv["actions"][0]["outcome"] == outcome

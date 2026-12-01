@@ -6,11 +6,15 @@ test has registered it.
 """
 
 import json
+import threading
+from contextlib import nullcontext
 
 import pytest
 
 from src.ai.models import AiProvider
-from src.assistant import providers, tools
+from src.assistant import operations, providers, tools
+from src.execution.models import ExecutionRun
+from src.task_executor import dispatch_task
 from tests.conftest import auth_header
 
 
@@ -116,3 +120,29 @@ def new_conversation(client, user) -> int:
     r = client.post("/api/v1/assistant/conversations", headers=auth_header(user))
     assert r.status_code == 201, r.text
     return r.json()["id"]
+
+
+@pytest.fixture
+def continuations(client, db_session, monkeypatch):
+    """A continuation opens its own session: the test's here. Set once the
+    application has started and the task worker is idle, so nothing else
+    (the start's own tasks) shares the test's session across threads."""
+    idle = threading.Event()
+    dispatch_task(idle.set)
+    assert idle.wait(120)
+    monkeypatch.setattr("src.assistant.operations.SessionLocal", lambda: nullcontext(db_session))
+
+
+def settle():
+    """Wait for every continuation scheduled so far."""
+    for future in list(operations.inflight):
+        future.result(timeout=20)
+
+
+def end_run(db_session, run_id: int, status: str = "passed", output_dir: str | None = None):
+    """What the end of `execute_test_run` does: the final status, then the hook."""
+    run = db_session.get(ExecutionRun, run_id)
+    run.status, run.output_dir = status, output_dir
+    db_session.flush()
+    operations.ended(f"run:{run_id}", {"status": status})
+    settle()

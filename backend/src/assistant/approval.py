@@ -20,12 +20,13 @@ result, so the model reads it as data when the conversation continues.
 import json
 import logging
 import re
+import time
 
 from fastapi import HTTPException, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from src.assistant import actions
+from src.assistant import actions, operations
 from src.assistant.models import Conversation, Message, PendingAction
 from src.assistant.tools import TOOLS, Tool, ToolContext
 from src.audit.middleware import audit
@@ -322,6 +323,8 @@ def _advance(
         if s.state == "failed":
             done += _skip(db, steps, f"step {s.step} failed")
             break
+        if s.state == "running":
+            break  # the next step waits for the operation this one started
     for s in steps:
         if s.id in approved and s.state == "accepted":
             audit(
@@ -366,6 +369,7 @@ def _execute(
     left approved, since that state cannot be decided again."""
     ctx = ToolContext(db=db, user=user, conversation=conv)
     values, fields = pending.values, {}
+    since = time.monotonic()
     try:
         values = _resolve(pending, steps)
         status, text = actions.execute(ctx, pending.action, values, fields)
@@ -376,8 +380,14 @@ def _execute(
     pending.outcome = text = ctx.mask(text)  # stored, shown and sent masked (#96)
     pending.result_fields = fields or None
     pending.state = "executed" if status is not None and status < 400 else "failed"
+    result = APPROVED.format(id=pending.id, result=text)
+    if pending.state == "executed" and (key := operations.started(pending.action, values, fields)):
+        pending.state, pending.operation = "running", key
+        result += operations.STARTED.format(what=operations.what(key))
     db.commit()
-    return pending, values, APPROVED.format(id=pending.id, result=text)
+    if pending.operation:
+        operations.wait(pending, since)
+    return pending, values, result
 
 
 def _skip(db: Session, steps: list[PendingAction], why: str) -> list[tuple]:
@@ -430,21 +440,25 @@ def _record(
     user: User | None,
     conv: Conversation,
     done: list[tuple[PendingAction, dict, str]],
+    suffix: str = "",
 ) -> None:
     """Append what became of the actions to the conversation, as calls of them
-    with their results, and audit the user's refused or declined ones."""
+    with their results, and audit the user's refused or declined ones.
+    `suffix` keeps the call ids unique when an action is recorded again (the
+    end of the operation it started)."""
     if not done:
         return
     for pending, _, _ in done:
-        if request is not None and pending.state in ("failed", "declined"):
+        if user is not None and pending.state in ("failed", "declined"):
             # A refused or declined change: the audit middleware skips error
             # responses and the assistant's own decision endpoints, and does not
             # know a declined action, so the one entry is written here. An
             # executed one is audited by the middleware, with the conversation.
-            audit(
+            log_audit(  # without a request: a plan step run when an operation ended
                 db,
-                user,
-                request,
+                user_id=user.id,
+                username=user.username,
+                ip_address=request.client.host if request and request.client else None,
                 action="declined" if pending.state == "declined" else "blocked",
                 resource_type="assistant_action",
                 resource_id=pending.id,
@@ -458,7 +472,7 @@ def _record(
             )
     calls = [
         {
-            "id": f"action-{p.id}",
+            "id": f"action-{p.id}{suffix}",
             "name": "call_action",
             "arguments": {"name": p.action, "params": values},
         }
@@ -466,7 +480,12 @@ def _record(
     ]
     db.add(Message(conversation_id=conv.id, role="assistant", content="", tool_calls=calls))
     db.add_all(
-        Message(conversation_id=conv.id, role="tool", tool_call_id=f"action-{p.id}", content=text)
+        Message(
+            conversation_id=conv.id,
+            role="tool",
+            tool_call_id=f"action-{p.id}{suffix}",
+            content=text,
+        )
         for p, _, text in done
     )
     conv.updated_at = func.now()

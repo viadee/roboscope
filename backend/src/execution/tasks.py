@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 # Import all models so SQLAlchemy can resolve foreign keys.
 import src.auth.models  # noqa: F401
 import src.repos.models  # noqa: F401
+from src.assistant.operations import finishes
 from src.config import settings
 from src.database import get_sync_session
 from src.environments.models import Environment, EnvironmentPackage
@@ -326,6 +327,7 @@ def _maybe_auto_retry(session: Session, run: ExecutionRun) -> None:
     )
 
 
+@finishes("run")  # the assistant's conversations waiting for it go on (#99)
 def execute_test_run(run_id: int) -> dict:
     """Execute a test run in a background thread."""
     with get_sync_session() as session:

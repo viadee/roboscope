@@ -57,12 +57,14 @@ class ActionResponse(BaseModel):
     values: dict
     classification: str  # change, irreversible
     # pending, accepted (plan step waiting for earlier steps), approved
-    # (executing), executed, failed, declined, skipped (its plan stopped)
+    # (executing), running (executed, the long operation it started goes on),
+    # executed, failed, declined, skipped (its plan stopped)
     state: str
     status_code: int | None
     outcome: str | None  # the application's answer, once executed or failed
     plan_id: int | None = None  # the plan it is a step of
     step: int | None = None  # its place in the plan, from 1
+    operation: str | None = None  # the long operation it started, e.g. "run:12"
     created_at: datetime
     updated_at: datetime
 
@@ -86,6 +88,8 @@ class ActionEdit(BaseModel):
 class ConversationResponse(ConversationSummary):
     messages: list[MessageResponse]
     actions: list[ActionResponse] = []
+    # A turn runs now: the user's, or one continued after a long operation.
+    working: bool = False
 
 
 class ProviderInUse(BaseModel):

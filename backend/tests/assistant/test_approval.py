@@ -158,7 +158,9 @@ def test_approving_starts_the_run_stores_the_outcome_and_continues(
         runner_user.id,
     )
     assert events[0][0] == "action"
-    assert events[0][1]["state"] == "executed"
+    # Executed; the run it started goes on (#99).
+    assert events[0][1]["state"] == "running"
+    assert events[0][1]["operation"] == f"run:{run.id}"
     assert events[0][1]["status_code"] == 201
     assert f'"id":{run.id}' in events[0][1]["outcome"]
     assert [e for e, _ in events[1:]] == ["delta", "done"]
@@ -172,7 +174,7 @@ def test_approving_starts_the_run_stores_the_outcome_and_continues(
     assert sent[-1]["content"].startswith(f"The user approved pending action #{pending['id']}.")
     # Stored and shown after a reload.
     [stored] = actions_of(client, runner_user, cid)
-    assert stored["state"] == "executed" and stored["outcome"] == events[0][1]["outcome"]
+    assert stored["state"] == "running" and stored["outcome"] == events[0][1]["outcome"]
     # The middleware's audit entry of the run carries the conversation.
     entry = db_session.query(AuditLog).filter_by(resource_type="run", action="create").one()
     assert entry.user_id == runner_user.id
@@ -187,7 +189,7 @@ def test_approving_twice_executes_once(client, standin, runner_user, repo, db_se
     status, detail = approve(client, runner_user, cid, pending["id"])
 
     assert status == 409
-    assert "already executed" in detail
+    assert "already running" in detail
     assert runs(db_session) == 1
 
 
@@ -207,7 +209,7 @@ def test_the_executed_request_is_the_stored_one_not_a_later_proposal(
     assert approve(client, runner_user, cid, first["id"])[0] == 200
 
     assert [r.target_path for r in db_session.query(ExecutionRun)] == ["orders.robot"]
-    assert [a["state"] for a in actions_of(client, runner_user, cid)] == ["executed", "pending"]
+    assert [a["state"] for a in actions_of(client, runner_user, cid)] == ["running", "pending"]
 
 
 def test_the_run_gate_refuses_a_viewer_through_the_chat_as_directly(

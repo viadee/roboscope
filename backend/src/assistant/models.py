@@ -22,6 +22,9 @@ class Conversation(Base, TimestampMixin):
     tokens_used: Mapped[int] = mapped_column(Integer, default=0)
     # True once any step's tokens were estimated because the provider reported none.
     tokens_estimated: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The interface language of the last message or approval: a turn continued
+    # without a request (`operations`) answers in it.
+    locale: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
 
 class Message(Base, TimestampMixin):
@@ -55,6 +58,11 @@ class PendingAction(Base, TimestampMixin):
     failed; a step left when its plan stopped (a step failed or was declined)
     becomes skipped. `outcome` is the application's answer.
 
+    An executed action that started a long operation (a run, an environment
+    build, a repository clone or sync: `operations`) is `running` until that
+    operation ends, then executed or failed; a plan waits for it. `operation`
+    names it, e.g. "run:12".
+
     A plan is the steps sharing `plan_id` (the id of its first step), in the
     order of `step` (1, 2, ...): rows of this table, so whatever deletes a
     conversation's actions deletes its plans.
@@ -78,6 +86,7 @@ class PendingAction(Base, TimestampMixin):
     # The response's top-level single values that are no secret, for later
     # steps' references (`actions.execute`); `outcome` is masked and may be cut.
     result_fields: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    operation: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
 
 
 class UsageDay(Base):

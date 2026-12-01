@@ -281,6 +281,29 @@ describe('useAssistant', () => {
     expect(a.current.value?.messages).toHaveLength(1)
   })
 
+  it('shows the conversation continuing by itself and its result, without a reload (#99)', async () => {
+    getConversation.mockResolvedValue({ id: 3, title: 'Run', messages: [], actions: [], working: true })
+    const a = useAssistant()
+    await a.open(3) // reopened while the server continues it: shown as such
+    expect(a.continuing.value).toBe(true)
+
+    getConversation.mockResolvedValue({
+      id: 3,
+      title: 'Run',
+      messages: [{ role: 'assistant', content: 'Your run passed.' }],
+      actions: [],
+      working: false,
+    })
+    await a.changed(4, 'idle') // another conversation: not this one
+    expect(getConversation).toHaveBeenCalledTimes(1)
+    await a.changed(3, 'idle')
+    expect(a.continuing.value).toBe(false)
+    expect(a.current.value?.messages.at(-1)?.content).toBe('Your run passed.')
+
+    await a.changed(3, 'working')
+    expect(a.continuing.value).toBe(true)
+  })
+
   it('tells the server the interface language with a message', async () => {
     const s = controlledStream()
     vi.mocked(fetch).mockResolvedValue(s.response)

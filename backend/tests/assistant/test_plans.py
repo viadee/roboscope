@@ -15,7 +15,7 @@ from src.audit.models import AuditLog
 from src.auth.constants import Role
 from src.execution.models import ExecutionRun
 from src.repos.models import Repository
-from tests.assistant.conftest import new_conversation, say
+from tests.assistant.conftest import end_run, new_conversation, say
 from tests.assistant.test_approval import URL, act, actions_of, approve, decline, runs
 from tests.conftest import auth_header
 
@@ -185,13 +185,13 @@ def test_approving_the_plan_runs_its_steps_in_order_with_the_earlier_outcome(
     run = db_session.query(ExecutionRun).one()
     assert (repo.name, run.repository_id, run.target_path) == ("orders", repo.id, ".")
     shown = [(d["step"], d["state"]) for e, d in events if e == "action"]
-    assert shown == [(1, "executed"), (2, "executed")]
+    assert shown == [(1, "executed"), (2, "running")]  # the run goes on (#99)
     assert events[-1][0] == "done"
     # The model reads both outcomes, the run with the value that was used.
     sent = standin.calls[-1]["messages"]
     calls = [c for m in sent if m.get("tool_calls") for c in m["tool_calls"]]
     assert calls[-1]["arguments"]["params"]["repository_id"] == repo.id
-    assert states(client, editor, cid) == [(1, "executed"), (2, "executed")]
+    assert states(client, editor, cid) == [(1, "executed"), (2, "running")]
     # Each executed step is audited once, by the middleware, with the conversation.
     entries = audit_entries(db_session)
     assert sorted((e.action, e.resource_type) for e in entries) == [
@@ -223,7 +223,7 @@ def test_an_irreversible_step_waits_for_its_own_approval_inside_an_approved_plan
 
     assert status == 200
     assert repos(db_session) == ["orders"] and runs(db_session) == 1
-    assert states(client, admin_user, cid) == [(1, "executed"), (2, "executed"), (3, "executed")]
+    assert states(client, admin_user, cid) == [(1, "executed"), (2, "executed"), (3, "running")]
 
 
 def test_an_irreversible_step_approved_first_runs_in_its_turn_after_the_plan_is_approved(
@@ -261,7 +261,7 @@ def test_single_steps_can_be_approved_and_run_in_order(
     standin.replies = [[{"text": "done"}]]
     approve(client, editor, cid, steps[0]["id"])
 
-    assert states(client, editor, cid) == [(1, "executed"), (2, "executed")]
+    assert states(client, editor, cid) == [(1, "executed"), (2, "running")]
     assert runs(db_session) == 1
 
 
@@ -405,7 +405,9 @@ def test_a_reference_cannot_smuggle_a_value_into_a_path(client, standin, admin_u
     assert runs(db_session) == 0
 
 
-def test_a_reference_takes_only_a_single_value(client, standin, admin_user, db_session):
+def test_a_reference_takes_only_a_single_value(
+    client, standin, admin_user, db_session, continuations
+):
     cid, steps = propose_plan(
         client,
         standin,
@@ -424,9 +426,10 @@ def test_a_reference_takes_only_a_single_value(client, standin, admin_user, db_s
         Repository(id=1, name="one", repo_type="local", local_path="/1", created_by=admin_user.id)
     )
     db_session.flush()
-    standin.replies = [[{"text": "failed"}]]
+    standin.replies = [[{"text": "started"}], [{"text": "failed"}]]
 
     approve_plan(client, admin_user, cid, steps[0]["plan_id"])
+    end_run(db_session, db_session.query(ExecutionRun).one().id)  # step 2 waits for it (#99)
 
     stored = actions_of(client, admin_user, cid)
     assert [a["state"] for a in stored] == ["executed", "failed"]
@@ -515,7 +518,7 @@ def test_deleting_the_conversation_removes_its_plans(client, standin, editor, db
 
 
 def test_a_later_step_takes_the_real_value_and_never_a_secret(
-    client, standin, admin_user, db_session
+    client, standin, admin_user, db_session, continuations
 ):
     from src.encryption import encrypt_value
     from src.environments.models import Environment, EnvironmentVariable
@@ -535,9 +538,10 @@ def test_a_later_step_takes_the_real_value_and_never_a_secret(
         "params": {"repository_id": {"from_step": 1, "field": "name"}, "target_path": "."},
     }
     cid, steps = propose_plan(client, standin, admin_user, add_repo(secret), run_of(1), secret_name)
-    standin.replies = [[{"text": "step 3 failed"}]]
+    standin.replies = [[{"text": "started"}], [{"text": "step 3 failed"}]]
 
     _, events = approve_plan(client, admin_user, cid, steps[0]["plan_id"])
+    end_run(db_session, db_session.query(ExecutionRun).one().id)  # step 3 waits for it (#99)
 
     stored = actions_of(client, admin_user, cid)
     # Step 2 took the real id; step 3 could not take the secret name.

@@ -37,13 +37,24 @@ export interface PendingAction {
   values: Record<string, unknown>
   classification: string
   /** accepted: a plan step the user approved, waiting for the steps before it;
+   *  running: executed, the long operation it started goes on;
    *  skipped: a step left when its plan ended. */
-  state: 'pending' | 'accepted' | 'approved' | 'executed' | 'failed' | 'declined' | 'skipped'
+  state:
+    | 'pending'
+    | 'accepted'
+    | 'approved'
+    | 'running'
+    | 'executed'
+    | 'failed'
+    | 'declined'
+    | 'skipped'
   status_code: number | null
   outcome: string | null
   /** The plan it is a step of (the id of its first step), and its place there from 1. */
   plan_id: number | null
   step: number | null
+  /** The long operation it started, e.g. "run:12": shown as its building block. */
+  operation?: string | null
   created_at: string
   updated_at: string
 }
@@ -51,6 +62,8 @@ export interface PendingAction {
 export interface Conversation extends ConversationSummary {
   messages: AssistantMessage[]
   actions: PendingAction[]
+  /** A turn runs now: the user's, or one continued after a long operation. */
+  working?: boolean
 }
 
 /** One user's assistant usage, for administrators: counts only, never content. */

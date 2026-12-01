@@ -281,6 +281,14 @@ async def lifespan(app: FastAPI):
         if stuck_builds or stuck_pkgs or stuck_syncs:
             session.commit()
 
+    # #99: conversations waiting for an operation of the previous process go on.
+    try:
+        from src.assistant.operations import reconcile
+
+        reconcile()
+    except Exception:
+        logger.warning("startup assistant reconciliation failed", exc_info=True)
+
     # Discover and load plugins
     from src.plugins.registry import plugin_registry
 

@@ -44,6 +44,9 @@ const current = ref<Conversation | null>(null)
 const streamState = ref<StreamState>('idle')
 const error = ref('')
 const busy = computed(() => streamState.value === 'connecting' || streamState.value === 'live')
+/** The server continues the open conversation by itself, after a run or build
+ *  it waited for ended (#99): no stream of ours, the result arrives on reload. */
+const continuing = computed(() => !busy.value && !!current.value?.working)
 /** The prompt's text, shared so a tile on the start page can fill it. */
 const draft = ref('')
 
@@ -148,6 +151,26 @@ async function edit(action: PendingAction, values: Record<string, unknown>): Pro
   }
 }
 
+/**
+ * The notification socket says the server continued a conversation by itself
+ * (`working`) or finished doing so (`idle`). Only the id travels: the open
+ * conversation is reloaded through the owner-only endpoint.
+ */
+async function changed(id: number, state: string): Promise<void> {
+  const conv = current.value
+  if (!hasToken() || !conv || conv.id !== id || busy.value) return
+  if (state === 'working') {
+    conv.working = true
+    return
+  }
+  try {
+    await reload(conv)
+  } catch {
+    return // gone, or no longer ours: the next open says so
+  }
+  listConversations().then((list) => (conversations.value = list), () => {})
+}
+
 async function reload(conv: Conversation): Promise<void> {
   const stored = await getConversation(conv.id)
   if (current.value?.id === conv.id) current.value = stored
@@ -208,7 +231,7 @@ async function follow(
 
 /** Ask the server to stop the running answer; its stream then ends as usual. */
 async function stop(): Promise<void> {
-  if (!hasToken() || !current.value || !busy.value) return
+  if (!hasToken() || !current.value || !(busy.value || continuing.value)) return
   try {
     await stopAnswer(current.value.id)
   } catch (e) {
@@ -249,6 +272,8 @@ export function useAssistant() {
     current,
     streamState,
     busy,
+    continuing,
+    changed,
     error,
     draft,
     init,

@@ -10,6 +10,10 @@ import { useI18n } from 'vue-i18n'
 import type { PendingAction } from '@/api/assistant.api'
 import { getRepo } from '@/api/repos.api'
 import { getEnvironment } from '@/api/environments.api'
+import AssistantBlock from './AssistantBlock.vue'
+import type { Block, BlockKind } from './blocks'
+
+const OPERATION_KINDS: BlockKind[] = ['run', 'environment', 'repo']
 
 const props = defineProps<{
   action: PendingAction
@@ -62,6 +66,18 @@ const title = computed(() => {
   const key = NAMES[props.action.action]
   return key ? t(`assistant.action.names.${key}`) : props.action.action
 })
+
+/** The run, environment or repository the action started working on (#99). */
+const operation = computed<Block | null>(() => {
+  const [kind, id] = (props.action.operation ?? '').split(':')
+  return kind && OPERATION_KINDS.includes(kind as BlockKind)
+    ? { kind: kind as BlockKind, id: Number(id) }
+    : null
+})
+/** A failed operation is not a refusal by the application. */
+const stateKey = computed(() =>
+  props.action.state === 'failed' && props.action.operation ? 'operationFailed' : props.action.state,
+)
 
 const label = (name: string) =>
   te(`assistant.action.fields.${name}`) ? t(`assistant.action.fields.${name}`) : name
@@ -178,8 +194,10 @@ async function saveEdit() {
       </template>
     </dl>
     <p class="pending-action__state" data-testid="assistant-action-state">
-      {{ t(`assistant.action.state.${action.state}`) }}
+      {{ t(`assistant.action.state.${stateKey}`) }}
     </p>
+    <!-- Keyed by state: loaded again, with the result, when the operation ends. -->
+    <AssistantBlock v-if="operation" :key="`${action.id}-${action.state}`" :block="operation" />
     <details v-if="action.outcome" class="pending-action__outcome">
       <summary>{{ t('assistant.action.outcome') }}</summary>
       <pre>{{ action.outcome }}</pre>

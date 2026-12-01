@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 import src.auth.models  # noqa: F401
+from src.assistant.operations import finishes
 from src.database import get_sync_session
 from src.environments.models import Environment, EnvironmentPackage
 from src.environments.venv_utils import (
@@ -293,6 +294,7 @@ def _run_rfbrowser_init(
         raise
 
 
+@finishes("environment")  # the assistant's conversations waiting for it go on (#99)
 def create_venv(env_id: int) -> dict:
     """Create a virtual environment."""
     from src.environments.venv_utils import PythonVersionError, validate_python_version

@@ -9,6 +9,8 @@ import type { PendingAction } from '@/api/assistant.api'
 const { getRepo } = vi.hoisted(() => ({ getRepo: vi.fn() }))
 vi.mock('@/api/repos.api', () => ({ getRepo }))
 vi.mock('@/api/environments.api', () => ({ getEnvironment: vi.fn().mockRejectedValue(new Error('403')) }))
+const { getRun } = vi.hoisted(() => ({ getRun: vi.fn() }))
+vi.mock('@/api/execution.api', () => ({ getRun, getRunFailures: vi.fn().mockRejectedValue(new Error('404')) }))
 
 const pending: PendingAction = {
   id: 4,
@@ -35,7 +37,7 @@ function mountCard(
   getRepo.mockResolvedValue({ id: 1, name: 'orders' })
   return mount(AssistantPendingAction, {
     props: { action, disabled, save },
-    global: { plugins: [i18n()] },
+    global: { plugins: [i18n()], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
   })
 }
 
@@ -67,6 +69,25 @@ describe('AssistantPendingAction', () => {
     expect(w.findAll('button')).toHaveLength(0)
     expect(w.text()).toContain('Done.')
     expect(w.find('details').text()).toContain('{"id":9}')
+  })
+})
+
+describe('AssistantPendingAction with a long operation (#99)', () => {
+  it('shows that it waits for the run it started, with the run card, then its end', async () => {
+    getRun.mockResolvedValue({ id: 12, status: 'running', target_path: '.', branch: 'main' })
+    const running = { ...pending, state: 'running' as const, status_code: 201, operation: 'run:12' }
+    const w = mountCard(running)
+    await flushPromises()
+    expect(w.text()).toContain('continues by itself when it ends')
+    expect(w.find('[data-testid="assistant-block-run"]').text()).toContain('Run #12')
+    expect(getRun).toHaveBeenCalledTimes(1)
+
+    getRun.mockResolvedValue({ id: 12, status: 'failed', target_path: '.', branch: 'main' })
+    await w.setProps({ action: { ...running, state: 'failed' } })
+    await flushPromises()
+    expect(getRun).toHaveBeenCalledTimes(2) // the card loads the ended run
+    expect(w.text()).toContain('Started, but it did not succeed.')
+    expect(w.text()).not.toContain('refused')
   })
 })
 
@@ -135,7 +156,7 @@ describe('AssistantPlan', () => {
     getRepo.mockResolvedValue({ id: 1, name: 'orders' })
     return mount(AssistantPlan, {
       props: { steps, save: vi.fn() },
-      global: { plugins: [i18n()] },
+      global: { plugins: [i18n()], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
     })
   }
 

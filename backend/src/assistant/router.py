@@ -53,6 +53,7 @@ from src.auth.dependencies import get_current_user, require_role
 from src.auth.models import User
 from src.database import get_db
 from src.governance.dependencies import _audit_block, _role_at_least, require_feature
+from src.governance.flags import resolve_flag
 from src.settings.service import get_setting_value
 
 logger = logging.getLogger("roboscope.assistant")
@@ -140,6 +141,31 @@ def _free(conversation_id: int) -> None:
     _busy.pop(conversation_id, None)
 
 
+def occupy_when_free(conversation_id: int) -> None:
+    """Hold the conversation like `_occupy`, waiting while a turn runs in it
+    rather than refusing: a continuation after a long operation (`operations`)."""
+    while True:
+        with _busy_lock:
+            if not _running(conversation_id):
+                _busy[conversation_id] = time.monotonic()
+                return
+        time.sleep(0.2)  # ponytail: polls; a condition variable if it ever matters
+
+
+def refusal(db: Session, user: User, conv: Conversation) -> str | None:
+    """Why the owner may not use the chat now, or None: what the endpoints
+    check, for a turn continued without a request (`operations`)."""
+    if not resolve_flag(db, FLAG).value:
+        return "The assistant has been switched off, so it cannot go on here."
+    if not user.is_active or not _role_at_least(user, role_floor(db)):
+        return "Your role no longer allows using the assistant, so it cannot go on here."
+    if over := budget.reached(db, conv):
+        return over["detail"]
+    if chat_provider(db) is None:
+        return NO_PROVIDER
+    return None
+
+
 @contextmanager
 def _occupied(db: Session, conv: Conversation) -> Iterator[None]:
     _occupy(db, conv)
@@ -204,6 +230,7 @@ def get_conversation(
             **ConversationSummary.model_validate(conv).model_dump(),
             "messages": messages,
             "actions": actions_of(db, conv.id),
+            "working": _running(conv.id),
         }
     )
 
@@ -254,6 +281,7 @@ def post_message(
         db.add(Message(conversation_id=conv.id, role="user", content=body.content))
         conv.title = conv.title or body.content[:200]
         conv.provider_name = provider.name
+        conv.locale = body.locale
         conv.updated_at = func.now()
         db.commit()
     except BaseException:
@@ -368,6 +396,7 @@ def _decided(db, user, conv, body: DecisionIn | None, decide) -> StreamingRespon
                 tail = [sse("error", {"detail": e.detail})]
             else:
                 conv.provider_name = provider.name
+                conv.locale = body.locale if body else conv.locale
                 db.commit()
                 tail = _turn(db, user, conv, provider, body.locale if body else None)
     except BaseException:

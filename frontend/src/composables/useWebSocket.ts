@@ -5,6 +5,7 @@ import { useEnvironmentsStore } from '@/stores/environments.store'
 import { useRecorderStore } from '@/stores/recorder.store'
 import { useUiStore } from '@/stores/ui.store'
 import { useDebugStore } from '@/stores/debug.store'
+import { useAssistant } from '@/composables/useAssistant'
 
 export function useWebSocket() {
   const connected = ref(false)
@@ -18,6 +19,7 @@ export function useWebSocket() {
   const recorder = useRecorderStore()
   const ui = useUiStore()
   const debug = useDebugStore()
+  const assistant = useAssistant()
 
   function connect() {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -107,6 +109,10 @@ export function useWebSocket() {
         }
         break
       }
+
+      case 'assistant_conversation':
+        assistant.changed(data.conversation_id, data.state)
+        break
 
       case 'docker_build_log':
         envStore.appendBuildLog(data.environment_id, data.line, data.done)
