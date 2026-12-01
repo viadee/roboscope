@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from src.auth.constants import (
     ERR_INACTIVE_USER,
@@ -109,9 +110,10 @@ def _authenticate_api_token(token_str: str, db: Session) -> User:
     user_role_level = ROLE_HIERARCHY.get(Role(user.role), 0)
     effective_role = api_token.role if token_role_level <= user_role_level else user.role
 
-    # Store effective role on request-scoped user object
-    # (We mutate in-place since Session won't commit this change — expire_on_commit=False)
-    user.role = effective_role
+    # The scoped role is what `.role` reads for the rest of the request, but it
+    # is set as the loaded value, not as a change: no flush or commit writes it
+    # back (a plain `user.role = ...` demoted the owner in the database).
+    set_committed_value(user, "role", effective_role)
     # Story 3-15: mark the request as API-token-authenticated so
     # require_effective_role skips team/project grants for CI/CD tokens.
     # Team semantics are per-user UI concept; tokens must stay capped at
