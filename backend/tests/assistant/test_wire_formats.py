@@ -161,7 +161,7 @@ def _provider(db, user, provider_type):
     db.flush()
 
 
-def test_anthropic_stream(client, db_session, admin_user, chat_enabled, recorded):
+def test_anthropic_stream(client, db_session, admin_user, chat_enabled, recorded, no_tools):
     _provider(db_session, admin_user, "anthropic")
     seen, _ = recorded(ANTHROPIC_STREAM)
 

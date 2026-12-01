@@ -56,8 +56,15 @@ def standin(db_session, admin_user, chat_enabled, monkeypatch):
 
 
 @pytest.fixture
-def echo_tool(monkeypatch):
-    """A trivial tool: answers with its text, `times` times. `fail` makes it raise."""
+def no_tools(monkeypatch):
+    """None of the registered tools (the action catalog) for this test."""
+    for name in list(tools.TOOLS):
+        monkeypatch.delitem(tools.TOOLS, name)
+
+
+@pytest.fixture
+def echo_tool(no_tools, monkeypatch):
+    """The only tool: answers with its text, `times` times. `fail` makes it raise."""
 
     def run(args, ctx):
         if args.get("fail"):

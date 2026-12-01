@@ -14,6 +14,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from src.ai.router import _resolve_provider
+from src.assistant import actions  # noqa: F401  (registers the action tools)
 from src.assistant.loop import SYSTEM_PROMPT, messages_of, run_turn, sse, stop_requested
 from src.assistant.models import Conversation, Message
 from src.assistant.schemas import (
