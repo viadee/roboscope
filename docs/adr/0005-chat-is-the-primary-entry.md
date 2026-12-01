@@ -12,4 +12,4 @@ We chose this because the users we most want to serve are testers who know their
 
 ## Consequences
 
-Without a configured model provider the product must still be whole: the prompt is hidden and the tiles and dashboard remain. The chat is a deployment feature flag that is off by default, like the other AI functions. Nothing may exist only in the chat.
+Without a configured model provider the product must still be whole: the prompt and its example tiles are hidden and the start page is the dashboard as before. The chat is a deployment feature flag that is off by default, like the other AI functions. Nothing may exist only in the chat.
