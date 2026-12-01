@@ -27,8 +27,28 @@ export interface ConversationSummary {
   updated_at: string
 }
 
+/** A changing action the assistant proposed; it runs only when the user approves it. */
+export interface PendingAction {
+  id: number
+  /** The assistant's call that proposed it. */
+  tool_call_id: string
+  /** e.g. "POST /runs" */
+  action: string
+  values: Record<string, unknown>
+  classification: string
+  state: 'pending' | 'approved' | 'executed' | 'failed' | 'declined'
+  status_code: number | null
+  outcome: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** The call id under which an approval or decline is recorded in the conversation. */
+export const DECISION_CALL_PREFIX = 'action-'
+
 export interface Conversation extends ConversationSummary {
   messages: AssistantMessage[]
+  actions: PendingAction[]
 }
 
 /** One user's assistant usage, for administrators: counts only, never content. */
@@ -75,6 +95,8 @@ export interface StreamHandlers {
   onOpen: () => void
   onDelta: (text: string) => void
   onToolCall: (call: ToolCall) => void
+  /** A pending action was proposed, or (approval) executed or failed. */
+  onAction?: (action: PendingAction) => void
   onDone: (data: {
     message_id: number | null
     tokens_used: number
@@ -84,31 +106,47 @@ export interface StreamHandlers {
   onError: (detail: string) => void
 }
 
-function post(id: number, content: string): Promise<Response> {
-  return fetch(`${apiClient.defaults.baseURL}/assistant/conversations/${id}/messages`, {
+function post(path: string, body: object): Promise<Response> {
+  return fetch(`${apiClient.defaults.baseURL}/assistant/conversations/${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${localStorage.getItem('access_token')}`,
     },
     // The interface language, so the assistant answers in it.
-    body: JSON.stringify({ content, locale: i18n.global.locale.value }),
+    body: JSON.stringify({ ...body, locale: i18n.global.locale.value }),
   })
 }
 
+/** Post a message and read the answer's server-sent events. */
+export function streamMessage(id: number, content: string, h: StreamHandlers): Promise<void> {
+  return streamPost(`${id}/messages`, { content }, h)
+}
+
+/** Approve a pending action: the server executes it, streams it as `action`
+ *  (executed or failed), then the conversation's continued answer. */
+export function approveAction(id: number, actionId: number, h: StreamHandlers): Promise<void> {
+  return streamPost(`${id}/actions/${actionId}/approve`, {}, h)
+}
+
+/** Decline a pending action; the assistant reads it at the next message. */
+export async function declineAction(id: number, actionId: number): Promise<PendingAction> {
+  return (
+    await apiClient.post<PendingAction>(`/assistant/conversations/${id}/actions/${actionId}/decline`)
+  ).data
+}
+
 /**
- * Post a message and read the answer's server-sent events.
- *
  * A POST cannot go through EventSource, so this reads the event stream from
  * fetch. Like EventSource's `open`, `onOpen` fires when the response arrives,
  * before the first event.
  */
-export async function streamMessage(id: number, content: string, h: StreamHandlers): Promise<void> {
-  let res = await post(id, content)
+async function streamPost(path: string, body: object, h: StreamHandlers): Promise<void> {
+  let res = await post(path, body)
   if (res.status === 401) {
     // fetch bypasses the axios refresh: let an axios call refresh the token, retry once.
     await listConversations()
-    res = await post(id, content)
+    res = await post(path, body)
   }
   if (!res.ok || !res.body) {
     let detail = res.statusText
@@ -136,6 +174,7 @@ export async function streamMessage(id: number, content: string, h: StreamHandle
       const data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] ?? '{}')
       if (event === 'delta') h.onDelta(data.text)
       else if (event === 'tool_call') h.onToolCall(data)
+      else if (event === 'action') h.onAction?.(data)
       else if (event === 'done') h.onDone(data)
       // A reached budget ('conversation' or 'day') is told in the interface language.
       else if (event === 'error')

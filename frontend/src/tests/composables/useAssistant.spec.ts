@@ -9,7 +9,9 @@ const {
   renameConversation,
   deleteConversation,
   stopAnswer,
+  declineAction,
 } = vi.hoisted(() => ({
+  declineAction: vi.fn(),
   getFeatures: vi.fn(),
   getProviders: vi.fn(),
   listConversations: vi.fn(),
@@ -29,6 +31,7 @@ vi.mock('@/api/assistant.api', async (orig) => ({
   renameConversation,
   deleteConversation,
   stopAnswer,
+  declineAction,
 }))
 
 import { useAssistant } from '@/composables/useAssistant'
@@ -303,6 +306,54 @@ describe('useAssistant', () => {
     expect(deleteConversation).toHaveBeenCalledWith(3)
     expect(a.conversations.value.map((c) => c.id)).toEqual([4])
     expect(a.current.value).toBeNull()
+  })
+
+  const pending = {
+    id: 4,
+    tool_call_id: 'c1',
+    action: 'POST /runs',
+    values: { repository_id: 1, target_path: 'orders.robot' },
+    classification: 'change',
+    state: 'pending',
+    status_code: null,
+    outcome: null,
+    created_at: '',
+    updated_at: '',
+  }
+
+  it('approves a pending action and streams its outcome and the answer about it', async () => {
+    getConversation.mockResolvedValue({ id: 7, title: 'run', messages: [], actions: [pending] })
+    const a = useAssistant()
+    await a.open(7)
+    const s = controlledStream()
+    vi.mocked(fetch).mockResolvedValue(s.response)
+    getConversation.mockRejectedValue(new Error('offline')) // keep the streamed version
+
+    const approving = a.approve(a.current.value!.actions[0])
+    await flush()
+    s.send('action', { ...pending, state: 'executed', status_code: 201, outcome: '{"id":9}' })
+    s.send('delta', { text: 'Run 9 started.' })
+    s.send('done', { message_id: 5, tokens_used: 3, tokens_estimated: false, stopped: false })
+    s.close()
+    await approving
+
+    expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/assistant/conversations/7/actions/4/approve')
+    expect(a.current.value?.actions.map((x) => x.state)).toEqual(['executed'])
+    expect(a.current.value?.messages.at(-1)?.content).toBe('Run 9 started.')
+    expect(a.streamState.value).toBe('idle')
+  })
+
+  it('declines a pending action', async () => {
+    getConversation.mockResolvedValue({ id: 7, title: 'run', messages: [], actions: [pending] })
+    declineAction.mockResolvedValue({ ...pending, state: 'declined' })
+    const a = useAssistant()
+    await a.open(7)
+
+    await a.decline(a.current.value!.actions[0])
+
+    expect(declineAction).toHaveBeenCalledWith(7, 4)
+    expect(a.current.value?.actions.map((x) => x.state)).toEqual(['declined'])
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('shares one prompt draft, so a tile can fill it without sending', () => {

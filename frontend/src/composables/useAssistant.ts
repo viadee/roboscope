@@ -11,7 +11,9 @@ import { computed, ref } from 'vue'
 import { getFeatures } from '@/api/governance.api'
 import { getProviders } from '@/api/ai.api'
 import {
+  approveAction,
   createConversation,
+  declineAction,
   deleteConversation,
   getConversation,
   renameConversation,
@@ -20,6 +22,8 @@ import {
   streamMessage,
   type Conversation,
   type ConversationSummary,
+  type PendingAction,
+  type StreamHandlers,
 } from '@/api/assistant.api'
 
 export type StreamState = 'idle' | 'connecting' | 'live' | 'error'
@@ -71,7 +75,7 @@ async function send(content: string): Promise<void> {
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
   try {
     if (!current.value) {
-      current.value = { ...(await createConversation()), messages: [] }
+      current.value = { ...(await createConversation()), messages: [], actions: [] }
     }
   } catch (e) {
     streamState.value = 'error'
@@ -80,18 +84,59 @@ async function send(content: string): Promise<void> {
   }
   const conv = current.value
   conv.messages.push({ role: 'user', content })
+  await follow(conv, 1, (h) => streamMessage(conv.id, content, h))
+}
+
+/** Approve a pending action: the server runs it and the assistant goes on with its outcome. */
+async function approve(action: PendingAction): Promise<void> {
+  const conv = current.value
+  if (!hasToken() || !conv || busy.value) return
+  error.value = ''
+  streamState.value = 'connecting'
+  await follow(conv, 0, (h) => approveAction(conv.id, action.id, h))
+}
+
+async function decline(action: PendingAction): Promise<void> {
+  const conv = current.value
+  if (!hasToken() || !conv || busy.value) return
+  error.value = ''
+  try {
+    upsertAction(conv, await declineAction(conv.id, action.id))
+  } catch (e) {
+    streamState.value = 'error'
+    error.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function upsertAction(conv: Conversation, action: PendingAction): void {
+  conv.actions = [...(conv.actions ?? []).filter((a) => a.id !== action.id), action].sort(
+    (a, b) => a.id - b.id,
+  )
+}
+
+/**
+ * Stream an answer into `conv`, then show what the server stored. `added` is
+ * the number of messages shown locally before the stream (the answer is one
+ * more), dropped again when the server refused before opening the stream.
+ */
+async function follow(
+  conv: Conversation,
+  added: number,
+  start: (h: StreamHandlers) => Promise<void>,
+): Promise<void> {
   conv.messages.push({ role: 'assistant', content: '' })
   const answer = conv.messages[conv.messages.length - 1]
   let opened = false
   let done = false
   try {
-    await streamMessage(conv.id, content, {
+    await start({
       onOpen: () => {
         opened = true
         streamState.value = 'live'
       },
       onDelta: (text) => (answer.content += text),
       onToolCall: (call) => (answer.tool_calls = [...(answer.tool_calls ?? []), call]),
+      onAction: (action) => upsertAction(conv, action),
       onDone: (data) => {
         done = true
         conv.tokens_used = data.tokens_used
@@ -100,19 +145,15 @@ async function send(content: string): Promise<void> {
       onError: (detail) => (error.value = detail),
     })
   } catch (e) {
-    error.value = message(e)
+    error.value = e instanceof Error ? e.message : String(e)
   }
-  if (opened) {
-    // The server stored each completed step (answer, tool calls, results) and
-    // never a failed one: show what it kept.
-    try {
-      const stored = await getConversation(conv.id)
-      if (current.value?.id === conv.id) current.value = stored
-    } catch {
-      /* keep the streamed version */
-    }
-  } else {
-    conv.messages.splice(conv.messages.length - 2) // the server refused the question
+  // The server stored each completed step (answer, tool calls, results) and
+  // never a failed one: show what it kept.
+  try {
+    const stored = await getConversation(conv.id)
+    if (current.value?.id === conv.id) current.value = stored
+  } catch {
+    if (!opened) conv.messages.splice(conv.messages.length - added - 1) // refused
   }
   streamState.value = done ? 'idle' : 'error'
   listConversations().then((list) => (conversations.value = list), () => {})
@@ -163,6 +204,8 @@ export function useAssistant() {
     open,
     startNew,
     send,
+    approve,
+    decline,
     stop,
     rename,
     remove,

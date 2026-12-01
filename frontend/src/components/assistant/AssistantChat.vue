@@ -5,9 +5,17 @@
  */
 import { useI18n } from 'vue-i18n'
 import { useAssistant } from '@/composables/useAssistant'
+import { DECISION_CALL_PREFIX, type AssistantMessage } from '@/api/assistant.api'
+import AssistantPendingAction from './AssistantPendingAction.vue'
 
 const { t } = useI18n()
-const { current, streamState, busy, error, draft, send, stop } = useAssistant()
+const { current, streamState, busy, error, draft, send, stop, approve, decline } = useAssistant()
+
+const actionsOf = (callId: string) =>
+  (current.value?.actions ?? []).filter((a) => a.tool_call_id === callId)
+/** The record of an approval or decline: its card already shows the outcome. */
+const isDecisionRecord = (m: AssistantMessage) =>
+  !m.content && !!m.tool_calls?.length && m.tool_calls.every((c) => c.id.startsWith(DECISION_CALL_PREFIX))
 
 async function submit() {
   const text = draft.value.trim()
@@ -29,15 +37,23 @@ function onKeydown(e: KeyboardEvent) {
     <div v-if="current?.messages.length" class="assistant__log" role="log" aria-live="polite">
       <template v-for="(m, i) in current.messages" :key="m.id ?? `local-${i}`">
         <div
-          v-if="m.role !== 'tool'"
+          v-if="m.role !== 'tool' && !isDecisionRecord(m)"
           class="assistant__msg"
           :class="`assistant__msg--${m.role}`"
         >
           <span class="sr-only">{{ m.role === 'user' ? t('assistant.you') : t('assistant.title') }}:</span>
           {{ m.content }}
-          <span v-for="c in m.tool_calls ?? []" :key="c.id" class="assistant__tool">
-            {{ t('assistant.usedTool', { name: c.name }) }}
-          </span>
+          <template v-for="c in m.tool_calls ?? []" :key="c.id">
+            <span class="assistant__tool">{{ t('assistant.usedTool', { name: c.name }) }}</span>
+            <AssistantPendingAction
+              v-for="a in actionsOf(c.id)"
+              :key="a.id"
+              :action="a"
+              :disabled="busy"
+              @approve="approve(a)"
+              @decline="decline(a)"
+            />
+          </template>
         </div>
       </template>
     </div>
