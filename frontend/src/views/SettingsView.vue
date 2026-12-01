@@ -20,6 +20,7 @@ import type { AppSetting, User, Role, DockerStatus, ApiToken, ApiTokenCreated, W
 import { formatDateTime } from '@/utils/formatDate'
 import { extractErrorDetail } from '@/utils/errors'
 import * as webhooksApi from '@/api/webhooks.api'
+import { getUsage, type UsageRow } from '@/api/assistant.api'
 
 const toast = useToast()
 const { t, te } = useI18n()
@@ -60,6 +61,9 @@ const SETTING_DESC_IDS: Record<string, string> = {
   'features.executionVariableFile': 'execVariableFile',
   'features.executionDataDriver': 'execDataDriver',
   'features.assistant': 'assistant',
+  'features.assistant.role': 'assistantRole',
+  assistant_tokens_per_conversation: 'assistantTokensPerConversation',
+  assistant_tokens_per_user_day: 'assistantTokensPerUserDay',
 }
 function settingDescription(setting: { key: string; description?: string | null }): string {
   const id = SETTING_DESC_IDS[setting.key]
@@ -397,7 +401,12 @@ const resetPwValue = ref('')
 const rfMcpEnvId = ref<number | null>(null)
 const rfMcpSetupLoading = ref(false)
 
+// Assistant usage per user: counts from an admin-only endpoint that returns no
+// conversation content. null while unavailable (e.g. the assistant flag is off).
+const assistantUsage = ref<UsageRow[] | null>(null)
+
 async function loadRfMcpTab() {
+  getUsage().then((rows) => (assistantUsage.value = rows), () => (assistantUsage.value = null))
   await Promise.all([
     aiStore.fetchRfMcpStatus(),
     envStore.fetchEnvironments(),
@@ -1030,6 +1039,37 @@ function formatSize(bytes: number): string {
 
     <!-- AI & Generation Tab -->
     <template v-else-if="activeTab === 'ai'">
+      <div v-if="assistantUsage" class="card mb-4" data-testid="assistant-usage-card">
+        <div class="card-header">
+          <h3>{{ t('assistant.usage.title') }}</h3>
+        </div>
+        <div style="padding: 16px 20px">
+          <p class="text-muted text-sm mb-3">{{ t('assistant.usage.description') }}</p>
+          <table v-if="assistantUsage.length" class="data-table">
+            <thead>
+              <tr>
+                <th>{{ t('assistant.usage.user') }}</th>
+                <th>{{ t('assistant.usage.today') }}</th>
+                <th>{{ t('assistant.usage.total') }}</th>
+                <th>{{ t('assistant.usage.conversations') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in assistantUsage" :key="row.user_id">
+                <td>{{ row.username }}</td>
+                <td>{{ row.tokens_today.toLocaleString() }}</td>
+                <td>
+                  {{ row.tokens_total.toLocaleString() }}
+                  <span v-if="row.estimated" class="text-muted text-sm">({{ t('assistant.usage.estimated') }})</span>
+                </td>
+                <td>{{ row.conversations }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="text-muted text-sm">{{ t('assistant.usage.empty') }}</p>
+        </div>
+      </div>
+
       <!-- rf-mcp Server Management -->
       <div class="card mb-4">
         <div class="card-header">

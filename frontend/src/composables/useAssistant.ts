@@ -42,8 +42,10 @@ async function init(): Promise<void> {
   if (!hasToken()) return
   try {
     const { flags } = await getFeatures()
-    available.value = flags.assistant === true && (await getProviders()).length > 0
-    if (available.value) conversations.value = await listConversations()
+    const on = flags.assistant === true && (await getProviders()).length > 0
+    // Refused (403) below the chat's role floor: the prompt stays hidden.
+    if (on) conversations.value = await listConversations()
+    available.value = on
   } catch {
     available.value = false
   }
@@ -90,7 +92,11 @@ async function send(content: string): Promise<void> {
       },
       onDelta: (text) => (answer.content += text),
       onToolCall: (call) => (answer.tool_calls = [...(answer.tool_calls ?? []), call]),
-      onDone: () => (done = true),
+      onDone: (data) => {
+        done = true
+        conv.tokens_used = data.tokens_used
+        conv.tokens_estimated = data.tokens_estimated
+      },
       onError: (detail) => (error.value = detail),
     })
   } catch (e) {

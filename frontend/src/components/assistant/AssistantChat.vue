@@ -41,6 +41,13 @@ function onKeydown(e: KeyboardEvent) {
         </div>
       </template>
     </div>
+    <p v-if="current?.tokens_used" class="text-muted text-sm" data-testid="assistant-usage">
+      {{
+        t(current.tokens_estimated ? 'assistant.tokensEstimated' : 'assistant.tokensUsed', {
+          n: current.tokens_used.toLocaleString(),
+        })
+      }}
+    </p>
     <p v-if="streamState === 'connecting'" class="text-muted text-sm" role="status">
       {{ t('assistant.connecting') }}
     </p>

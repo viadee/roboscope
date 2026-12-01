@@ -8,30 +8,39 @@ other user, administrators included, gets 404.
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
 
 from src.ai.router import _resolve_provider
-from src.assistant import actions  # noqa: F401  (registers the action tools)
+from src.assistant import (
+    actions,  # noqa: F401  (registers the action tools)
+    budget,
+)
 from src.assistant.loop import SYSTEM_PROMPT, messages_of, run_turn, sse, stop_requested
-from src.assistant.models import Conversation, Message
+from src.assistant.models import Conversation, Message, UsageDay
 from src.assistant.schemas import (
     ConversationRename,
     ConversationResponse,
     ConversationSummary,
     MessageIn,
+    UsageRow,
 )
 from src.assistant.tools import ToolContext
-from src.auth.dependencies import get_current_user
+from src.auth.constants import Role
+from src.auth.dependencies import get_current_user, require_role
 from src.auth.models import User
 from src.database import get_db
-from src.governance.dependencies import require_feature
+from src.governance.dependencies import _audit_block, _role_at_least, require_feature
+from src.settings.service import get_setting_value
 
 logger = logging.getLogger("roboscope.assistant")
 
 FLAG = "assistant"
+# Lowest role that may use the chat; every role by default, since each action
+# enforces its own floor.
+ROLE_KEY = "features.assistant.role"
 # The interface locales; the assistant is told to answer in the user's.
 LANGUAGES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "zh": "Chinese"}
 
@@ -41,7 +50,27 @@ def _system_prompt(locale: str | None) -> str:
     return f"{SYSTEM_PROMPT} Answer in {language}." if language else SYSTEM_PROMPT
 
 
-router = APIRouter(dependencies=[Depends(require_feature(FLAG))])
+def role_floor(db: Session) -> Role:
+    raw = get_setting_value(db, ROLE_KEY) or Role.VIEWER
+    try:
+        return Role(raw)
+    except ValueError:
+        return Role.ADMIN  # a mistyped floor closes the chat rather than opening it
+
+
+def require_chat_role(
+    request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> None:
+    """403 below the chat's role floor. A refused change is audited here, since
+    the audit middleware skips error responses; a refused read is not, like the
+    middleware, which logs no reads (the start page asks on every visit)."""
+    if not _role_at_least(user, role_floor(db)):
+        if request.method != "GET":
+            _audit_block(db, request, user, f"insufficient_role:assistant:{user.role}", "assistant")
+        raise HTTPException(status_code=403, detail="insufficient_role")
+
+
+router = APIRouter(dependencies=[Depends(require_feature(FLAG)), Depends(require_chat_role)])
 
 
 def _own_conversation(db: Session, user: User, conversation_id: int) -> Conversation:
@@ -132,6 +161,11 @@ def post_message(
             detail=f"The provider '{provider.name}' cannot call tools, so it cannot drive "
             "the assistant. Choose a model with tool calling in the AI provider settings.",
         )
+    headers = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
+    if over := budget.reached(db, conv):  # refused before the question is stored
+        return StreamingResponse(
+            iter([sse("error", over)]), media_type="text/event-stream", headers=headers
+        )
     db.add(Message(conversation_id=conv.id, role="user", content=body.content))
     conv.title = conv.title or body.content[:200]
     conv.provider_name = provider.name
@@ -154,11 +188,7 @@ def post_message(
         finally:
             stop_requested.discard(conv.id)
 
-    return StreamingResponse(
-        turn(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
-    )
+    return StreamingResponse(turn(), media_type="text/event-stream", headers=headers)
 
 
 @router.post("/conversations/{conversation_id}/stop", status_code=204)
@@ -168,3 +198,45 @@ def stop_answer(
     """Stop the running answer at its next piece, or before its next tool call."""
     _own_conversation(db, user, conversation_id)
     stop_requested.add(conversation_id)
+
+
+@router.get("/usage", response_model=list[UsageRow])
+def usage_per_user(
+    db: Session = Depends(get_db), _admin: User = Depends(require_role(Role.ADMIN))
+) -> list[UsageRow]:
+    """Token usage per user for administrators. Reads only counts: no message,
+    title or other conversation content is selected."""
+    today = budget.today()
+    usage = {
+        uid: (total, on_day, bool(est))
+        for uid, total, on_day, est in db.execute(
+            select(
+                UsageDay.user_id,
+                func.sum(UsageDay.tokens),
+                func.sum(case((UsageDay.day == today, UsageDay.tokens), else_=0)),
+                func.max(case((UsageDay.estimated, 1), else_=0)),
+            ).group_by(UsageDay.user_id)
+        )
+    }
+    convs = dict(
+        db.execute(
+            select(Conversation.owner_id, func.count(Conversation.id)).group_by(
+                Conversation.owner_id
+            )
+        ).all()
+    )
+    users = db.scalars(select(User).where(User.id.in_(set(usage) | set(convs))))
+    rows = []
+    for u in users:
+        total, on_day, est = usage.get(u.id, (0, 0, False))
+        rows.append(
+            UsageRow(
+                user_id=u.id,
+                username=u.username,
+                tokens_today=on_day,
+                tokens_total=total,
+                estimated=est,
+                conversations=convs.get(u.id, 0),
+            )
+        )
+    return sorted(rows, key=lambda r: (-r.tokens_today, -r.tokens_total, r.username))

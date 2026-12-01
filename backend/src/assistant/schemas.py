@@ -41,9 +41,21 @@ class ConversationSummary(BaseModel):
     title: str
     provider_name: str | None
     tokens_used: int
+    tokens_estimated: bool = False
     created_at: datetime
     updated_at: datetime
 
 
 class ConversationResponse(ConversationSummary):
     messages: list[MessageResponse]
+
+
+class UsageRow(BaseModel):
+    """One user's assistant usage for administrators: counts only, never content."""
+
+    user_id: int
+    username: str
+    tokens_today: int
+    tokens_total: int
+    estimated: bool  # some of the tokens were estimated, the provider reported none
+    conversations: int
