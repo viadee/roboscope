@@ -46,7 +46,9 @@ export function viewsOf(messages: AssistantMessage[]): string[][] {
       const pattern = VIEW_SOURCES[call.name]
       const result = messages.find((m) => m.role === 'tool' && m.tool_call_id === call.id)
       for (const [, route] of pattern && result ? result.content.matchAll(pattern) : []) {
-        if (!seen.includes(route)) out.push(route), seen.push(route)
+        if (seen.includes(route)) continue
+        out.push(route)
+        seen.push(route)
       }
     }
     return out

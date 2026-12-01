@@ -301,20 +301,12 @@ def delete_conversation(
 ) -> Response:
     """409 while a turn or an execution runs in it, like any other change."""
     conv = _own_conversation(db, user, conversation_id)
-    with _busy_lock:
-        token = _take(conv.id)
-    if token is None:
-        raise HTTPException(
-            status_code=409, detail="The assistant is still working in this conversation."
-        )
-    try:
+    with _occupied(db, conv):
         # Explicit: SQLite enforces ON DELETE CASCADE only with the foreign_keys pragma.
         db.execute(delete(Message).where(Message.conversation_id == conv.id))
         db.execute(delete(PendingAction).where(PendingAction.conversation_id == conv.id))
         db.delete(conv)
         db.commit()
-    finally:
-        _free(conv.id, token)
     return Response(status_code=204)
 
 
