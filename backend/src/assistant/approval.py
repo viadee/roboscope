@@ -29,6 +29,7 @@ from src.assistant import actions
 from src.assistant.models import Conversation, Message, PendingAction
 from src.assistant.tools import TOOLS, Tool, ToolContext
 from src.audit.middleware import audit
+from src.audit.service import log_audit
 from src.auth.models import User
 
 logger = logging.getLogger("roboscope.assistant")
@@ -222,7 +223,7 @@ def approve(
     if pending.plan_id is None:
         _record(db, request, user, conv, [_execute(db, user, conv, pending, [])])
         return [pending], True
-    return _advance(db, request, user, conv, pending.plan_id)
+    return _advance(db, request, user, conv, pending.plan_id, {pending.id})
 
 
 def approve_plan(
@@ -233,22 +234,15 @@ def approve_plan(
     steps = _steps(db, plan_id)
     if not steps or steps[0].conversation_id != conv.id:
         raise HTTPException(status_code=404, detail="Plan not found")
-    accepted = _claim(
-        db,
-        [
-            PendingAction.plan_id == plan_id,
-            PendingAction.state == "pending",
-            PendingAction.classification != actions.IRREVERSIBLE,
-        ],
-        "accepted",
-    )
-    if not accepted:
+    ids = {s.id for s in steps if s.state == "pending" and s.classification != actions.IRREVERSIBLE}
+    where = [PendingAction.id.in_(ids), PendingAction.state == "pending"]
+    if not ids or not _claim(db, where, "accepted"):
         raise HTTPException(
             status_code=409,
             detail="The plan has no step left to approve as a whole; an irreversible step is "
             "approved on its own.",
         )
-    return _advance(db, request, user, conv, plan_id)
+    return _advance(db, request, user, conv, plan_id, ids)
 
 
 def decline(
@@ -307,9 +301,13 @@ def edit(
 
 
 def _advance(
-    db: Session, request: Request, user: User, conv: Conversation, plan_id: int
+    db: Session, request: Request, user: User, conv: Conversation, plan_id: int, approved: set
 ) -> tuple[list[PendingAction], bool]:
-    """Run the plan's accepted steps in order, until a step waits or one fails."""
+    """Run the plan's accepted steps in order, until a step waits or one fails.
+
+    `approved`: the steps this request approved. One left waiting is audited
+    as approved here; one that ran is audited by the middleware as what it
+    did, or, refused, by `_record`."""
     steps = _steps(db, plan_id)
     done = []
     for s in steps:
@@ -324,7 +322,19 @@ def _advance(
         if s.state == "failed":
             done += _skip(db, steps, f"step {s.step} failed")
             break
+    for s in steps:
+        if s.id in approved and s.state == "accepted":
+            audit(
+                db,
+                user,
+                request,
+                action="approved",
+                resource_type="assistant_action",
+                resource_id=s.id,
+                detail={"conversation_id": conv.id, "action": s.action, "values": s.values},
+            )
     _record(db, request, user, conv, done)
+    db.commit()
     return steps, bool(done)
 
 
@@ -399,6 +409,14 @@ def recover(db: Session, conv: Conversation) -> None:
     for p in stuck:
         p.state, p.outcome = "failed", UNKNOWN
         done.append((p, p.values, f"Pending action #{p.id}: {UNKNOWN}"))
+        log_audit(  # no request: found later, on behalf of the user who approved it
+            db,
+            user_id=conv.owner_id,
+            action="failed",
+            resource_type="assistant_action",
+            resource_id=p.id,
+            detail={"conversation_id": conv.id, "action": p.action, "outcome": UNKNOWN},
+        )
         if p.plan_id:
             db.commit()
             done += _skip(db, _steps(db, p.plan_id), f"the result of step {p.step} is unknown")

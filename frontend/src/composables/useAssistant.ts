@@ -10,6 +10,7 @@
 import { computed, ref } from 'vue'
 import { getFeatures } from '@/api/governance.api'
 import { extractErrorDetail } from '@/utils/errors'
+import i18n from '@/i18n'
 import {
   approveAction,
   approvePlan,
@@ -138,7 +139,8 @@ async function decline(action: PendingAction): Promise<void> {
  *  when the action does not take them, for the card to show. */
 async function edit(action: PendingAction, values: Record<string, unknown>): Promise<void> {
   const conv = current.value
-  if (!hasToken() || !conv || busy.value) return
+  // Never a silent no-op: the card would close as if saved.
+  if (!hasToken() || !conv || busy.value) throw new Error(i18n.global.t('assistant.failed'))
   try {
     upsertAction(conv, await editAction(conv.id, action.id, values))
   } catch (e) {

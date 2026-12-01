@@ -226,7 +226,24 @@ def test_an_irreversible_step_waits_for_its_own_approval_inside_an_approved_plan
     assert states(client, admin_user, cid) == [(1, "executed"), (2, "executed"), (3, "executed")]
 
 
-def test_single_steps_can_be_approved_and_run_in_order(client, standin, editor, db_session):
+def test_an_irreversible_step_approved_first_runs_in_its_turn_after_the_plan_is_approved(
+    client, standin, admin_user, old_repo, db_session
+):
+    delete_old = {"name": "DELETE /repos/{repo_id}", "params": {"repo_id": old_repo.id}}
+    cid, steps = propose_plan(client, standin, admin_user, add_repo(), delete_old)
+
+    approve(client, admin_user, cid, steps[1]["id"])  # its own approval, step 1 still pending
+    assert repos(db_session) == ["legacy"]
+    standin.replies = [[{"text": "done"}]]
+    approve_plan(client, admin_user, cid, steps[0]["plan_id"])
+
+    assert repos(db_session) == ["orders"]
+    assert states(client, admin_user, cid) == [(1, "executed"), (2, "executed")]
+
+
+def test_single_steps_can_be_approved_and_run_in_order(
+    client, standin, editor, db_session, audited
+):
     cid, steps = propose_plan(client, standin, editor, add_repo(), run_of(1))
     calls = len(standin.calls)
 
@@ -236,6 +253,10 @@ def test_single_steps_can_be_approved_and_run_in_order(client, standin, editor, 
     assert status == 200 and [e for e, _ in events] == ["action", "action", "done"]
     assert states(client, editor, cid) == [(1, "pending"), (2, "accepted")]
     assert runs(db_session) == 0 and len(standin.calls) == calls
+    # The approval is audited now, since nothing it approved has run yet.
+    [entry] = audit_entries(db_session)
+    assert (entry.action, entry.resource_id) == ("approved", steps[1]["id"])
+    assert f'"conversation_id": {cid}' in entry.detail
 
     standin.replies = [[{"text": "done"}]]
     approve(client, editor, cid, steps[0]["id"])
@@ -460,7 +481,7 @@ def test_nothing_is_approved_while_a_turn_runs_in_the_conversation(
 
 
 def test_an_action_left_running_by_a_crash_becomes_failed_and_is_never_rerun(
-    client, standin, editor, db_session
+    client, standin, editor, db_session, audited
 ):
     cid, steps = propose_plan(client, standin, editor, add_repo(), run_of(1))
     # The server died after claiming step 1, before it finished.
@@ -472,6 +493,8 @@ def test_an_action_left_running_by_a_crash_becomes_failed_and_is_never_rerun(
 
     assert [a["state"] for a in stored] == ["failed", "skipped"]
     assert "unknown" in stored[0]["outcome"]
+    [entry] = audit_entries(db_session)
+    assert (entry.action, entry.user_id, entry.resource_id) == ("failed", editor.id, steps[0]["id"])
     assert approve_plan(client, editor, cid, steps[0]["plan_id"])[0] == 409
     assert repos(db_session) == [] and runs(db_session) == 0
     standin.replies = [[{"text": "Please check."}]]

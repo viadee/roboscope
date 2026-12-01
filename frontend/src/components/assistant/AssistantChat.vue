@@ -40,7 +40,7 @@ function plansOf(callId: string): [number, PendingAction[]][] {
   return [...plans]
 }
 /** The record of an approval or decline, stored by the server under the call
- *  id `action-<id>` (`approval.decide`): its card already shows the outcome. */
+ *  id `action-<id>` (`approval._record`): its card already shows the outcome. */
 const isDecisionRecord = (m: AssistantMessage) =>
   !m.content && !!m.tool_calls?.length && m.tool_calls.every((c) => c.id.startsWith('action-'))
 

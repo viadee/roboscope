@@ -5,7 +5,7 @@
  * While pending, the user can edit its values; the server checks them and
  * runs exactly what is stored when it is approved.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PendingAction } from '@/api/assistant.api'
 import { getRepo } from '@/api/repos.api'
@@ -38,17 +38,25 @@ const LOADERS: Record<string, (id: number) => Promise<{ name: string }>> = {
 }
 const names = ref<Record<string, string>>({})
 
-onMounted(() => {
-  for (const [name, value] of Object.entries(props.action.values)) {
-    const load = LOADERS[name]
-    if (load && Number.isInteger(value)) {
-      load(value as number).then(
-        (o) => (names.value = { ...names.value, [name]: o.name }),
-        () => {}, // gone or not visible to this user: the id alone
-      )
+// Again after an edit, so a changed id never shows the old object's name.
+watch(
+  () => props.action.values,
+  (values) => {
+    names.value = {}
+    for (const [name, value] of Object.entries(values)) {
+      const load = LOADERS[name]
+      if (load && Number.isInteger(value)) {
+        load(value as number).then(
+          (o) => {
+            if (props.action.values[name] === value) names.value = { ...names.value, [name]: o.name }
+          },
+          () => {}, // gone or not visible to this user: the id alone
+        )
+      }
     }
-  }
-})
+  },
+  { immediate: true },
+)
 
 const title = computed(() => {
   const key = NAMES[props.action.action]
@@ -90,6 +98,15 @@ function startEdit() {
   )
   editError.value = ''
   editing.value = true
+  nextTick(() => form.value?.querySelector('input')?.focus())
+}
+
+const form = ref<HTMLFormElement | null>(null)
+const editButton = ref<HTMLButtonElement | null>(null)
+
+function stopEdit() {
+  editing.value = false
+  nextTick(() => editButton.value?.focus())
 }
 
 /** A value typed back: text stays text where it was text, anything else is JSON. */
@@ -116,7 +133,7 @@ async function saveEdit() {
   saving.value = true
   try {
     await props.save(out)
-    editing.value = false
+    stopEdit()
   } catch (e) {
     editError.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -139,7 +156,7 @@ async function saveEdit() {
         {{ t('assistant.action.irreversible') }}
       </span>
     </p>
-    <form v-if="editing" class="pending-action__values" @submit.prevent="saveEdit">
+    <form v-if="editing" ref="form" class="pending-action__values" @submit.prevent="saveEdit">
       <template v-for="v in values" :key="v.name">
         <label :for="`action-${action.id}-${v.name}`">{{ v.label }}</label>
         <input :id="`action-${action.id}-${v.name}`" v-model="draft[v.name]" type="text" />
@@ -149,7 +166,7 @@ async function saveEdit() {
         <button type="submit" class="btn btn-primary btn-sm" :disabled="saving || disabled">
           {{ t('assistant.action.save') }}
         </button>
-        <button type="button" class="btn btn-secondary btn-sm" @click="editing = false">
+        <button type="button" class="btn btn-secondary btn-sm" @click="stopEdit">
           {{ t('assistant.action.cancel') }}
         </button>
       </div>
@@ -186,6 +203,7 @@ async function saveEdit() {
       </button>
       <button
         v-if="save && values.length"
+        ref="editButton"
         type="button"
         class="btn btn-secondary btn-sm"
         :disabled="disabled"

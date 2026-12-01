@@ -185,12 +185,9 @@ def get_conversation(
     conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> ConversationResponse:
     conv = _own_conversation(db, user, conversation_id)
-    if not _running(conv.id):
-        try:
-            with _occupied(db, conv):  # recovers what a crash left executing
-                pass
-        except HTTPException:
-            pass  # a turn started meanwhile: what it executes is not stuck
+    with _busy_lock:  # held, not occupied: a message sent meanwhile waits, not 409
+        if not _running(conv.id):
+            approval.recover(db, conv)  # what a crash left executing
     # Masked again on the way to the browser, like on the way to the model (#96).
     mask = masker(db)
     messages = [
