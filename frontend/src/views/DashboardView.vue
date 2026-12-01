@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store'
 import { todaysTipKey } from '@/utils/dailyTip'
 import AssistantChat from '@/components/assistant/AssistantChat.vue'
+import AssistantStart from '@/components/assistant/AssistantStart.vue'
 import { useAssistant } from '@/composables/useAssistant'
 
 const router = useRouter()
@@ -106,7 +107,10 @@ function go(to: string) {
 
 <template>
   <div class="page-content">
-    <AssistantChat v-if="assistantAvailable" />
+    <template v-if="assistantAvailable">
+      <AssistantChat />
+      <AssistantStart />
+    </template>
 
     <div class="page-header">
       <h1>{{ t('dashboard.title') }}</h1>

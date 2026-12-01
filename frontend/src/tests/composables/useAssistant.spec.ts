@@ -1,13 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { getFeatures, getProviders, listConversations, createConversation, getConversation } =
-  vi.hoisted(() => ({
-    getFeatures: vi.fn(),
-    getProviders: vi.fn(),
-    listConversations: vi.fn(),
-    createConversation: vi.fn(),
-    getConversation: vi.fn(),
-  }))
+const {
+  getFeatures,
+  getProviders,
+  listConversations,
+  createConversation,
+  getConversation,
+  renameConversation,
+  deleteConversation,
+} = vi.hoisted(() => ({
+  getFeatures: vi.fn(),
+  getProviders: vi.fn(),
+  listConversations: vi.fn(),
+  createConversation: vi.fn(),
+  getConversation: vi.fn(),
+  renameConversation: vi.fn(),
+  deleteConversation: vi.fn(),
+}))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
 vi.mock('@/api/ai.api', () => ({ getProviders }))
 vi.mock('@/api/assistant.api', async (orig) => ({
@@ -15,9 +24,12 @@ vi.mock('@/api/assistant.api', async (orig) => ({
   listConversations,
   createConversation,
   getConversation,
+  renameConversation,
+  deleteConversation,
 }))
 
 import { useAssistant } from '@/composables/useAssistant'
+import i18n from '@/i18n'
 
 function setToken(token: string | null) {
   vi.mocked(localStorage.getItem).mockReturnValue(token)
@@ -141,5 +153,50 @@ describe('useAssistant', () => {
     await a.open(3)
     expect(a.current.value?.id).toBe(3)
     expect(a.current.value?.messages).toHaveLength(1)
+  })
+
+  it('tells the server the interface language with a message', async () => {
+    const s = controlledStream()
+    vi.mocked(fetch).mockResolvedValue(s.response)
+    i18n.global.locale.value = 'fr'
+    const sending = useAssistant().send('Bonjour')
+    await flush()
+    s.send('done', { message_id: 1, tokens_used: 1 })
+    s.close()
+    await sending
+    const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)
+    expect(body).toEqual({ content: 'Bonjour', locale: 'fr' })
+  })
+
+  it('renames a conversation in the list and in the open conversation', async () => {
+    listConversations.mockResolvedValue([{ id: 3, title: 'Earlier' }])
+    getConversation.mockResolvedValue({ id: 3, title: 'Earlier', messages: [] })
+    renameConversation.mockResolvedValue({ id: 3, title: 'Order process' })
+    const a = useAssistant()
+    await a.init()
+    await a.open(3)
+    await a.rename(3, 'Order process')
+    expect(renameConversation).toHaveBeenCalledWith(3, 'Order process')
+    expect(a.conversations.value[0].title).toBe('Order process')
+    expect(a.current.value?.title).toBe('Order process')
+  })
+
+  it('deletes a conversation and closes it when it was open', async () => {
+    listConversations.mockResolvedValue([{ id: 3, title: 'A' }, { id: 4, title: 'B' }])
+    getConversation.mockResolvedValue({ id: 3, title: 'A', messages: [] })
+    deleteConversation.mockResolvedValue(undefined)
+    const a = useAssistant()
+    await a.init()
+    await a.open(3)
+    await a.remove(3)
+    expect(deleteConversation).toHaveBeenCalledWith(3)
+    expect(a.conversations.value.map((c) => c.id)).toEqual([4])
+    expect(a.current.value).toBeNull()
+  })
+
+  it('shares one prompt draft, so a tile can fill it without sending', () => {
+    useAssistant().draft.value = 'Which tests are flaky?'
+    expect(useAssistant().draft.value).toBe('Which tests are flaky?')
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

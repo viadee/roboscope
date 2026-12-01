@@ -2178,6 +2178,18 @@ export default {
     recent: 'Recent conversations',
     newConversation: 'New conversation',
     untitled: 'Untitled conversation',
+    examples: 'For example',
+    tiles: {
+      lastRunFailed: 'Why did the last run fail?',
+      flakyTests: 'Which tests are flaky?',
+      setUpProject: 'Set up a project for the Git repository …',
+      createEnvironment: 'Create an environment with the Browser library',
+      startRun: 'Start a run of the tests in project …',
+    },
+    rename: 'Rename',
+    renameLabel: 'New title of the conversation',
+    delete: 'Delete',
+    confirmDelete: 'Delete the conversation "{title}"?',
   },
   tips: {
     label: 'Tip of the day',

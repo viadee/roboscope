@@ -2178,6 +2178,18 @@ export default {
     recent: 'Letzte Unterhaltungen',
     newConversation: 'Neue Unterhaltung',
     untitled: 'Unbenannte Unterhaltung',
+    examples: 'Zum Beispiel',
+    tiles: {
+      lastRunFailed: 'Warum ist der letzte Lauf fehlgeschlagen?',
+      flakyTests: 'Welche Tests sind instabil?',
+      setUpProject: 'Richte ein Projekt für das Git-Repository … ein',
+      createEnvironment: 'Lege eine Umgebung mit der Browser-Bibliothek an',
+      startRun: 'Starte einen Lauf der Tests im Projekt …',
+    },
+    rename: 'Umbenennen',
+    renameLabel: 'Neuer Titel der Unterhaltung',
+    delete: 'Löschen',
+    confirmDelete: 'Unterhaltung „{title}“ löschen?',
   },
   tips: {
     label: 'Tipp des Tages',

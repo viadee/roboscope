@@ -9,15 +9,20 @@ other user, administrators included, gets 404.
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from src.ai.router import _resolve_provider
 from src.assistant.models import Conversation, Message
 from src.assistant.providers import stream_reply
-from src.assistant.schemas import ConversationResponse, ConversationSummary, MessageIn
+from src.assistant.schemas import (
+    ConversationRename,
+    ConversationResponse,
+    ConversationSummary,
+    MessageIn,
+)
 from src.auth.dependencies import get_current_user
 from src.auth.models import User
 from src.database import get_db
@@ -30,6 +35,13 @@ SYSTEM_PROMPT = (
     "You are the assistant of RoboScope, a web application for managing and running "
     "Robot Framework tests. Answer briefly and plainly."
 )
+# The interface locales; the assistant is told to answer in the user's.
+LANGUAGES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "zh": "Chinese"}
+
+
+def _system_prompt(locale: str | None) -> str:
+    language = LANGUAGES.get(locale or "")
+    return f"{SYSTEM_PROMPT} Answer in {language}." if language else SYSTEM_PROMPT
 
 router = APIRouter(dependencies=[Depends(require_feature(FLAG))])
 
@@ -90,6 +102,32 @@ def get_conversation(
     )
 
 
+@router.patch("/conversations/{conversation_id}", response_model=ConversationSummary)
+def rename_conversation(
+    conversation_id: int,
+    body: ConversationRename,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Conversation:
+    conv = _own_conversation(db, user, conversation_id)
+    conv.title = body.title
+    db.commit()
+    db.refresh(conv)
+    return conv
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def delete_conversation(
+    conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> Response:
+    conv = _own_conversation(db, user, conversation_id)
+    # Explicit: SQLite enforces ON DELETE CASCADE only with the foreign_keys pragma.
+    db.execute(delete(Message).where(Message.conversation_id == conv.id))
+    db.delete(conv)
+    db.commit()
+    return Response(status_code=204)
+
+
 @router.post("/conversations/{conversation_id}/messages")
 def post_message(
     conversation_id: int,
@@ -111,12 +149,13 @@ def post_message(
     conv.updated_at = func.now()
     db.commit()
     history = [{"role": m.role, "content": m.content} for m in _messages(db, conv.id)]
+    system = _system_prompt(body.locale)
 
     def turn():
         text: list[str] = []
         tokens = 0
         try:
-            for part in stream_reply(provider, SYSTEM_PROMPT, history):
+            for part in stream_reply(provider, system, history):
                 if "text" in part:
                     text.append(part["text"])
                     yield _sse("delta", {"text": part["text"]})

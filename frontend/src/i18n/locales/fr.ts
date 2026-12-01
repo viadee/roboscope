@@ -2178,6 +2178,18 @@ export default {
     recent: 'Conversations récentes',
     newConversation: 'Nouvelle conversation',
     untitled: 'Conversation sans titre',
+    examples: 'Par exemple',
+    tiles: {
+      lastRunFailed: 'Pourquoi la dernière exécution a-t-elle échoué ?',
+      flakyTests: 'Quels tests sont instables ?',
+      setUpProject: 'Configure un projet pour le dépôt Git …',
+      createEnvironment: 'Crée un environnement avec la bibliothèque Browser',
+      startRun: 'Lance une exécution des tests du projet …',
+    },
+    rename: 'Renommer',
+    renameLabel: 'Nouveau titre de la conversation',
+    delete: 'Supprimer',
+    confirmDelete: 'Supprimer la conversation « {title} » ?',
   },
   tips: {
     label: 'Astuce du jour',

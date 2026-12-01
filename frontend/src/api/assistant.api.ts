@@ -1,4 +1,5 @@
 import apiClient from './client'
+import i18n from '@/i18n'
 
 export interface AssistantMessage {
   id?: number
@@ -31,6 +32,14 @@ export async function getConversation(id: number): Promise<Conversation> {
   return (await apiClient.get<Conversation>(`/assistant/conversations/${id}`)).data
 }
 
+export async function renameConversation(id: number, title: string): Promise<ConversationSummary> {
+  return (await apiClient.patch<ConversationSummary>(`/assistant/conversations/${id}`, { title })).data
+}
+
+export async function deleteConversation(id: number): Promise<void> {
+  await apiClient.delete(`/assistant/conversations/${id}`)
+}
+
 export interface StreamHandlers {
   /** The server accepted the message and the stream is open. */
   onOpen: () => void
@@ -46,7 +55,8 @@ function post(id: number, content: string): Promise<Response> {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${localStorage.getItem('access_token')}`,
     },
-    body: JSON.stringify({ content }),
+    // The interface language, so the assistant answers in it.
+    body: JSON.stringify({ content, locale: i18n.global.locale.value }),
   })
 }
 

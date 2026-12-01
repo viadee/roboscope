@@ -1,16 +1,14 @@
 <script setup lang="ts">
 /**
- * The assistant's prompt on the start page: the open conversation, the
- * prompt, and the user's recent conversations to reopen.
+ * The assistant's prompt on the start page: the open conversation and the
+ * prompt. Tiles and recent conversations are in AssistantStart.
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAssistant } from '@/composables/useAssistant'
 
 const { t } = useI18n()
-const { conversations, current, streamState, error, open, startNew, send } = useAssistant()
-
-const draft = ref('')
+const { current, streamState, error, draft, send } = useAssistant()
 const busy = computed(() => streamState.value === 'connecting' || streamState.value === 'live')
 
 async function submit() {
@@ -61,28 +59,6 @@ function onKeydown(e: KeyboardEvent) {
         {{ t('assistant.send') }}
       </button>
     </form>
-
-    <div v-if="conversations.length" class="assistant__recent">
-      <h2 class="assistant__recent-title">{{ t('assistant.recent') }}</h2>
-      <ul>
-        <li v-if="current">
-          <button type="button" class="btn-link" :disabled="busy" @click="startNew">
-            {{ t('assistant.newConversation') }}
-          </button>
-        </li>
-        <li v-for="c in conversations" :key="c.id">
-          <button
-            type="button"
-            class="btn-link"
-            :disabled="busy"
-            :aria-current="current?.id === c.id ? 'true' : undefined"
-            @click="open(c.id)"
-          >
-            {{ c.title || t('assistant.untitled') }}
-          </button>
-        </li>
-      </ul>
-    </div>
   </section>
 </template>
 
@@ -134,35 +110,6 @@ function onKeydown(e: KeyboardEvent) {
 .assistant__error {
   color: var(--color-danger, #c0392b);
   font-size: 13px;
-}
-.assistant__recent {
-  margin-top: 16px;
-}
-.assistant__recent-title {
-  font-size: 13px;
-  font-weight: 600;
-  margin: 0 0 6px;
-  color: var(--color-text-muted, #5A6380);
-}
-.assistant__recent ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-.btn-link {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  font-size: 13px;
-  color: var(--color-primary, #2D63B0);
-  cursor: pointer;
-}
-.btn-link[aria-current='true'] {
-  font-weight: 700;
 }
 .sr-only {
   position: absolute;
