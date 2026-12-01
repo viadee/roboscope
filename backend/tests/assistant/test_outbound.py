@@ -204,6 +204,37 @@ def test_an_executed_outcome_is_masked_where_it_is_stored_shown_and_sent(
     assert "tests/***.robot" in to_model[-1]
 
 
+def test_a_value_marked_secret_after_it_was_stored_is_masked_on_the_way_out(
+    client, standin, admin_user, secret_env, db_session, monkeypatch
+):
+    later = "Later-Marked-Secret-77"
+    tool = tools.Tool(
+        name="read",
+        description="Read the configuration.",
+        parameters={"type": "object", "properties": {}},
+        run=lambda args, ctx: f"api_token={later}",
+    )
+    monkeypatch.setitem(tools.TOOLS, tool.name, tool)
+    standin.replies = [[act("r", "read")], [{"text": "read it"}], [{"text": "ok"}]]
+    cid = new_conversation(client, admin_user)
+    say(client, admin_user, cid, "Read the configuration")
+    db_session.add(
+        EnvironmentVariable(
+            environment_id=secret_env.id,
+            key="API_TOKEN",
+            value=encrypt_value(later),
+            is_secret=True,
+        )
+    )
+    db_session.flush()
+
+    say(client, admin_user, cid, "And now?")
+
+    assert later not in json.dumps(standin.calls[-1])
+    assert "api_token=***" in json.dumps(standin.calls[-1])
+    assert later not in stored(client, admin_user, cid)
+
+
 def test_the_users_own_words_are_not_masked(client, standin, admin_user, secret_env):
     standin.replies = [[{"text": "noted"}]]
     cid = new_conversation(client, admin_user)
@@ -339,10 +370,12 @@ def test_only_an_administrator_opts_a_provider_in(client, db_session, admin_user
     assert r.status_code == 403
 
 
-def test_the_chat_skips_a_default_provider_without_opt_in(
+def test_the_chat_skips_a_default_provider_without_opt_in_and_one_without_tools(
     client, db_session, admin_user, chat_enabled, recorded
 ):
     _ollama(db_session, admin_user, name="Cloud default", opt_in=False, is_default=True)
+    tiny = _ollama(db_session, admin_user, name="Tiny")
+    tiny.supports_tools = False
     local = _ollama(db_session, admin_user, name="Local")
     local.api_base_url = "http://127.0.0.1:11434"
     db_session.flush()

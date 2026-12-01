@@ -157,7 +157,7 @@ function go(to: string) {
   margin-bottom: 20px;
   padding: 12px 16px;
   border-radius: 8px;
-  background: var(--color-bg, #f5f7fb);
+  background: var(--color-bg);
   font-size: 14px;
 }
 .page-header h1 {

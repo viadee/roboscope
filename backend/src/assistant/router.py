@@ -30,6 +30,7 @@ from src.assistant.loop import (
     sse,
     stop_requested,
 )
+from src.assistant.masking import mask_calls, masker
 from src.assistant.models import Conversation, Message, PendingAction, UsageDay
 from src.assistant.schemas import (
     ActionResponse,
@@ -38,6 +39,7 @@ from src.assistant.schemas import (
     ConversationSummary,
     DecisionIn,
     MessageIn,
+    MessageResponse,
     ProviderInUse,
     UsageRow,
 )
@@ -55,11 +57,12 @@ FLAG = "assistant"
 # Lowest role that may use the chat; every role by default, since each action
 # enforces its own floor.
 ROLE_KEY = "features.assistant.role"
-# The interface locales; the assistant is told to answer in the user's.
 NO_PROVIDER = (
-    "No AI provider is opted in for the assistant. An administrator opts one in "
-    "in the AI provider settings."
+    "No AI provider is opted in for the assistant, or the opted-in ones cannot call tools "
+    "(a model that cannot call tools cannot drive the assistant). An administrator opts "
+    "one in in the AI provider settings."
 )
+# The interface locales; the assistant is told to answer in the user's.
 LANGUAGES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "zh": "Chinese"}
 
 
@@ -127,10 +130,21 @@ def get_conversation(
     conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> ConversationResponse:
     conv = _own_conversation(db, user, conversation_id)
+    # Masked again on the way to the browser, like on the way to the model (#96).
+    mask = masker(db)
+    messages = [
+        MessageResponse.model_validate(m).model_copy(
+            update={
+                "content": m.content if m.role == "user" else mask(m.content),
+                "tool_calls": mask_calls(m.tool_calls, mask),
+            }
+        )
+        for m in messages_of(db, conv.id)
+    ]
     return ConversationResponse.model_validate(
         {
             **ConversationSummary.model_validate(conv).model_dump(),
-            "messages": messages_of(db, conv.id),
+            "messages": messages,
             "actions": actions_of(db, conv.id),
         }
     )
@@ -187,12 +201,13 @@ def post_message(
 
 def chat_provider(db: Session) -> AiProvider | None:
     """The provider the chat uses: only ever one an administrator opted in for
-    the assistant (#96), the default first, else the oldest. Resolved at every
-    turn, so a conversation whose provider lost its opt-in goes on with another
-    opted-in provider, or is refused before anything is sent."""
+    the assistant (#96) and that can call tools, the default first, else the
+    oldest. Resolved at every turn, so a conversation whose provider lost its
+    opt-in goes on with another opted-in provider, or is refused before anything
+    is sent."""
     return db.scalars(
         select(AiProvider)
-        .where(AiProvider.assistant_opt_in.is_(True))
+        .where(AiProvider.assistant_opt_in.is_(True), AiProvider.supports_tools.is_(True))
         .order_by(AiProvider.is_default.desc(), AiProvider.id)
     ).first()
 
@@ -208,12 +223,6 @@ def _tool_provider(db: Session) -> AiProvider:
     provider = chat_provider(db)
     if provider is None:
         raise HTTPException(status_code=400, detail=NO_PROVIDER)
-    if not provider.supports_tools:
-        raise HTTPException(
-            status_code=400,
-            detail=f"The provider '{provider.name}' cannot call tools, so it cannot drive "
-            "the assistant. Choose a model with tool calling in the AI provider settings.",
-        )
     return provider
 
 

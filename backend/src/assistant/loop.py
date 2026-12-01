@@ -14,7 +14,7 @@ or interrupted turn never leaves a call without its result.
 
 import json
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import closing
 
 from sqlalchemy import select
@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from src.ai.models import AiProvider
 from src.assistant import budget
+from src.assistant.masking import Masker, mask_calls
 from src.assistant.models import Conversation, Message, PendingAction
 from src.assistant.providers import stream_reply
 from src.assistant.schemas import ActionResponse
@@ -175,12 +176,12 @@ def _run_tool(call: dict, ctx: ToolContext) -> str:
     return ctx.mask(result if isinstance(result, str) else json.dumps(result))
 
 
-def _history(messages: list[Message], mask: Callable[[str], str]) -> list[dict]:
+def _history(messages: list[Message], mask: Masker) -> list[dict]:
     """The stored conversation in the neutral shape the providers convert.
 
-    Everything but the user's own words is masked again on the way out (#96):
-    stored results are masked when stored, and this also catches a value marked
-    secret after it was stored.
+    Everything but the user's own words is masked again on the way out (#96),
+    tool call arguments included: stored results are masked when stored, and
+    this also catches a value marked secret after it was stored.
     """
     out = []
     for m in messages:
@@ -188,7 +189,8 @@ def _history(messages: list[Message], mask: Callable[[str], str]) -> list[dict]:
         if m.role == "tool":
             out.append({"role": "tool", "tool_call_id": m.tool_call_id, "content": content})
         elif m.tool_calls:
-            out.append({"role": m.role, "content": content, "tool_calls": m.tool_calls})
+            calls = mask_calls(m.tool_calls, mask)
+            out.append({"role": m.role, "content": content, "tool_calls": calls})
         else:
             out.append({"role": m.role, "content": content})
     return out

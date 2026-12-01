@@ -13,6 +13,7 @@ the decrypted values live no longer than the request that needs them, and are
 never cached across requests.
 """
 
+import json
 import re
 from collections.abc import Callable
 
@@ -31,30 +32,58 @@ from src.webhooks.models import Webhook
 # end of a cut response) is not found: the assistant masks before it cuts.
 _USERINFO = re.compile(r"(?<=://)[^\s/@\"'<>\\]+@")
 
+# ponytail: a value this short is masked nowhere, since masking "1" or "true"
+# in every result would garble ids and JSON for every user of the instance; a
+# secret that short is guessable anyway. Raise it if that trade is wrong.
+MIN_SECRET_CHARS = 4
+
 Masker = Callable[[str], str]
 
 
+def _decrypted(values, decrypt) -> list[str]:
+    """Each value decrypted; one that fails to decrypt is skipped (its
+    ciphertext is what the endpoints return anyway)."""
+    out = []
+    for value in values:
+        try:
+            out.append(decrypt(value))
+        except Exception:
+            continue
+    return out
+
+
 def secret_values(db: Session) -> list[str]:
-    """Plaintext of every secret the instance holds. A value that fails to
-    decrypt is skipped (its ciphertext is what the endpoints return anyway)."""
-    values = []
-    for var in db.scalars(select(EnvironmentVariable).where(EnvironmentVariable.is_secret)):
-        try:
-            values.append(decrypt_variable_value(var))
-        except Exception:
-            continue
+    """Plaintext of every secret the instance holds."""
+    values = _decrypted(
+        db.scalars(select(EnvironmentVariable).where(EnvironmentVariable.is_secret)),
+        decrypt_variable_value,
+    )
     values += db.scalars(select(Webhook.secret).where(Webhook.secret.is_not(None)))
-    for key in db.scalars(
-        select(AiProvider.api_key_encrypted).where(AiProvider.api_key_encrypted.is_not(None))
-    ):
-        try:
-            values.append(decrypt_api_key(key))
-        except Exception:
-            continue
-    return values
+    values += _decrypted(
+        db.scalars(
+            select(AiProvider.api_key_encrypted).where(AiProvider.api_key_encrypted.is_not(None))
+        ),
+        decrypt_api_key,
+    )
+    return [v for v in values if v and len(v) >= MIN_SECRET_CHARS]
 
 
 def masker(db: Session) -> Masker:
     """A function masking the instance's secrets and URL credentials in a text."""
     values = whole_values(secret_values(db))
     return lambda text: _USERINFO.sub(f"{MASK}@", values(text)) if text else text
+
+
+def mask_calls(calls: list[dict] | None, mask: Masker) -> list[dict] | None:
+    """Stored tool calls `[{id, name, arguments}]` with their arguments masked."""
+    return calls and [{**c, "arguments": _mask_json(c["arguments"], mask)} for c in calls]
+
+
+def _mask_json(value: dict, mask: Masker) -> dict:
+    """A JSON object with its text masked. A secret that spans JSON syntax
+    breaks the shape: then the masked text, as the only field."""
+    text = mask(json.dumps(value))
+    try:
+        return json.loads(text)
+    except ValueError:
+        return {"masked": text}
