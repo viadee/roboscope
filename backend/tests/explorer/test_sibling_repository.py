@@ -63,3 +63,26 @@ def test_a_sibling_repository_with_a_longer_name_is_out_of_reach(
     prod = tmp_path / "orders-prod"
     assert sorted(p.name for p in prod.iterdir()) == ["a.robot"]
     assert (prod / "a.robot").read_text() == "*** Test Cases ***\n"
+
+
+@pytest.mark.parametrize("path", ["../orders-prod", "../..", "/etc", ".git"])
+def test_the_tree_lists_only_folders_of_the_repository(client, viewer_user, repos, tmp_path, path):
+    (tmp_path / "orders" / ".git").mkdir()
+    r = client.get(
+        f"/api/v1/explorer/{repos['orders'].id}/tree",
+        params={"path": path},
+        headers=auth_header(viewer_user),
+    )
+    assert r.status_code == 403, r.text
+
+
+def test_the_tree_of_a_subfolder_still_works(client, viewer_user, repos, tmp_path):
+    (tmp_path / "orders" / "suite").mkdir()
+    (tmp_path / "orders" / "suite" / "b.robot").write_text("")
+    r = client.get(
+        f"/api/v1/explorer/{repos['orders'].id}/tree",
+        params={"path": "suite"},
+        headers=auth_header(viewer_user),
+    )
+    assert r.status_code == 200
+    assert [c["name"] for c in r.json()["children"]] == ["b.robot"]

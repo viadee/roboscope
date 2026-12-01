@@ -20,6 +20,7 @@ from src.explorer.schemas import (
     TreeNode,
 )
 from src.explorer.service import (
+    _safe_resolve,
     build_tree,
     check_libraries_against_env,
     create_file,
@@ -50,8 +51,14 @@ def get_tree(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repository not found")
 
     try:
+        if path:
+            _safe_resolve(repo.local_path, path)  # inside the repository, never .git
         tree = build_tree(repo.local_path, path)
         return tree
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Path traversal not allowed"
+        ) from None
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
