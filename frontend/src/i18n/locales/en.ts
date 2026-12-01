@@ -2173,6 +2173,13 @@ export default {
       cancel: 'No, cancel',
     },
   },
+  failureDigest: {
+    omittedErrors: '{n} more errors not shown',
+    head: '{failed} of {tests} tests failed',
+    also: 'Also: {tests}',
+    locator: 'Locator:',
+    omitted: '{causes} more causes ({tests} tests) not shown',
+  },
   assistant: {
     title: 'Assistant',
     promptLabel: 'Your request to the assistant',
@@ -2232,6 +2239,19 @@ export default {
     budget: {
       conversation: 'This conversation has reached its budget of {limit} tokens. Start a new conversation to continue.',
       day: 'You have reached your budget of {limit} tokens for today. It renews at midnight UTC.',
+    },
+    blocks: {
+      loading: 'Loading…',
+      run: 'Run #{id}',
+      repo: 'Repository {id}',
+      environment: 'Environment {id}',
+      gone: 'no longer exists',
+      denied: 'you have no access to it',
+      failed: 'could not be loaded',
+      digest: 'Failure digest',
+      noDigest: 'No failure digest: the run left no result file.',
+      localRepo: 'Local folder',
+      default: 'Default',
     },
     usage: {
       title: 'Assistant usage per user',

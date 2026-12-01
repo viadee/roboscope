@@ -14,7 +14,6 @@ const { getFeatures, getProviders, api } = vi.hoisted(() => ({
     deleteConversation: vi.fn(),
     streamMessage: vi.fn(),
     stopAnswer: vi.fn(),
-    DECISION_CALL_PREFIX: 'action-',
   },
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))

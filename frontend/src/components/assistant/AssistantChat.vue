@@ -3,19 +3,24 @@
  * The assistant's prompt on the start page: the open conversation and the
  * prompt. Tiles and recent conversations are in AssistantStart.
  */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAssistant } from '@/composables/useAssistant'
-import { DECISION_CALL_PREFIX, type AssistantMessage } from '@/api/assistant.api'
+import type { AssistantMessage } from '@/api/assistant.api'
+import AssistantBlock from './AssistantBlock.vue'
 import AssistantPendingAction from './AssistantPendingAction.vue'
+import { blocksOf } from './blocks'
 
 const { t } = useI18n()
 const { current, streamState, busy, error, draft, send, stop, approve, decline } = useAssistant()
+const blocks = computed(() => blocksOf(current.value?.messages ?? []))
 
 const actionsOf = (callId: string) =>
   (current.value?.actions ?? []).filter((a) => a.tool_call_id === callId)
-/** The record of an approval or decline: its card already shows the outcome. */
+/** The record of an approval or decline, stored by the server under the call
+ *  id `action-<id>` (`approval.decide`): its card already shows the outcome. */
 const isDecisionRecord = (m: AssistantMessage) =>
-  !m.content && !!m.tool_calls?.length && m.tool_calls.every((c) => c.id.startsWith(DECISION_CALL_PREFIX))
+  !m.content && !!m.tool_calls?.length && m.tool_calls.every((c) => c.id.startsWith('action-'))
 
 async function submit() {
   const text = draft.value.trim()
@@ -54,6 +59,12 @@ function onKeydown(e: KeyboardEvent) {
               @decline="decline(a)"
             />
           </template>
+          <AssistantBlock
+            v-for="b in blocks[i]"
+            :key="`${b.kind}-${b.id}`"
+            :block="b"
+          />
+
         </div>
       </template>
     </div>

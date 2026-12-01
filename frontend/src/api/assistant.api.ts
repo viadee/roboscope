@@ -43,9 +43,6 @@ export interface PendingAction {
   updated_at: string
 }
 
-/** The call id under which an approval or decline is recorded in the conversation. */
-export const DECISION_CALL_PREFIX = 'action-'
-
 export interface Conversation extends ConversationSummary {
   messages: AssistantMessage[]
   actions: PendingAction[]
