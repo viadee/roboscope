@@ -363,6 +363,9 @@ def _contained_target(repo_path: Path, relative_path: str) -> Path:
         target.relative_to(repo_root)
     except ValueError as e:
         raise ValueError(f"Refusing to write outside the repository: {relative_path!r}") from e
+    # A file in .git (config, hooks) is run by the next git command.
+    if any(part.rstrip(". ").lower() == ".git" for part in target.relative_to(repo_root).parts):
+        raise ValueError(f"Refusing to write into .git: {relative_path!r}")
     return target
 
 
