@@ -120,7 +120,10 @@ def _own_conversation(db: Session, user: User, conversation_id: int) -> Conversa
 # clock: a stream frees it when it ends, or when its generator is collected
 # without having run (`_while_occupied`).
 # ponytail: in-process, like `stop_requested`; a shared store if the backend
-# ever runs more than one worker process.
+# ever runs more than one worker process. No clock: a holder that never ends
+# (a provider that keeps sending, a stream generator kept alive by a reference
+# cycle) holds its conversation until Stop or a restart; a heartbeat lease if
+# that is ever seen.
 _busy: dict[int, object] = {}
 _busy_lock = threading.Lock()
 # Continuations that found their conversation busy, by conversation: run again
@@ -444,8 +447,17 @@ def _decided(db, user, conv, body: DecisionIn | None, decide) -> StreamingRespon
     token = _occupy(db, conv)
     try:
         shown, ran = decide()
+        mask = masker(db)  # an earlier step's outcome too may hold a value marked secret since
         head = [
-            sse("action", {**action_data(p), "resolved": approval.resolved(db, p)}) for p in shown
+            sse(
+                "action",
+                {
+                    **action_data(p),
+                    "outcome": mask(p.outcome),
+                    "resolved": approval.resolved(db, p),
+                },
+            )
+            for p in shown
         ]
         if not ran:  # accepted only, waiting for an earlier step: nothing to answer about
             done = {"message_id": None, "stopped": False, "tokens_used": conv.tokens_used}
