@@ -2174,6 +2174,7 @@ export default {
     },
   },
   failureDigest: {
+    omittedErrors: '{n} errores más no mostrados',
     head: '{failed} de {tests} pruebas fallaron',
     also: 'También: {tests}',
     locator: 'Localizador:',
@@ -2220,6 +2221,7 @@ export default {
       gone: 'ya no existe',
       denied: 'no tiene acceso a él',
       failed: 'no se pudo cargar',
+      digest: 'Resumen de fallos',
       noDigest: 'Sin resumen de fallos: la ejecución no dejó archivo de resultados.',
       localRepo: 'Carpeta local',
       default: 'Predeterminado',

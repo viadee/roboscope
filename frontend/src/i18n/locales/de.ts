@@ -2174,6 +2174,7 @@ export default {
     },
   },
   failureDigest: {
+    omittedErrors: '{n} weitere Fehler nicht angezeigt',
     head: '{failed} von {tests} Tests fehlgeschlagen',
     also: 'Ebenso: {tests}',
     locator: 'Locator:',
@@ -2220,6 +2221,7 @@ export default {
       gone: 'existiert nicht mehr',
       denied: 'Sie haben keinen Zugriff darauf',
       failed: 'konnte nicht geladen werden',
+      digest: 'Fehlerübersicht',
       noDigest: 'Keine Fehlerübersicht: Der Lauf hat keine Ergebnisdatei hinterlassen.',
       localRepo: 'Lokaler Ordner',
       default: 'Standard',

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * One building block in the conversation: the object an action was about,
- * loaded fresh with the user's own rights and linked into its view. A deleted
+ * loaded with the user's own rights when the block is shown (its state at that
+ * moment, not when the assistant asked) and linked into its view. A deleted
  * object, or one the user may no longer see, is said so instead.
  */
 import { onMounted, ref } from 'vue'
@@ -12,6 +13,7 @@ import { getRun, getRunFailures, type FailureDigest as Digest } from '@/api/exec
 import { getRepo } from '@/api/repos.api'
 import { getEnvironment } from '@/api/environments.api'
 import { formatDuration } from '@/utils/formatDuration'
+import { extractErrorStatus } from '@/utils/errors'
 import type { Environment, ExecutionRun, Repository } from '@/types/domain.types'
 import type { Block } from './blocks'
 
@@ -22,10 +24,16 @@ const run = ref<ExecutionRun | null>(null)
 const repo = ref<Repository | null>(null)
 const env = ref<Environment | null>(null)
 const digest = ref<Digest | null>(null)
-const digestMissing = ref(false)
+/** Why the digest of a failed run could not be loaded: 'gone' (no output.xml), 'denied', 'failed'. */
+const digestState = ref<'gone' | 'denied' | 'failed' | null>(null)
 const state = ref<'loading' | 'ok' | 'gone' | 'denied' | 'failed'>('loading')
 
 const FAILED = ['failed', 'error', 'timeout']
+
+function refusal(e: unknown): 'gone' | 'denied' | 'failed' {
+  const status = extractErrorStatus(e)
+  return status === 404 ? 'gone' : status === 403 ? 'denied' : 'failed'
+}
 
 onMounted(async () => {
   const { kind, id } = props.block
@@ -35,22 +43,21 @@ onMounted(async () => {
     else env.value = await getEnvironment(id)
     state.value = 'ok'
   } catch (e) {
-    const status = (e as { response?: { status?: number } }).response?.status
-    state.value = status === 404 ? 'gone' : status === 403 ? 'denied' : 'failed'
+    state.value = refusal(e)
     return
   }
   if (run.value && FAILED.includes(run.value.status)) {
     try {
       digest.value = await getRunFailures(id)
-    } catch {
-      digestMissing.value = true // e.g. the run left no output.xml
+    } catch (e) {
+      digestState.value = refusal(e)
     }
   }
 })
 </script>
 
 <template>
-  <div class="block" :data-testid="`assistant-block-${block.kind}`">
+  <div class="block" :data-testid="`assistant-block-${block.kind}`" :aria-busy="state === 'loading'">
     <p v-if="state === 'loading'" class="text-muted">{{ t('assistant.blocks.loading') }}</p>
     <p v-else-if="state !== 'ok'" class="text-muted">
       {{ t(`assistant.blocks.${block.kind}`, { id: block.id }) }}:
@@ -67,7 +74,10 @@ onMounted(async () => {
       </div>
       <div class="text-muted">{{ run.target_path }} · {{ run.branch }}</div>
       <FailureDigest v-if="digest" :digest="digest" class="block__digest" />
-      <p v-else-if="digestMissing" class="text-muted">{{ t('assistant.blocks.noDigest') }}</p>
+      <p v-else-if="digestState === 'gone'" class="text-muted">{{ t('assistant.blocks.noDigest') }}</p>
+      <p v-else-if="digestState" class="text-muted">
+        {{ t('assistant.blocks.digest') }}: {{ t(`assistant.blocks.${digestState}`) }}
+      </p>
     </template>
 
     <template v-else-if="repo">
@@ -80,7 +90,7 @@ onMounted(async () => {
 
     <template v-else-if="env">
       <div class="block__head">
-        <router-link to="/environments" class="block__link">{{ env.name }}</router-link>
+        <router-link :to="{ path: '/environments', query: { env: String(env.id) } }" class="block__link">{{ env.name }}</router-link>
         <span class="text-muted">Python {{ env.python_version }}</span>
         <BaseBadge v-if="env.is_default" variant="info">{{ t('assistant.blocks.default') }}</BaseBadge>
       </div>
@@ -93,9 +103,9 @@ onMounted(async () => {
 .block {
   margin-top: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--color-border, #e2e8f0);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: var(--color-bg-card, #fff);
+  background: var(--color-bg-card);
   font-size: 13px;
   white-space: normal;
 }
@@ -110,7 +120,7 @@ onMounted(async () => {
 }
 .block__link {
   font-weight: 600;
-  color: var(--color-primary, #2D63B0);
+  color: var(--color-primary);
 }
 .block__digest {
   margin-top: 8px;

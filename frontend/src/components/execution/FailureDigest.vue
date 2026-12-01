@@ -17,6 +17,9 @@ const { t } = useI18n()
       {{ t('failureDigest.head', { failed: digest.failed, tests: digest.tests }) }}
     </p>
     <p v-for="(e, i) in digest.errors" :key="`e${i}`" class="digest__error">{{ e }}</p>
+    <p v-if="digest.omitted.errors" class="text-muted">
+      {{ t('failureDigest.omittedErrors', { n: digest.omitted.errors }) }}
+    </p>
     <ol v-if="digest.causes.length" class="digest__causes">
       <li v-for="(c, i) in digest.causes" :key="i">
         <div class="digest__test">
@@ -27,6 +30,7 @@ const { t } = useI18n()
         </div>
         <div v-if="c.count > 1" class="text-muted">
           {{ t('failureDigest.also', { tests: c.tests.slice(1).join(', ') }) }}
+          <template v-if="c.count > c.tests.length">+{{ c.count - c.tests.length }}</template>
         </div>
         <code v-if="c.chain.length" class="digest__chain">
           <template v-if="c.inherited">{{ c.inherited }}: </template>{{
@@ -53,7 +57,7 @@ const { t } = useI18n()
 }
 .digest__error,
 .digest__message {
-  color: var(--color-danger, #c0392b);
+  color: var(--color-danger);
   white-space: pre-wrap;
   margin: 0;
 }

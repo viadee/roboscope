@@ -131,7 +131,7 @@ describe('building blocks in the conversation', () => {
     expect(getRunFailures).not.toHaveBeenCalled()
   })
 
-  it('a repository block links to its explorer, an environment block to the environments', async () => {
+  it('a repository block links to its explorer, an environment block to that environment', async () => {
     getRepo.mockResolvedValue({ id: 3, name: 'shop-tests', repo_type: 'git', git_url: 'https://git/x', default_branch: 'main' })
     getEnvironment.mockResolvedValue({ id: 4, name: 'browser-env', python_version: '3.12', is_default: false })
     const w = await show([
@@ -143,7 +143,7 @@ describe('building blocks in the conversation', () => {
     expect(repo.findComponent(RouterLinkStub).props('to')).toBe('/explorer/3')
     const env = w.find('[data-testid="assistant-block-environment"]')
     expect(env.text()).toContain('browser-env')
-    expect(env.findComponent(RouterLinkStub).props('to')).toBe('/environments')
+    expect(env.findComponent(RouterLinkStub).props('to')).toEqual({ path: '/environments', query: { env: '4' } })
   })
 
   it('a call that failed, a list call, and a repeated object give no extra block', async () => {
@@ -168,5 +168,27 @@ describe('building blocks in the conversation', () => {
     getRun.mockRejectedValue(httpError(403))
     const w = await show(called('GET /runs/{run_id}', { run_id: 7 }))
     expect(w.find('[data-testid="assistant-block-run"]').text()).toContain('no access')
+  })
+
+  it('a digest names the failed tests it does not list and the errors it leaves out', async () => {
+    getRun.mockResolvedValue(run())
+    const cause = { ...digest.causes[0], count: 10, tests: ['A', 'B', 'C', 'D'] }
+    getRunFailures.mockResolvedValue({
+      ...digest,
+      errors: ['Importing library X failed'],
+      causes: [cause],
+      omitted: { causes: 0, tests: 0, errors: 2 },
+    })
+    const text = (await show(called('GET /runs/{run_id}', { run_id: 7 }))).find('[data-testid="failure-digest"]').text()
+    expect(text).toMatch(/Also: B, C, D\s*\+6/)
+    expect(text).toContain('Importing library X failed')
+    expect(text).toContain('2 more errors not shown')
+  })
+
+  it('a digest that cannot be read is told apart from a run without results', async () => {
+    getRun.mockResolvedValue(run())
+    getRunFailures.mockRejectedValue(httpError(422))
+    const w = await show(called('GET /runs/{run_id}', { run_id: 7 }))
+    expect(w.find('[data-testid="assistant-block-run"]').text()).toContain('Failure digest: could not be loaded')
   })
 })

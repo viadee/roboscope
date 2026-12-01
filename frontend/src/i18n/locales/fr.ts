@@ -2174,6 +2174,7 @@ export default {
     },
   },
   failureDigest: {
+    omittedErrors: '{n} autres erreurs non affichées',
     head: '{failed} tests sur {tests} ont échoué',
     also: 'Aussi : {tests}',
     locator: 'Localisateur :',
@@ -2220,6 +2221,7 @@ export default {
       gone: "n'existe plus",
       denied: "vous n'y avez pas accès",
       failed: "n'a pas pu être chargé",
+      digest: 'Résumé des échecs',
       noDigest: "Pas de résumé des échecs : l'exécution n'a laissé aucun fichier de résultats.",
       localRepo: 'Dossier local',
       default: 'Par défaut',

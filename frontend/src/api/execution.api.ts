@@ -40,9 +40,13 @@ export interface FailureDigest {
   tests: number
   failed: number
   skipped: number
+  /** Path of log.html on the server, when there is one. */
+  log: string | null
   errors: string[]
   causes: FailureCause[]
   omitted: { causes: number; tests: number; errors: number }
+  /** Heal suggestions of the run (not shown in the digest block). */
+  heals: unknown
 }
 
 export async function getRunFailures(id: number): Promise<FailureDigest> {
