@@ -17,9 +17,9 @@ def test_the_owner_renames_a_conversation(client, admin_user, standin):
     assert r.status_code == 200
     assert r.json()["title"] == "Order process"
     assert client.get(_url(cid), headers=h).json()["title"] == "Order process"
-    assert [c["title"] for c in client.get("/api/v1/assistant/conversations", headers=h).json()] == [
-        "Order process"
-    ]
+    assert [
+        c["title"] for c in client.get("/api/v1/assistant/conversations", headers=h).json()
+    ] == ["Order process"]
 
 
 def test_a_rename_to_blank_is_refused(client, admin_user, standin):

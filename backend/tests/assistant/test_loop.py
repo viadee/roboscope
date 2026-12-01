@@ -60,7 +60,12 @@ def test_several_tool_calls_in_a_row_end_in_one_answer(client, admin_user, stand
     ]
     assert _stored(client, admin_user, cid) == [
         ("user", "Look twice", None, None),
-        ("assistant", "Let me look.", [{"id": "c1", "name": "echo", "arguments": {"text": "one"}}], None),
+        (
+            "assistant",
+            "Let me look.",
+            [{"id": "c1", "name": "echo", "arguments": {"text": "one"}}],
+            None,
+        ),
         ("tool", "echo: one", None, "c1"),
         ("assistant", "", [{"id": "c2", "name": "echo", "arguments": {"text": "two"}}], None),
         ("tool", "echo: two", None, "c2"),
@@ -194,6 +199,30 @@ def test_stop_between_tool_calls_leaves_no_call_without_a_result(
     assert [(r, c, i) for r, c, _, i in _stored(client, admin_user, cid)][2:] == [
         ("tool", "echo: one", "c1"),
         ("tool", "Not run: the user stopped the answer.", "c2"),
+    ]
+
+
+def test_a_tool_that_rolls_back_its_own_work_keeps_the_step_stored(
+    client, admin_user, standin, echo_tool, monkeypatch
+):
+    run = echo_tool.run
+
+    def echo_and_roll_back(args, ctx):
+        ctx.db.rollback()  # e.g. an in-process action that failed and cleaned up
+        return run(args, ctx)
+
+    monkeypatch.setattr(echo_tool, "run", echo_and_roll_back)
+    standin.replies = [[{"text": "Looking."}, call("c1", "one")], [{"text": "done"}]]
+    cid = new_conversation(client, admin_user)
+
+    events = say(client, admin_user, cid, "Hi")
+
+    assert events[-1][0] == "done"
+    assert [(r, c) for r, c, *_ in _stored(client, admin_user, cid)] == [
+        ("user", "Hi"),
+        ("assistant", "Looking."),
+        ("tool", "echo: one"),
+        ("assistant", "done"),
     ]
 
 

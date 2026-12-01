@@ -49,7 +49,7 @@ class AiProviderResponse(BaseModel):
     temperature: float
     max_tokens: int
     is_default: bool
-    supports_tools: bool = True
+    supports_tools: bool
     created_by: int
     created_at: datetime
     updated_at: datetime

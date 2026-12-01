@@ -76,28 +76,37 @@ def run_turn(
         stopped = conv.id in stop_requested
         if stopped:
             calls = []  # the calls of a cut-off reply are never run
-        answer = Message(
-            conversation_id=conv.id, role="assistant", content="".join(text), tool_calls=calls or None
-        )
-        if answer.content or calls:
-            db.add(answer)
+        results: list[Message] = []
         for call in calls:
             yield sse("tool_call", call)
             if conv.id in stop_requested:
                 stopped, content = True, STOPPED
             else:
                 content = _run_tool(call, ctx)
-            db.add(
+            results.append(
                 Message(
                     conversation_id=conv.id, role="tool", tool_call_id=call["id"], content=content
                 )
             )
             yield sse("tool_result", {"id": call["id"], "name": call["name"], "content": content})
+        # Added only after the tools ran: a tool sharing this session may commit
+        # or roll back, and must neither store a call without its result nor
+        # discard the step.
+        answer = Message(
+            conversation_id=conv.id,
+            role="assistant",
+            content="".join(text),
+            tool_calls=calls or None,
+        )
+        if answer.content or calls:
+            db.add(answer)
+        db.add_all(results)
         conv.tokens_used += tokens
         db.commit()
         if stopped or not calls:
             yield sse(
-                "done", {"message_id": answer.id, "tokens_used": conv.tokens_used, "stopped": stopped}
+                "done",
+                {"message_id": answer.id, "tokens_used": conv.tokens_used, "stopped": stopped},
             )
             return
     raise RuntimeError(

@@ -39,6 +39,7 @@ def _system_prompt(locale: str | None) -> str:
     language = LANGUAGES.get(locale or "")
     return f"{SYSTEM_PROMPT} Answer in {language}." if language else SYSTEM_PROMPT
 
+
 router = APIRouter(dependencies=[Depends(require_feature(FLAG))])
 
 

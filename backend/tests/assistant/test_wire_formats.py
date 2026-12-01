@@ -236,9 +236,10 @@ def test_tool_calls_end_in_the_same_stored_conversation_in_both_formats(
         ("tool", "echo: two", None, "call_2"),
         ("assistant", "Three runs failed.", None, None),
     ]
-    assert conv.json()["tokens_used"] == {"anthropic": 25 + 7 + 40 + 20, "ollama": 32 + 60}[
-        provider_type
-    ]
+    assert (
+        conv.json()["tokens_used"]
+        == {"anthropic": 25 + 7 + 40 + 20, "ollama": 32 + 60}[provider_type]
+    )
 
 
 def test_anthropic_gets_the_tools_and_their_results_in_its_format(

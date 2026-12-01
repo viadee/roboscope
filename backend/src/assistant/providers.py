@@ -128,7 +128,11 @@ def stream_anthropic(
             elif kind == "content_block_stop" and event["index"] in calls:
                 c = calls.pop(event["index"])
                 yield {
-                    "tool_call": {"id": c["id"], "name": c["name"], "arguments": _arguments(c["json"])}
+                    "tool_call": {
+                        "id": c["id"],
+                        "name": c["name"],
+                        "arguments": _arguments(c["json"]),
+                    }
                 }
             elif kind == "message_start":
                 yield {"usage": event["message"].get("usage", {}).get("input_tokens", 0)}
@@ -184,8 +188,9 @@ def stream_openai(
                     yield {"text": text}
                 for piece in delta.get("tool_calls") or []:
                     # Ollama sends each call whole and may leave out the index.
+                    index = piece.get("index")
                     c = calls.setdefault(
-                        piece.get("index", len(calls)), {"id": None, "name": "", "json": ""}
+                        len(calls) if index is None else index, {"id": None, "name": "", "json": ""}
                     )
                     c["id"] = c["id"] or piece.get("id")
                     fn = piece.get("function") or {}

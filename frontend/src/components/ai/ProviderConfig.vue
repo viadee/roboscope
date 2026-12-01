@@ -438,8 +438,8 @@ async function handleSetDefault(provider: AiProvider) {
 }
 
 .badge-warning {
-  background: #fff4e5;
-  color: var(--color-accent, #D4883E);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .badge-success {
