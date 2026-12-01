@@ -193,11 +193,19 @@ export async function seedConversation(
   return conv.id;
 }
 
-export async function deleteConversations(request: APIRequestContext, token: string) {
+export async function conversationIds(request: APIRequestContext, token: string): Promise<number[]> {
   const list = await (
     await request.get(`${API}/assistant/conversations`, { headers: bearer(token) })
   ).json();
-  for (const c of list as { id: number }[]) {
-    await request.delete(`${API}/assistant/conversations/${c.id}`, { headers: bearer(token) });
+  return (list as { id: number }[]).map((c) => c.id);
+}
+
+/** Delete the admin's conversations except `keep`: those that existed before
+ *  the spec, e.g. a developer's own on a local database. */
+export async function deleteConversations(request: APIRequestContext, token: string, keep: number[]) {
+  for (const id of await conversationIds(request, token)) {
+    if (!keep.includes(id)) {
+      await request.delete(`${API}/assistant/conversations/${id}`, { headers: bearer(token) });
+    }
   }
 }

@@ -12,6 +12,7 @@ import {
   addScriptedProvider,
   adminToken,
   bearer,
+  conversationIds,
   deleteConversations,
   removeScriptedProviders,
   setAssistantFlag,
@@ -24,13 +25,15 @@ export interface Chat {
   token: string;
   providerId: number;
   repo: { id: number; name: string; dir: string };
+  /** Conversations that existed before the spec: left alone. */
+  before: number[];
 }
 
 export async function setUpChat(request: APIRequestContext): Promise<Chat> {
   const model = await startScriptedModel();
   const token = await adminToken(request);
-  await deleteConversations(request, token).catch(() => {});
   await setAssistantFlag(request, token, true);
+  const before = await conversationIds(request, token);
   const providerId = await addScriptedProvider(request, token, model);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roboscope-chat-'));
@@ -44,11 +47,11 @@ export async function setUpChat(request: APIRequestContext): Promise<Chat> {
     data: { name, repo_type: 'local', local_path: dir },
   });
   if (!res.ok()) throw new Error(`repo: ${res.status()} ${await res.text()}`);
-  return { model, token, providerId, repo: { id: (await res.json()).id, name, dir } };
+  return { model, token, providerId, repo: { id: (await res.json()).id, name, dir }, before };
 }
 
 export async function tearDownChat(request: APIRequestContext, chat: Chat): Promise<void> {
-  await deleteConversations(request, chat.token);
+  await deleteConversations(request, chat.token, chat.before);
   await removeScriptedProviders(request, chat.token);
   await setAssistantFlag(request, chat.token, false);
   const repos = (await (await request.get(`${API}/repos`, { headers: bearer(chat.token) })).json()) as {
@@ -58,6 +61,7 @@ export async function tearDownChat(request: APIRequestContext, chat: Chat): Prom
   for (const r of repos.filter((r) => r.name.startsWith('chat-e2e-'))) {
     await request.delete(`${API}/repos/${r.id}`, { headers: bearer(chat.token) });
   }
+  fs.rmSync(chat.repo.dir, { recursive: true, force: true });
   await chat.model.close();
 }
 

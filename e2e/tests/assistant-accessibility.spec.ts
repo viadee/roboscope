@@ -12,6 +12,7 @@ import { openStartPage, setUpChat, tearDownChat, type Chat } from '../fixtures/c
 test.describe.configure({ mode: 'serial' });
 
 let chat: Chat;
+let reading: number;
 let pending: number;
 
 test.beforeAll(async ({ request }) => {
@@ -21,7 +22,7 @@ test.beforeAll(async ({ request }) => {
     name: 'call_action',
     arguments: { name: 'POST /explorer/{repo_id}/file', params: { repo_id: repo.id, path, content: '' } },
   });
-  await seedConversation(request, token, model, 'Which projects are there?', {
+  reading = await seedConversation(request, token, model, 'Which projects are there?', {
     text: 'There is one project.',
   });
   pending = await seedConversation(
@@ -64,7 +65,8 @@ async function expectNoBlockingViolations(page: Page) {
 test('the start page with the prompt has no critical / serious violations', async ({ page }) => {
   await openStartPage(page);
   await expect(page.locator('#assistant-input')).toBeVisible();
-  await expect(page.getByTestId('assistant-recent').getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByTestId(`conversation-open-${reading}`)).toBeVisible();
+  await expect(page.getByTestId(`conversation-open-${pending}`)).toBeVisible();
   await expectNoBlockingViolations(page);
   // Headings in order: the page's h1 before the chat's h2s.
   const levels = await page.locator('main h1, main h2, .page-content h1, .page-content h2').evaluateAll(

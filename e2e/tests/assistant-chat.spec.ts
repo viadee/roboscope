@@ -124,7 +124,7 @@ test('a reading question ends in an answer with a linked building block', async 
 
 test('a plan: edit a value, approve the plan, see the outcome', async ({ page, request }) => {
   const { model, token } = chat;
-  const dir = fs.mkdtempSync(path.join(path.dirname(chat.repo.dir), 'roboscope-plan-'));
+  const dir = fs.mkdtempSync(path.join(chat.repo.dir, 'plan-'));
   model.script(
     {
       text: 'Here is the plan.',
@@ -321,7 +321,7 @@ test('keyboard only: tile, send, stop, edit, approve, decline, link; focus stays
   await page.keyboard.type('kb-edited.robot');
   await page.keyboard.press('Enter'); // submits the edit form
   await expect(cards.nth(0)).toContainText('kb-edited.robot');
-  await expect(cards.nth(0).getByRole('button', { name: 'Edit' }), 'Shift+Tab').toBeFocused();
+  await expect(cards.nth(0).getByRole('button', { name: 'Edit' })).toBeFocused();
 
   await tabTo(page, cards.nth(0).getByRole('button', { name: 'Approve' }), 'Shift+Tab');
   await page.keyboard.press('Enter');
