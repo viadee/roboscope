@@ -6,18 +6,39 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAssistant } from '@/composables/useAssistant'
-import type { AssistantMessage } from '@/api/assistant.api'
+import type { AssistantMessage, PendingAction } from '@/api/assistant.api'
 import AssistantBlock from './AssistantBlock.vue'
 import AssistantPendingAction from './AssistantPendingAction.vue'
+import AssistantPlan from './AssistantPlan.vue'
 import { blocksOf } from './blocks'
 
 const { t } = useI18n()
-const { current, provider, streamState, busy, error, draft, send, stop, approve, decline } =
-  useAssistant()
+const {
+  current,
+  provider,
+  streamState,
+  busy,
+  error,
+  draft,
+  send,
+  stop,
+  approve,
+  approveWholePlan,
+  decline,
+  edit,
+} = useAssistant()
 const blocks = computed(() => blocksOf(current.value?.messages ?? []))
 
 const actionsOf = (callId: string) =>
   (current.value?.actions ?? []).filter((a) => a.tool_call_id === callId)
+/** The plans a call proposed, each with its steps. */
+function plansOf(callId: string): [number, PendingAction[]][] {
+  const plans = new Map<number, PendingAction[]>()
+  for (const a of actionsOf(callId)) {
+    if (a.plan_id !== null) plans.set(a.plan_id, [...(plans.get(a.plan_id) ?? []), a])
+  }
+  return [...plans]
+}
 /** The record of an approval or decline, stored by the server under the call
  *  id `action-<id>` (`approval.decide`): its card already shows the outcome. */
 const isDecisionRecord = (m: AssistantMessage) =>
@@ -52,12 +73,23 @@ function onKeydown(e: KeyboardEvent) {
           <template v-for="c in m.tool_calls ?? []" :key="c.id">
             <span class="assistant__tool">{{ t('assistant.usedTool', { name: c.name }) }}</span>
             <AssistantPendingAction
-              v-for="a in actionsOf(c.id)"
+              v-for="a in actionsOf(c.id).filter((x) => x.plan_id === null)"
               :key="a.id"
               :action="a"
               :disabled="busy"
+              :save="(values) => edit(a, values)"
               @approve="approve(a)"
               @decline="decline(a)"
+            />
+            <AssistantPlan
+              v-for="[planId, steps] in plansOf(c.id)"
+              :key="`plan-${planId}`"
+              :steps="steps"
+              :disabled="busy"
+              :save="edit"
+              @approve-plan="approveWholePlan(planId)"
+              @approve="approve"
+              @decline="decline"
             />
           </template>
           <AssistantBlock

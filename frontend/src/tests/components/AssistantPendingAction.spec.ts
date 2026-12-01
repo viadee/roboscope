@@ -1,9 +1,14 @@
-import { describe, it, expect } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import en from '@/i18n/locales/en'
 import AssistantPendingAction from '@/components/assistant/AssistantPendingAction.vue'
+import AssistantPlan from '@/components/assistant/AssistantPlan.vue'
 import type { PendingAction } from '@/api/assistant.api'
+
+const { getRepo } = vi.hoisted(() => ({ getRepo: vi.fn() }))
+vi.mock('@/api/repos.api', () => ({ getRepo }))
+vi.mock('@/api/environments.api', () => ({ getEnvironment: vi.fn().mockRejectedValue(new Error('403')) }))
 
 const pending: PendingAction = {
   id: 4,
@@ -14,14 +19,23 @@ const pending: PendingAction = {
   state: 'pending',
   status_code: null,
   outcome: null,
+  plan_id: null,
+  step: null,
   created_at: '',
   updated_at: '',
 }
 
-function mountCard(action: PendingAction, disabled = false) {
+const i18n = () => createI18n({ legacy: false, locale: 'en', messages: { en } })
+
+function mountCard(
+  action: PendingAction,
+  disabled = false,
+  save?: (values: Record<string, unknown>) => Promise<void>,
+) {
+  getRepo.mockResolvedValue({ id: 1, name: 'orders' })
   return mount(AssistantPendingAction, {
-    props: { action, disabled },
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] },
+    props: { action, disabled, save },
+    global: { plugins: [i18n()] },
   })
 }
 
@@ -53,5 +67,109 @@ describe('AssistantPendingAction', () => {
     expect(w.findAll('button')).toHaveLength(0)
     expect(w.text()).toContain('Done.')
     expect(w.find('details').text()).toContain('{"id":9}')
+  })
+})
+
+describe('AssistantPendingAction names and editing', () => {
+  it('shows the name beside an id the user may load, and the id alone otherwise', async () => {
+    const w = mountCard({ ...pending, values: { repository_id: 1, environment_id: 2 } })
+    await flushPromises()
+    const shown = w.findAll('dd').map((d) => d.text())
+    expect(shown).toEqual(['1 (orders)', '2'])
+  })
+
+  it('edits values with the keyboard and saves them typed as they were', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    const w = mountCard(pending, false, save)
+    await w.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click')
+
+    const inputs = w.findAll('input')
+    expect(w.find('label[for="action-4-target_path"]').text()).toBe('Tests')
+    await inputs[1].setValue('smoke.robot')
+    await inputs[2].setValue('{"STAGE":"prod"}')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(save).toHaveBeenCalledWith({
+      repository_id: 1,
+      target_path: 'smoke.robot',
+      variables: { STAGE: 'prod' },
+    })
+    expect(w.find('form').exists()).toBe(false)
+  })
+
+  it('shows why the values were refused and keeps them for correction', async () => {
+    const save = vi
+      .fn()
+      .mockRejectedValue(new Error("parameter 'repository_id' must be of type integer"))
+    const w = mountCard(pending, false, save)
+    await w.findAll('button').find((b) => b.text() === 'Edit')!.trigger('click')
+    await w.findAll('input')[0].setValue('one')
+    await w.find('form').trigger('submit')
+    expect(w.find('[role="alert"]').text()).toContain('Repository (ID) is not a valid value')
+    expect(save).not.toHaveBeenCalled()
+
+    await w.findAll('input')[0].setValue('"one"')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('[role="alert"]').text()).toContain('must be of type integer')
+    expect(w.find('form').exists()).toBe(true)
+  })
+
+  it('shows a reference to an earlier step in plain words', () => {
+    const w = mountCard({ ...pending, values: { repository_id: { from_step: 1, field: 'id' } } })
+    expect(w.text()).toContain('the result of step 1: id')
+  })
+})
+
+describe('AssistantPlan', () => {
+  const step = (id: number, n: number, extra: Partial<PendingAction> = {}): PendingAction => ({
+    ...pending,
+    id,
+    plan_id: 10,
+    step: n,
+    ...extra,
+  })
+
+  function mountPlan(steps: PendingAction[]) {
+    getRepo.mockResolvedValue({ id: 1, name: 'orders' })
+    return mount(AssistantPlan, {
+      props: { steps, save: vi.fn() },
+      global: { plugins: [i18n()] },
+    })
+  }
+
+  it('lists the steps in order with their state; an irreversible one is approved on its own', async () => {
+    const w = mountPlan([
+      step(12, 2, {
+        action: 'DELETE /repos/{repo_id}',
+        classification: 'irreversible',
+        values: { repo_id: 1 },
+      }),
+      step(10, 1, { state: 'executed', outcome: '{"id":1}' }),
+    ])
+
+    const items = w.findAll('ol > li')
+    expect(items).toHaveLength(2)
+    expect(items[0].text()).toContain('Done.')
+    expect(items[1].text()).toContain('Delete a repository')
+    expect(items[1].text()).toContain('Irreversible')
+    // Only an irreversible step is left: Approve plan would accept nothing.
+    expect(w.find('[data-testid="assistant-plan-approve"]').exists()).toBe(false)
+    await items[1].findAll('button').find((b) => b.text() === 'Approve')!.trigger('click')
+    expect(w.emitted('approve')![0][0]).toMatchObject({ id: 12 })
+  })
+
+  it('offers Approve plan while a changing step is pending', async () => {
+    const w = mountPlan([step(10, 1), step(11, 2, { state: 'accepted' })])
+    const button = w.find('[data-testid="assistant-plan-approve"]')
+    expect(button.attributes('type')).toBe('button')
+    await button.trigger('click')
+    expect(w.emitted('approvePlan')).toHaveLength(1)
+    // An accepted step can still be declined before it runs.
+    const second = w.findAll('ol > li')[1]
+    expect(second.text()).toContain('waits for the steps before it')
+    await second.find('button').trigger('click')
+    expect(w.emitted('decline')![0][0]).toMatchObject({ id: 11 })
   })
 })

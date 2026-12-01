@@ -9,11 +9,14 @@
  */
 import { computed, ref } from 'vue'
 import { getFeatures } from '@/api/governance.api'
+import { extractErrorDetail } from '@/utils/errors'
 import {
   approveAction,
+  approvePlan,
   createConversation,
   declineAction,
   deleteConversation,
+  editAction,
   getChatProvider,
   getConversation,
   renameConversation,
@@ -108,16 +111,44 @@ async function approve(action: PendingAction): Promise<void> {
   await follow(conv, 0, (h) => approveAction(conv.id, action.id, h))
 }
 
+/** Approve a plan as a whole: its steps run in order, the assistant goes on with their outcomes. */
+async function approveWholePlan(planId: number): Promise<void> {
+  const conv = current.value
+  if (!hasToken() || !conv || busy.value) return
+  error.value = ''
+  streamState.value = 'connecting'
+  await follow(conv, 0, (h) => approvePlan(conv.id, planId, h))
+}
+
 async function decline(action: PendingAction): Promise<void> {
   const conv = current.value
   if (!hasToken() || !conv || busy.value) return
   error.value = ''
   try {
     upsertAction(conv, await declineAction(conv.id, action.id))
+    // Declining a step ends its plan: show the steps the server skipped.
+    if (action.plan_id) await reload(conv)
   } catch (e) {
     streamState.value = 'error'
-    error.value = message(e)
+    error.value = extractErrorDetail(e, message(e))
   }
+}
+
+/** Store the user's values for a pending action. Throws the server's reason
+ *  when the action does not take them, for the card to show. */
+async function edit(action: PendingAction, values: Record<string, unknown>): Promise<void> {
+  const conv = current.value
+  if (!hasToken() || !conv || busy.value) return
+  try {
+    upsertAction(conv, await editAction(conv.id, action.id, values))
+  } catch (e) {
+    throw new Error(extractErrorDetail(e, message(e)))
+  }
+}
+
+async function reload(conv: Conversation): Promise<void> {
+  const stored = await getConversation(conv.id)
+  if (current.value?.id === conv.id) current.value = stored
 }
 
 function upsertAction(conv: Conversation, action: PendingAction): void {
@@ -223,7 +254,9 @@ export function useAssistant() {
     startNew,
     send,
     approve,
+    approveWholePlan,
     decline,
+    edit,
     stop,
     rename,
     remove,

@@ -10,8 +10,10 @@ const {
   deleteConversation,
   stopAnswer,
   declineAction,
+  editAction,
 } = vi.hoisted(() => ({
   declineAction: vi.fn(),
+  editAction: vi.fn(),
   getFeatures: vi.fn(),
   getChatProvider: vi.fn(),
   listConversations: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock('@/api/assistant.api', async (orig) => ({
   deleteConversation,
   stopAnswer,
   declineAction,
+  editAction,
 }))
 
 import { useAssistant } from '@/composables/useAssistant'
@@ -363,6 +366,78 @@ describe('useAssistant', () => {
     expect(declineAction).toHaveBeenCalledWith(7, 4)
     expect(a.current.value?.actions.map((x) => x.state)).toEqual(['declined'])
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  const step = (id: number, n: number, state = 'pending') => ({
+    ...pending,
+    id,
+    state,
+    plan_id: 10,
+    step: n,
+  })
+
+  it('approves a plan as a whole and shows each step as it ends', async () => {
+    getConversation.mockResolvedValue({
+      id: 7,
+      title: 'plan',
+      messages: [],
+      actions: [step(10, 1), step(11, 2)],
+    })
+    const a = useAssistant()
+    await a.open(7)
+    const s = controlledStream()
+    vi.mocked(fetch).mockResolvedValue(s.response)
+    getConversation.mockRejectedValue(new Error('offline')) // keep the streamed version
+
+    const approving = a.approveWholePlan(10)
+    await flush()
+    s.send('action', step(10, 1, 'executed'))
+    s.send('action', step(11, 2, 'failed'))
+    s.send('done', { message_id: 5, tokens_used: 3, tokens_estimated: false, stopped: false })
+    s.close()
+    await approving
+
+    expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/assistant/conversations/7/plans/10/approve')
+    expect(a.current.value?.actions.map((x) => x.state)).toEqual(['executed', 'failed'])
+  })
+
+  it('declining a plan step shows the steps the server skipped', async () => {
+    getConversation.mockResolvedValue({
+      id: 7,
+      title: 'plan',
+      messages: [],
+      actions: [step(10, 1), step(11, 2)],
+    })
+    declineAction.mockResolvedValue(step(11, 2, 'declined'))
+    const a = useAssistant()
+    await a.open(7)
+    getConversation.mockResolvedValue({
+      id: 7,
+      title: 'plan',
+      messages: [],
+      actions: [step(10, 1, 'skipped'), step(11, 2, 'declined')],
+    })
+
+    await a.decline(a.current.value!.actions[1])
+
+    expect(a.current.value?.actions.map((x) => x.state)).toEqual(['skipped', 'declined'])
+  })
+
+  it('stores edited values, and hands back the reason when the server refuses them', async () => {
+    getConversation.mockResolvedValue({ id: 7, title: 'run', messages: [], actions: [pending] })
+    const a = useAssistant()
+    await a.open(7)
+    const values = { repository_id: 1, target_path: 'smoke.robot' }
+    editAction.mockResolvedValueOnce({ ...pending, values })
+
+    await a.edit(a.current.value!.actions[0], values)
+
+    expect(editAction).toHaveBeenCalledWith(7, 4, values)
+    expect(a.current.value?.actions[0].values).toEqual(values)
+    editAction.mockRejectedValueOnce({ response: { data: { detail: 'unknown parameter(s)' } } })
+    await expect(a.edit(a.current.value!.actions[0], { x: 1 })).rejects.toThrow(
+      'unknown parameter(s)',
+    )
   })
 
   it('shares one prompt draft, so a tile can fill it without sending', () => {

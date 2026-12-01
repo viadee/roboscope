@@ -36,9 +36,14 @@ export interface PendingAction {
   action: string
   values: Record<string, unknown>
   classification: string
-  state: 'pending' | 'approved' | 'executed' | 'failed' | 'declined'
+  /** accepted: a plan step the user approved, waiting for the steps before it;
+   *  skipped: a step left when its plan ended. */
+  state: 'pending' | 'accepted' | 'approved' | 'executed' | 'failed' | 'declined' | 'skipped'
   status_code: number | null
   outcome: string | null
+  /** The plan it is a step of (the id of its first step), and its place there from 1. */
+  plan_id: number | null
+  step: number | null
   created_at: string
   updated_at: string
 }
@@ -136,6 +141,24 @@ export function streamMessage(id: number, content: string, h: StreamHandlers): P
  *  (executed or failed), then the conversation's continued answer. */
 export function approveAction(id: number, actionId: number, h: StreamHandlers): Promise<void> {
   return streamPost(`${id}/actions/${actionId}/approve`, {}, h)
+}
+
+/** Approve a plan: its steps run in order; an irreversible step waits for its own approval. */
+export function approvePlan(id: number, planId: number, h: StreamHandlers): Promise<void> {
+  return streamPost(`${id}/plans/${planId}/approve`, {}, h)
+}
+
+/** Replace a pending action's values with the user's (all of them); it stays pending. */
+export async function editAction(
+  id: number,
+  actionId: number,
+  values: Record<string, unknown>,
+): Promise<PendingAction> {
+  return (
+    await apiClient.patch<PendingAction>(`/assistant/conversations/${id}/actions/${actionId}`, {
+      values,
+    })
+  ).data
 }
 
 /** Decline a pending action; the assistant reads it at the next message. */
