@@ -304,6 +304,32 @@ describe('useAssistant', () => {
     expect(a.continuing.value).toBe(true)
   })
 
+  it('asks again while the server works, in case the socket missed its end', async () => {
+    vi.useFakeTimers()
+    try {
+      const running = { id: 9, state: 'running' }
+      getConversation.mockResolvedValue({ id: 3, title: 'Run', messages: [], actions: [running] })
+      const a = useAssistant()
+      await a.open(3) // waits for a run, and no `idle` will come
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(getConversation).toHaveBeenCalledTimes(2)
+
+      getConversation.mockResolvedValue({
+        id: 3,
+        title: 'Run',
+        messages: [{ role: 'assistant', content: 'Your run passed.' }],
+        actions: [{ ...running, state: 'executed' }],
+        working: false,
+      })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(a.current.value?.messages.at(-1)?.content).toBe('Your run passed.')
+      await vi.advanceTimersByTimeAsync(20000) // nothing left to wait for: no more asking
+      expect(getConversation).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('tells the server the interface language with a message', async () => {
     const s = controlledStream()
     vi.mocked(fetch).mockResolvedValue(s.response)

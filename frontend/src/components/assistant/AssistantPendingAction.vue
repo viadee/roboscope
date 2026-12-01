@@ -7,6 +7,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import type { PendingAction } from '@/api/assistant.api'
 import { getRepo } from '@/api/repos.api'
 import { getEnvironment } from '@/api/environments.api'
@@ -147,11 +148,11 @@ function startEdit() {
 }
 
 const form = ref<HTMLFormElement | null>(null)
-const editButton = ref<HTMLButtonElement | null>(null)
+const editButton = ref<InstanceType<typeof BaseButton> | null>(null)
 
 function stopEdit() {
   editing.value = false
-  nextTick(() => editButton.value?.focus())
+  nextTick(() => (editButton.value?.$el as HTMLElement | undefined)?.focus())
 }
 
 /** A value typed back: text stays text where it was text, anything else is JSON. */
@@ -215,12 +216,12 @@ async function saveEdit() {
       </template>
       <p v-if="editError" class="pending-action__error" role="alert">{{ editError }}</p>
       <div class="pending-action__buttons">
-        <button type="submit" class="btn btn-primary btn-sm" :disabled="saving || disabled">
+        <BaseButton variant="primary" size="sm" type="submit" :disabled="saving || disabled">
           {{ t('assistant.action.save') }}
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" @click="stopEdit">
+        </BaseButton>
+        <BaseButton type="button" variant="secondary" size="sm" @click="stopEdit">
           {{ t('assistant.action.cancel') }}
-        </button>
+        </BaseButton>
       </div>
     </form>
     <dl v-else-if="values.length" class="pending-action__values">
@@ -242,42 +243,46 @@ async function saveEdit() {
       <pre>{{ action.outcome }}</pre>
     </details>
     <div v-if="action.state === 'pending' && !editing" class="pending-action__buttons">
-      <button
+      <BaseButton
         type="button"
-        class="btn btn-primary btn-sm"
+        variant="primary"
+        size="sm"
         :disabled="disabled"
         @click="emit('approve')"
       >
         {{ t('assistant.action.approve') }}
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         type="button"
-        class="btn btn-secondary btn-sm"
+        variant="secondary"
+        size="sm"
         :disabled="disabled"
         @click="emit('decline')"
       >
         {{ t('assistant.action.decline') }}
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         v-if="save && values.length"
         ref="editButton"
         type="button"
-        class="btn btn-secondary btn-sm"
+        variant="secondary"
+        size="sm"
         :disabled="disabled"
         @click="startEdit"
       >
         {{ t('assistant.action.edit') }}
-      </button>
+      </BaseButton>
     </div>
     <div v-else-if="action.state === 'accepted'" class="pending-action__buttons">
-      <button
+      <BaseButton
         type="button"
-        class="btn btn-secondary btn-sm"
+        variant="secondary"
+        size="sm"
         :disabled="disabled"
         @click="emit('decline')"
       >
         {{ t('assistant.action.decline') }}
-      </button>
+      </BaseButton>
     </div>
   </div>
 </template>

@@ -7,7 +7,7 @@
  * composables + authenticated endpoints"): a 401 from here would send the
  * axios interceptor into the login redirect loop.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getFeatures } from '@/api/governance.api'
 import { extractErrorDetail } from '@/utils/errors'
 import i18n from '@/i18n'
@@ -170,6 +170,30 @@ async function changed(id: number, state: string): Promise<void> {
   }
   listConversations().then((list) => (conversations.value = list), () => {})
 }
+
+/**
+ * Fallback for an `idle` the notification socket never delivered (a reconnect,
+ * a dropped message): while the open conversation waits for the server (it
+ * continues by itself, or an action waits for its run or build), ask again.
+ * ponytail: a fixed 5 s poll of one conversation; fine for one open page per user.
+ */
+const POLL_MS = 5000
+const waiting = computed(
+  () =>
+    !busy.value &&
+    !!current.value &&
+    (!!current.value.working || (current.value.actions ?? []).some((a) => a.state === 'running')),
+)
+let poll: ReturnType<typeof setInterval> | undefined
+watch(waiting, (on) => {
+  clearInterval(poll)
+  poll = on
+    ? setInterval(() => {
+        const conv = current.value
+        if (conv && hasToken() && !busy.value) reload(conv).catch(() => {})
+      }, POLL_MS)
+    : undefined
+})
 
 async function reload(conv: Conversation): Promise<void> {
   const stored = await getConversation(conv.id)

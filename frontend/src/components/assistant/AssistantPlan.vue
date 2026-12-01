@@ -7,6 +7,7 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import type { PendingAction } from '@/api/assistant.api'
 import AssistantPendingAction from './AssistantPendingAction.vue'
 
@@ -43,16 +44,17 @@ const approvable = computed(() =>
         />
       </li>
     </ol>
-    <button
+    <BaseButton
       v-if="approvable"
       type="button"
-      class="btn btn-primary btn-sm"
+      variant="primary"
+      size="sm"
       :disabled="disabled"
       data-testid="assistant-plan-approve"
       @click="emit('approvePlan')"
     >
       {{ t('assistant.plan.approve') }}
-    </button>
+    </BaseButton>
   </section>
 </template>
 

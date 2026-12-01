@@ -99,7 +99,7 @@ jobs:
             curl -sf http://127.0.0.1:5173 && echo "Frontend ready" && break || sleep 1
           done
       - name: Run Phase 4 axe specs
-        run: cd e2e && npx playwright test phase4-accessibility.spec.ts
+        run: cd e2e && npx playwright test phase4-accessibility.spec.ts assistant-accessibility.spec.ts
 
   full-regression:
     name: Gate 5 — Full backend + frontend regression

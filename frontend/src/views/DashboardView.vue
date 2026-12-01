@@ -107,6 +107,12 @@ function go(to: string) {
 
 <template>
   <div class="page-content">
+    <!-- The h1 first: the chat's h2 headings follow it, never precede it. -->
+    <div class="page-header">
+      <h1>{{ t('dashboard.title') }}</h1>
+      <p class="text-muted">{{ t('dashboard.subtitle') }}</p>
+    </div>
+
     <template v-if="assistantAvailable">
       <AssistantChat />
       <AssistantStart />
@@ -120,11 +126,6 @@ function go(to: string) {
       {{ t('assistant.noProviderAdmin') }}
       <router-link to="/settings">{{ t('assistant.noProviderLink') }}</router-link>
     </p>
-
-    <div class="page-header">
-      <h1>{{ t('dashboard.title') }}</h1>
-      <p class="text-muted">{{ t('dashboard.subtitle') }}</p>
-    </div>
 
     <div class="dashboard-grid">
       <button

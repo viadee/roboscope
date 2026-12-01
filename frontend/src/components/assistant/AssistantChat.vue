@@ -3,8 +3,9 @@
  * The assistant's prompt on the start page: the open conversation and the
  * prompt. Tiles and recent conversations are in AssistantStart.
  */
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAssistant } from '@/composables/useAssistant'
 import type { AssistantMessage, PendingAction } from '@/api/assistant.api'
 import AssistantBlock from './AssistantBlock.vue'
@@ -30,6 +31,28 @@ const {
 } = useAssistant()
 const blocks = computed(() => blocksOf(current.value?.messages ?? []))
 
+/** The log scrolls by itself, so the newest answer and its cards are in view:
+ *  to the end when a conversation opens, and while new content arrives, unless
+ *  the user has scrolled up to read. */
+const log = ref<HTMLElement | null>(null)
+let atEnd = true
+const onScroll = (e: Event) => {
+  const el = e.target as HTMLElement
+  atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+}
+const toEnd = () => nextTick(() => log.value && (log.value.scrollTop = log.value.scrollHeight))
+watch(() => current.value?.id, () => {
+  atEnd = true
+  toEnd()
+})
+watch(
+  () => {
+    const messages = current.value?.messages ?? []
+    return [messages.length, messages[messages.length - 1]?.content, current.value?.actions?.length]
+  },
+  () => atEnd && toEnd(),
+)
+
 const actionsOf = (callId: string) =>
   (current.value?.actions ?? []).filter((a) => a.tool_call_id === callId)
 /** The plans a call proposed, each with its steps. */
@@ -52,6 +75,10 @@ async function submit() {
   await send(text)
 }
 
+/** A decision or Stop removes the button that had the focus: the focus goes to
+ *  the prompt, not to the page, and the outcome is announced by the log. */
+const toPrompt = () => document.getElementById('assistant-input')?.focus()
+
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
@@ -62,15 +89,25 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
   <section class="assistant" :aria-label="t('assistant.title')" data-testid="assistant-chat">
-    <div v-if="current?.messages.length" class="assistant__log" role="log" aria-live="polite">
-      <template v-for="(m, i) in current.messages" :key="m.id ?? `local-${i}`">
+    <div
+      v-if="current?.messages.length"
+      ref="log"
+      class="assistant__log"
+      role="log"
+      aria-live="polite"
+      @scroll="onScroll"
+    >
+      <!-- Keyed by place, not id: the stored conversation that replaces the
+           streamed one keeps its elements, so the live region does not read
+           the answer out a second time. Messages are only ever appended. -->
+      <template v-for="(m, i) in current.messages" :key="i">
         <div
           v-if="m.role !== 'tool' && !isDecisionRecord(m)"
           class="assistant__msg"
           :class="`assistant__msg--${m.role}`"
         >
           <span class="sr-only">{{ m.role === 'user' ? t('assistant.you') : t('assistant.title') }}:</span>
-          {{ m.content }}
+          <span v-if="m.content" class="assistant__text">{{ m.content }}</span>
           <template v-for="c in m.tool_calls ?? []" :key="c.id">
             <span class="assistant__tool">{{ t('assistant.usedTool', { name: c.name }) }}</span>
             <AssistantPendingAction
@@ -79,8 +116,8 @@ function onKeydown(e: KeyboardEvent) {
               :action="a"
               :disabled="busy || continuing"
               :save="(values) => edit(a, values)"
-              @approve="approve(a)"
-              @decline="decline(a)"
+              @approve="toPrompt(); approve(a)"
+              @decline="toPrompt(); decline(a)"
             />
             <AssistantPlan
               v-for="[planId, steps] in plansOf(c.id)"
@@ -88,9 +125,9 @@ function onKeydown(e: KeyboardEvent) {
               :steps="steps"
               :disabled="busy || continuing"
               :save="edit"
-              @approve-plan="approveWholePlan(planId)"
-              @approve="approve"
-              @decline="decline"
+              @approve-plan="toPrompt(); approveWholePlan(planId)"
+              @approve="(s) => (toPrompt(), approve(s))"
+              @decline="(s) => (toPrompt(), decline(s))"
             />
           </template>
           <AssistantBlock
@@ -131,12 +168,12 @@ function onKeydown(e: KeyboardEvent) {
         :placeholder="t('assistant.placeholder')"
         @keydown="onKeydown"
       />
-      <button v-if="busy || continuing" type="button" class="btn btn-secondary" @click="stop">
+      <BaseButton v-if="busy || continuing" type="button" variant="secondary" @click="toPrompt(); stop()">
         {{ t('assistant.stop') }}
-      </button>
-      <button v-else type="submit" class="btn btn-primary" :disabled="!draft.trim()">
+      </BaseButton>
+      <BaseButton v-else type="submit" :disabled="!draft.trim()">
         {{ t('assistant.send') }}
-      </button>
+      </BaseButton>
     </form>
   </section>
 </template>
@@ -161,9 +198,12 @@ function onKeydown(e: KeyboardEvent) {
   max-width: 80%;
   padding: 10px 14px;
   border-radius: 10px;
-  white-space: pre-wrap;
   font-size: 14px;
   line-height: 1.5;
+}
+.assistant__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .assistant__msg--user {
   align-self: flex-end;
