@@ -1,0 +1,146 @@
+"""One turn of the assistant: the model answers or calls tools, each result goes
+back to it, until it answers without a call (ADR-0006).
+
+A turn yields server-sent events: `delta` `{text}` per piece of answer;
+`tool_call` `{id, name, arguments}` and `tool_result` `{id, name, content}` per
+call; then `done` `{message_id, tokens_used, stopped}`. Each completed step (an
+answer with its calls and their results) is stored as it completes, so a failed
+or interrupted turn never leaves a call without its result.
+"""
+
+import json
+import logging
+from collections.abc import Iterator
+from contextlib import closing
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from src.ai.models import AiProvider
+from src.assistant.models import Conversation, Message
+from src.assistant.providers import stream_reply
+from src.assistant.tools import TOOLS, ToolContext
+
+logger = logging.getLogger("roboscope.assistant")
+
+SYSTEM_PROMPT = (
+    "You are the assistant of RoboScope, a web application for managing and running "
+    "Robot Framework tests. Answer briefly and plainly."
+)
+# Hard cap on model calls in one turn, so a model that keeps calling tools ends.
+MAX_MODEL_CALLS = 10
+# ponytail: one budget for every model (~50k tokens at ~4 chars each); a
+# per-provider context window when a small local model needs less.
+CONTEXT_CHARS = 200_000
+DROPPED = "[Result dropped to keep the conversation short. Call the tool again if you need it.]"
+STOPPED = "Not run: the user stopped the answer."
+
+# Conversations whose user pressed stop.
+# ponytail: in-process, like the task executor; a shared store if the backend
+# ever runs more than one worker process.
+stop_requested: set[int] = set()
+
+
+def sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def messages_of(db: Session, conversation_id: int) -> list[Message]:
+    return list(
+        db.scalars(
+            select(Message).where(Message.conversation_id == conversation_id).order_by(Message.id)
+        )
+    )
+
+
+def run_turn(db: Session, conv: Conversation, provider: AiProvider, ctx: ToolContext) -> Iterator[str]:
+    specs = [t.spec() for t in TOOLS.values()]
+    for _ in range(MAX_MODEL_CALLS):
+        history = _trimmed(_history(messages_of(db, conv.id)))
+        text: list[str] = []
+        calls: list[dict] = []
+        tokens = 0
+        with closing(stream_reply(provider, SYSTEM_PROMPT, history, specs)) as parts:
+            for part in parts:
+                if conv.id in stop_requested:
+                    break
+                if "text" in part:
+                    text.append(part["text"])
+                    yield sse("delta", {"text": part["text"]})
+                elif "tool_call" in part:
+                    calls.append(part["tool_call"])
+                elif "usage" in part:
+                    tokens += part["usage"]
+        stopped = conv.id in stop_requested
+        if stopped:
+            calls = []  # the calls of a cut-off reply are never run
+        answer = Message(
+            conversation_id=conv.id, role="assistant", content="".join(text), tool_calls=calls or None
+        )
+        if answer.content or calls:
+            db.add(answer)
+        for call in calls:
+            yield sse("tool_call", call)
+            if conv.id in stop_requested:
+                stopped, content = True, STOPPED
+            else:
+                content = _run_tool(call, ctx)
+            db.add(
+                Message(
+                    conversation_id=conv.id, role="tool", tool_call_id=call["id"], content=content
+                )
+            )
+            yield sse("tool_result", {"id": call["id"], "name": call["name"], "content": content})
+        conv.tokens_used += tokens
+        db.commit()
+        if stopped or not calls:
+            yield sse(
+                "done", {"message_id": answer.id, "tokens_used": conv.tokens_used, "stopped": stopped}
+            )
+            return
+    raise RuntimeError(
+        f"The assistant needed more than {MAX_MODEL_CALLS} steps for this answer and stopped."
+    )
+
+
+def _run_tool(call: dict, ctx: ToolContext) -> str:
+    """Execute one tool call and return its result for the model.
+
+    The single place where a tool call is executed.
+    """
+    tool = TOOLS.get(call["name"])
+    if tool is None:
+        return f"Error: there is no tool named '{call['name']}'"
+    try:
+        result = tool.run(call["arguments"], ctx)
+    except Exception as e:
+        logger.info("Tool %s failed in conversation %s: %s", call["name"], ctx.conversation.id, e)
+        return f"Error: {getattr(e, 'detail', None) or e}"
+    return result if isinstance(result, str) else json.dumps(result)
+
+
+def _history(messages: list[Message]) -> list[dict]:
+    """The stored conversation in the neutral shape the providers convert."""
+    out = []
+    for m in messages:
+        if m.role == "tool":
+            out.append({"role": "tool", "tool_call_id": m.tool_call_id, "content": m.content})
+        elif m.tool_calls:
+            out.append({"role": m.role, "content": m.content, "tool_calls": m.tool_calls})
+        else:
+            out.append({"role": m.role, "content": m.content})
+    return out
+
+
+def _trimmed(history: list[dict]) -> list[dict]:
+    """What is sent of the history: the oldest tool results are dropped first
+    until it fits. The stored conversation keeps them."""
+    size = len(json.dumps(history))
+    out = list(history)
+    for i, m in enumerate(out):
+        if size <= CONTEXT_CHARS:
+            break
+        if m["role"] == "tool":
+            size -= len(json.dumps(m["content"])) - len(json.dumps(DROPPED))
+            out[i] = {**m, "content": DROPPED}
+    return out

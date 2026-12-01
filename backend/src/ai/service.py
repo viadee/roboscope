@@ -36,6 +36,7 @@ def create_provider(db: Session, data: AiProviderCreate, user_id: int) -> AiProv
         temperature=data.temperature,
         max_tokens=data.max_tokens,
         is_default=data.is_default,
+        supports_tools=data.supports_tools,
         created_by=user_id,
     )
     # If marked as default, unset other defaults
@@ -72,6 +73,8 @@ def update_provider(db: Session, provider_id: int, data: AiProviderUpdate) -> Ai
         if data.is_default:
             _unset_defaults(db)
         provider.is_default = data.is_default
+    if data.supports_tools is not None:
+        provider.supports_tools = data.supports_tools
 
     db.flush()
     return provider

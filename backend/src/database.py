@@ -269,12 +269,19 @@ def _migrate_sqlite(conn) -> None:
             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} TEXT"))
             logger.info("Migration: added %s column to %s", col, table)
 
+    cols = {row[1] for row in conn.execute(text("PRAGMA table_info(ai_providers)")).fetchall()}
+    if "supports_tools" not in cols:
+        conn.execute(text(_SUPPORTS_TOOLS.format(1)))
+        logger.info("Migration: added supports_tools column to ai_providers")
+
 
 _EXEC_COLUMNS = (
     ("execution_runs", "advanced_config"),
     ("schedules", "variables"),
     ("schedules", "advanced_config"),
 )
+# Chat-first (#91): whether a provider's model can call tools.
+_SUPPORTS_TOOLS = "ALTER TABLE ai_providers ADD COLUMN supports_tools BOOLEAN NOT NULL DEFAULT {}"
 
 
 def _migrate_postgres(conn) -> None:
@@ -451,6 +458,16 @@ def _migrate_postgres(conn) -> None:
         if not result.fetchone():
             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} TEXT"))
             logger.info("Migration: added %s column to %s", col, table)
+
+    result = conn.execute(
+        text(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'ai_providers' AND column_name = 'supports_tools'"
+        )
+    )
+    if not result.fetchone():
+        conn.execute(text(_SUPPORTS_TOOLS.format("TRUE")))
+        logger.info("Migration: added supports_tools column to ai_providers")
 
 
 def drop_tables() -> None:

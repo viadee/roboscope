@@ -22,6 +22,8 @@ class AiProvider(Base, TimestampMixin):
     temperature: Mapped[float] = mapped_column(Float, default=0.3)
     max_tokens: Mapped[int] = mapped_column(Integer, default=4096)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Whether the model can call tools; without, it cannot drive the assistant.
+    supports_tools: Mapped[bool] = mapped_column(Boolean, default=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
 
 

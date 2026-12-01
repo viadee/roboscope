@@ -13,8 +13,10 @@ class MessageResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    role: str
+    role: str  # user, assistant, tool
     content: str
+    tool_calls: list[dict] | None = None  # assistant: [{id, name, arguments}]
+    tool_call_id: str | None = None  # tool: the call this is the result of
     created_at: datetime
 
 

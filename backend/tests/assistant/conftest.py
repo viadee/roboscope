@@ -10,7 +10,7 @@ import json
 import pytest
 
 from src.ai.models import AiProvider
-from src.assistant import providers
+from src.assistant import providers, tools
 from tests.conftest import auth_header
 
 
@@ -18,17 +18,23 @@ class StandinModel:
     """Replays a fixed script, one reply per model call.
 
     A reply is the list of parts the provider streams, in order: `{"text": ...}`
-    for a piece of answer text, `{"usage": n}` for the tokens it reports.
+    for a piece of answer text, `{"tool_call": {"id", "name", "arguments"}}`
+    for a call of a tool, `{"usage": n}` for the tokens it reports. A callable
+    part is run when the stream reaches it (e.g. the user pressing stop).
     Every call is recorded, so a test can check what the model was sent.
     """
 
     def __init__(self):
-        self.replies: list[list[dict]] = []
+        self.replies: list[list] = []
         self.calls: list[dict] = []
 
-    def __call__(self, provider, system, messages):
-        self.calls.append({"system": system, "messages": messages})
-        yield from self.replies.pop(0)
+    def __call__(self, provider, system, messages, tools):
+        self.calls.append({"system": system, "messages": messages, "tools": tools})
+        for part in self.replies.pop(0):
+            if callable(part):
+                part()
+            else:
+                yield part
 
 
 @pytest.fixture
@@ -47,6 +53,30 @@ def standin(db_session, admin_user, chat_enabled, monkeypatch):
     )
     db_session.flush()
     return model
+
+
+@pytest.fixture
+def echo_tool(monkeypatch):
+    """A trivial tool: answers with its text, `times` times. `fail` makes it raise."""
+
+    def run(args, ctx):
+        if args.get("fail"):
+            raise ValueError("echo was told to fail")
+        return f"echo: {args['text'] * args.get('times', 1)}"
+
+    tool = tools.Tool(
+        name="echo",
+        description="Repeat a text.",
+        parameters={"type": "object", "properties": {"text": {"type": "string"}}},
+        run=run,
+    )
+    monkeypatch.setitem(tools.TOOLS, tool.name, tool)
+    return tool
+
+
+def call(id: str, text: str, name: str = "echo", **extra) -> dict:
+    """A stand-in part calling a tool."""
+    return {"tool_call": {"id": id, "name": name, "arguments": {"text": text, **extra}}}
 
 
 def sse_events(body: str) -> list[tuple[str, dict]]:

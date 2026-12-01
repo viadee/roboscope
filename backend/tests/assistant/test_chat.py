@@ -47,7 +47,7 @@ def test_the_next_turn_sends_the_stored_history(client, admin_user, standin):
 def test_a_provider_failure_ends_the_stream_with_an_error_and_keeps_the_question(
     client, admin_user, standin, monkeypatch
 ):
-    def broken(provider, system, messages):
+    def broken(provider, system, messages, tools):
         yield {"text": "partial"}
         raise RuntimeError("LLM provider unreachable")
 

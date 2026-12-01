@@ -6,7 +6,6 @@ pool), never on the single background worker. Conversations are private: any
 other user, administrators included, gets 404.
 """
 
-import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,9 +14,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.ai.router import _resolve_provider
+from src.assistant.loop import messages_of, run_turn, sse, stop_requested
 from src.assistant.models import Conversation, Message
-from src.assistant.providers import stream_reply
 from src.assistant.schemas import ConversationResponse, ConversationSummary, MessageIn
+from src.assistant.tools import ToolContext
 from src.auth.dependencies import get_current_user
 from src.auth.models import User
 from src.database import get_db
@@ -26,10 +26,6 @@ from src.governance.dependencies import require_feature
 logger = logging.getLogger("roboscope.assistant")
 
 FLAG = "assistant"
-SYSTEM_PROMPT = (
-    "You are the assistant of RoboScope, a web application for managing and running "
-    "Robot Framework tests. Answer briefly and plainly."
-)
 
 router = APIRouter(dependencies=[Depends(require_feature(FLAG))])
 
@@ -39,18 +35,6 @@ def _own_conversation(db: Session, user: User, conversation_id: int) -> Conversa
     if conv is None or conv.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return conv
-
-
-def _messages(db: Session, conversation_id: int) -> list[Message]:
-    return list(
-        db.scalars(
-            select(Message).where(Message.conversation_id == conversation_id).order_by(Message.id)
-        )
-    )
-
-
-def _sse(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
 @router.get("/conversations", response_model=list[ConversationSummary])
@@ -85,7 +69,7 @@ def get_conversation(
     return ConversationResponse.model_validate(
         {
             **ConversationSummary.model_validate(conv).model_dump(),
-            "messages": _messages(db, conv.id),
+            "messages": messages_of(db, conv.id),
         }
     )
 
@@ -97,46 +81,49 @@ def post_message(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
-    """Store the user's message, then stream the answer.
-
-    Events: `delta` `{text}` per piece of answer, then `done`
-    `{message_id, tokens_used}` once the answer is stored, or `error` `{detail}`
-    (the question stays stored, the partial answer does not).
+    """Store the user's message, then stream the turn (events: see `loop`), or
+    `error` `{detail}` last. Completed steps stay stored; the failed one does not.
     """
     conv = _own_conversation(db, user, conversation_id)
     provider = _resolve_provider(db, None)  # 400 when none is configured
+    if not provider.supports_tools:
+        raise HTTPException(
+            status_code=400,
+            detail=f"The provider '{provider.name}' cannot call tools, so it cannot drive "
+            "the assistant. Choose a model with tool calling in the AI provider settings.",
+        )
     db.add(Message(conversation_id=conv.id, role="user", content=body.content))
     conv.title = conv.title or body.content[:200]
     conv.provider_name = provider.name
     conv.updated_at = func.now()
     db.commit()
-    history = [{"role": m.role, "content": m.content} for m in _messages(db, conv.id)]
+    stop_requested.discard(conv.id)
+    ctx = ToolContext(db=db, user=user, conversation=conv)
 
     def turn():
-        text: list[str] = []
-        tokens = 0
         try:
-            for part in stream_reply(provider, SYSTEM_PROMPT, history):
-                if "text" in part:
-                    text.append(part["text"])
-                    yield _sse("delta", {"text": part["text"]})
-                elif "usage" in part:
-                    tokens += part["usage"]
+            yield from run_turn(db, conv, provider, ctx)
         except (RuntimeError, ValueError) as e:
-            yield _sse("error", {"detail": str(e)})
-            return
+            db.rollback()
+            yield sse("error", {"detail": str(e)})
         except Exception:
+            db.rollback()
             logger.exception("Assistant turn failed in conversation %s", conv.id)
-            yield _sse("error", {"detail": "The assistant failed to answer."})
-            return
-        answer = Message(conversation_id=conv.id, role="assistant", content="".join(text))
-        db.add(answer)
-        conv.tokens_used += tokens
-        db.commit()
-        yield _sse("done", {"message_id": answer.id, "tokens_used": conv.tokens_used})
+            yield sse("error", {"detail": "The assistant failed to answer."})
+        finally:
+            stop_requested.discard(conv.id)
 
     return StreamingResponse(
         turn(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/conversations/{conversation_id}/stop", status_code=204)
+def stop_answer(
+    conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> None:
+    """Stop the running answer at its next piece, or before its next tool call."""
+    _own_conversation(db, user, conversation_id)
+    stop_requested.add(conversation_id)

@@ -1,0 +1,41 @@
+"""The tools the assistant's model may call.
+
+A tool registers itself with `TOOLS[tool.name] = tool`. The loop offers every
+registered tool to the model and runs a call through `Tool.run`, which gets
+the parsed arguments and the turn's context and returns the text fed back to
+the model (anything else is sent as JSON). An exception becomes an error result
+the model sees; it does not end the turn.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from src.assistant.models import Conversation
+from src.auth.models import User
+
+
+@dataclass
+class ToolContext:
+    """Who is asking, where: calls act with this user's rights."""
+
+    db: Session
+    user: User
+    conversation: Conversation
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    parameters: dict  # JSON Schema of the arguments object
+    run: Callable[[dict, ToolContext], Any]
+
+    def spec(self) -> dict:
+        """What the model is told about this tool, in neither wire format."""
+        return {"name": self.name, "description": self.description, "parameters": self.parameters}
+
+
+TOOLS: dict[str, Tool] = {}

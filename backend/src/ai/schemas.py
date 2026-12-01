@@ -18,6 +18,7 @@ class AiProviderCreate(BaseModel):
     temperature: float = Field(default=0.3, ge=0.0, le=2.0)
     max_tokens: int = Field(default=4096, ge=256, le=128000)
     is_default: bool = False
+    supports_tools: bool = True  # the model can call tools, so it can drive the assistant
 
 
 class AiProviderUpdate(BaseModel):
@@ -31,6 +32,7 @@ class AiProviderUpdate(BaseModel):
     temperature: float | None = None
     max_tokens: int | None = None
     is_default: bool | None = None
+    supports_tools: bool | None = None
 
 
 class AiProviderResponse(BaseModel):
@@ -47,6 +49,7 @@ class AiProviderResponse(BaseModel):
     temperature: float
     max_tokens: int
     is_default: bool
+    supports_tools: bool = True
     created_by: int
     created_at: datetime
     updated_at: datetime
