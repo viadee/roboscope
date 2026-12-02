@@ -4,6 +4,21 @@ version = "0.1.0"
 description = "RoboScope harness: the command line tool a coding agent uses to build, run and repair Robot Framework tests."
 requires-python = ">=3.11"
 license = "Apache-2.0"
+readme = "README.md"
+authors = [{ name = "viadee Unternehmensberatung AG" }]
+keywords = ["robotframework", "testing", "test automation", "coding agent", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Framework :: Robot Framework",
+    "Framework :: Robot Framework :: Tool",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Software Development :: Testing",
+]
 # Same floors as the RoboScope backend. No web-server, database or model
 # dependencies: this package is installed into a test project's own
 # environment (ADR-0002, ADR-0004).
@@ -14,6 +29,12 @@ dependencies = [
     "fastmcp>=3.0",  # the client roboscope/engine.py talks to rf-mcp with
     "pydantic>=2",  # selector_schema.py; already required by fastmcp
 ]
+
+[project.urls]
+Homepage = "https://github.com/viadee/roboscope"
+Source = "https://github.com/viadee/roboscope/tree/main/cli"
+Issues = "https://github.com/viadee/roboscope/issues"
+Changelog = "https://github.com/viadee/roboscope/blob/main/CHANGELOG.md"
 
 [project.scripts]
 roboscope = "roboscope.cli:main"
