@@ -163,6 +163,10 @@ const repoTags = ref<string[]>([])
 watch(() => runForm.value.repository_id, async (id) => {
   repoTags.value = []
   if (!id) return
+  // A branch other than the repo's default is fetched and run as such, so the
+  // form must not keep 'main' for a repo whose default branch is another one.
+  const repo = repos.repos.find(r => r.id === id)
+  if (repo?.default_branch) runForm.value.branch = repo.default_branch
   try {
     repoTags.value = await getRepoTags(id)
   } catch {

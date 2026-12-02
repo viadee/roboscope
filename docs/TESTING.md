@@ -10,6 +10,21 @@ so nobody has to remember a decorator.
 | **Integration** — real DB/app, real subprocess, real git | auto-mark `db` (TestClient + in-memory SQLite, ≈1200 tests); explicit `slow` (real subprocess / venv / git in `tmp_path`, ≈90 tests); explicit `integration` (real Playwright Chromium, ≈40 tests, opt-in) | component specs mounting Vue (`@vue/test-utils`, 28 files) + pinia store specs | `make test-backend-db`, `make test-backend-slow`, `make test-backend-integration`, `make test-frontend` |
 | **E2E** — real backend + Vite dev server + Chromium | — | — | `e2e/` (Playwright, 66 specs, 1 worker), `make test-e2e`, `.github/workflows/e2e.yml` |
 
+The `roboscope` CLI (`cli/`, its own distribution) is integration tier: most of its tests run
+the installed `roboscope` command as a subprocess and assert on output and exit code. The
+exceptions import the package: the tests of the modules moved from the backend
+(`test_run_resolver.py`, `test_selector_*.py`) call those modules directly, and
+`test_masking.py` scans the package source for writes that bypass the mask.
+Locally: `uv venv <dir> && uv pip install --python <dir> -e cli pytest`, then run
+`<dir>/bin/python -m pytest cli/tests` with `<dir>/bin` on `PATH`. CI: Gate 9.
+Three opt-in CLI markers: `engine` (a real rf-mcp process; Gate 9 runs it), `database`
+(rf-mcp with DatabaseLibrary on an SQLite file; needs
+`uv pip install robotframework-databaselibrary`, not run by Gate 9) and `browser`
+(rf-mcp plus a real Chromium through robotframework-browser; needs
+`uv pip install robotframework-browser` and `rfbrowser init chromium`, plus DatabaseLibrary for
+the web-and-database session test; opt-in like the backend's `integration` tier and not run by
+Gate 9).
+
 Rules of thumb
 
 - A backend test that takes `db_session` / `client` / `*_user` is `db`; otherwise it is `unit`.
@@ -42,7 +57,7 @@ literally named `src`, which this backend is.
 
 ```bash
 make mutation-backend                                     # all configured modules (minutes)
-cd backend && .venv/bin/mutmut run --paths-to-mutate src/execution/resolver.py --rerun-all
+cd backend && .venv/bin/mutmut run --paths-to-mutate src/encryption.py --rerun-all
 cd backend && .venv/bin/mutmut results                    # summary
 cd backend && .venv/bin/mutmut show <id>                  # the surviving diff
 cd backend && .venv/bin/mutmut html && open html/index.html
@@ -99,7 +114,7 @@ Backend (mutmut, `--rerun-all`, all 25 configured modules, 2517 mutants in one o
 | `src/debug/output_xml_walker.py` | 47 | 28 | 63 % |
 | `src/recording/v2_payload_translator.py` | 100 | 61 | 62 % |
 | `src/ai/patch_extractor.py` | 17 | 11 | 61 % |
-| `src/execution/resolver.py` | 92 | 63 | 59 % |
+| `src/execution/resolver.py` (since moved to `cli/src/roboscope/run_resolver.py`, no longer mutated) | 92 | 63 | 59 % |
 | `src/recording/selector_synthesis.py` | 156 | 125 | 56 % |
 | `src/execution/modifiers/registry.py` | 83 | 74 | 53 % |
 | `src/ai/encryption.py` | 3 | 3 | 50 % |
@@ -134,7 +149,7 @@ Frontend (Stryker, 21 min for the configured list, 60.7 % overall):
 | Workflow | Tiers |
 |----------|-------|
 | `build.yml` (push to main) | backend `unit` + `db` + `slow`, frontend all |
-| `phase4-gates.yml` (PRs) | Gate 2 boot invariant, Gate 3 auth/teams/audit (`db`), Gate 5 full backend + frontend, Gate 4 axe E2E, Gates 6/7 install smoke |
+| `phase4-gates.yml` (PRs) | Gate 2 boot invariant, Gate 3 auth/teams/audit (`db`), Gate 5 full backend + frontend, Gate 4 axe E2E, Gates 6/7 install smoke, Gate 9 CLI wheel in a clean env + `cli/tests` |
 | `e2e.yml` (push + PRs) | E2E |
 
 Mutation testing is a local / on-demand tool, not a gate.

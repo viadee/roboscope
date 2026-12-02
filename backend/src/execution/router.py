@@ -80,6 +80,19 @@ def start_run(
         repo_root = repo.local_path if repo else None
     gate_advanced_execution(db, request, current_user, data.advanced_config, repo_root)
 
+    # #85: batch and scheduled runs run the shared working copy, so they cannot honour
+    # another branch; refuse rather than record a branch that was not run.
+    from src.execution.service import WORKING_COPY_RUN_TYPES
+
+    if data.branch is not None and data.run_type in WORKING_COPY_RUN_TYPES:
+        repo = db.get(Repository, data.repository_id)
+        if repo and data.branch != repo.default_branch:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"a {data.run_type} run runs the default branch '{repo.default_branch}'; "
+                f"start a single or folder run for branch '{data.branch}'",
+            )
+
     # Override runner_type from environment's default if an environment is set
     if data.environment_id:
         from src.environments.models import Environment
@@ -482,6 +495,82 @@ def get_run_heal_report(
     )
 
 
+@router.get("/runs/{run_id}/failures")
+def get_run_failure_digest(
+    run_id: int,
+    db: Session = Depends(get_db),
+    # Same gate as the heal report: a repo-scoped read of one run.
+    _current_user: User = Depends(require_effective_role_for_run(Role.VIEWER)),
+) -> dict:
+    """Failure digest of a run: the JSON `roboscope failures --json` prints locally.
+
+    Test sources and heal locations are made relative to the repository checkout, so the CLI prints
+    the same path an agent standing in its own clone of the project would see.
+    """
+    from roboscope.failure_digest import build
+    from robot.errors import DataError
+
+    from src.repos.models import Repository
+
+    run = db.get(ExecutionRun, run_id)
+    output_xml = Path(run.output_dir) / "output.xml" if run and run.output_dir else None
+    if output_xml is None or not output_xml.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "output.xml not available for this run")
+    try:
+        digest = build(output_xml)
+    except (DataError, OSError) as err:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"cannot read output.xml: {err}"
+        ) from None
+    from src.execution.service import branch_checkout
+
+    # A branch run's own copy (#85, removed when the run ended: compared by path only),
+    # else the repository's working copy.
+    roots = [branch_checkout(run).absolute()]
+    if repo := db.get(Repository, run.repository_id):
+        roots.append(Path(repo.local_path).absolute())
+    places = [(c, "source") for c in digest["causes"]]
+    if digest["heals"]:
+        places += [(e, "file") for e in digest["heals"]["entries"]]
+    for item, key in places:
+        root = next((r for r in roots if item[key] and Path(item[key]).is_relative_to(r)), None)
+        if root:
+            item[key] = str(Path(item[key]).relative_to(root))
+    return _mask_secrets(digest, _secret_values(db, run.environment_id))
+
+
+def _secret_values(db: Session, environment_id: int | None) -> list[str]:
+    """Plaintext values of the environment's `is_secret` variables: the CLI can mask only
+    names its own target map declares, so the server masks the team's secrets."""
+    if environment_id is None:
+        return []
+    from src.environments.models import EnvironmentVariable
+    from src.environments.service import decrypt_variable_value
+
+    rows = db.execute(
+        select(EnvironmentVariable).where(
+            EnvironmentVariable.environment_id == environment_id,
+            EnvironmentVariable.is_secret.is_(True),
+        )
+    ).scalars()
+    return [decrypt_variable_value(v) for v in rows]
+
+
+def _mask_secrets(value, secrets: list[str]):
+    """Every string in a JSON-shaped value with the secrets masked (keys stay as they are)."""
+    if not secrets:
+        return value
+    from roboscope.masking import mask_values
+
+    if isinstance(value, str):
+        return mask_values(value, secrets)
+    if isinstance(value, dict):
+        return {k: _mask_secrets(v, secrets) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_secrets(v, secrets) for v in value]
+    return value
+
+
 class HealPatchApplyResponse(BaseModel):
     file_path: str
     line_number: int
@@ -529,6 +618,16 @@ def apply_heal_patch(
         raise HTTPException(status_code=404, detail="Run not found")
     if not run.output_dir:
         raise HTTPException(status_code=404, detail="Run has no output directory")
+    from src.execution.service import runs_own_branch
+
+    repo = db.get(Repository, run.repository_id)
+    if repo and runs_own_branch(run, repo.default_branch):
+        # #85: the shared working copy holds another branch than the one this run tested.
+        raise HTTPException(
+            status_code=409,
+            detail=f"Run {run.id} tested branch '{run.branch}': apply the heal on that "
+            "branch and push it",
+        )
 
     audit_path = Path(run.output_dir) / "heal_audit.jsonl"
     output_xml = Path(run.output_dir) / "output.xml"

@@ -3,6 +3,7 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import func, select, update
@@ -18,8 +19,34 @@ logger = logging.getLogger("roboscope.execution")
 # --- Execution Runs ---
 
 
+def branch_checkout(run: ExecutionRun) -> Path:
+    """Where a branch run's files live while it runs (#85). Outside the run's output dir,
+    so reports, their ZIP and retention never carry the source tree; the task removes it
+    when the run ends. The path stays known, so the failure digest can still make the
+    tested sources relative to it afterwards."""
+    from src.config import settings
+
+    return Path(settings.WORKSPACE_DIR) / ".branch-runs" / f"run_{run.id}"
+
+
+# Runs created by webhooks (batch) and schedules run the shared working copy, as before
+# #85; POST /runs refuses them a branch other than the default.
+WORKING_COPY_RUN_TYPES = (RunType.BATCH, RunType.SCHEDULED)
+
+
+def runs_own_branch(run: ExecutionRun, default_branch: str) -> bool:
+    """Whether the run executes its branch in its own checkout rather than the working copy."""
+    return run.run_type not in WORKING_COPY_RUN_TYPES and run.branch != default_branch
+
+
 def create_run(db: Session, data: RunCreate, user_id: int) -> ExecutionRun:
     """Create a new execution run."""
+    from src.repos.models import Repository
+
+    branch = data.branch
+    if branch is None:
+        repo = db.get(Repository, data.repository_id)
+        branch = repo.default_branch if repo else "main"
     run = ExecutionRun(
         repository_id=data.repository_id,
         environment_id=data.environment_id,
@@ -27,7 +54,7 @@ def create_run(db: Session, data: RunCreate, user_id: int) -> ExecutionRun:
         runner_type=data.runner_type,
         status=RunStatus.PENDING,
         target_path=data.target_path,
-        branch=data.branch,
+        branch=branch,
         tags_include=data.tags_include,
         tags_exclude=data.tags_exclude,
         variables=json.dumps(data.variables) if data.variables else None,

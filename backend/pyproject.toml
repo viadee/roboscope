@@ -43,6 +43,11 @@ dependencies = [
     # resolves it. Fresh clones + offline release ZIPs both work
     # without a separate sibling repo on disk.
     "robotframework-roboscopeheal>=0.2",
+    # The `roboscope` CLI distribution (top-level `cli/`) holds the pure logic
+    # the server shares with it (ADR-0004). Not on PyPI: resolved through
+    # `[tool.uv.sources]` below, and shipped as a wheel in the dist bundles'
+    # `wheels/` next to the heal wheel.
+    "robotframework-roboscope>=0.1",
     "httpx>=0.28.0",
     "slowapi>=0.1.9",
     "python-json-logger>=3.0.0",
@@ -125,6 +130,9 @@ dev = [
 # even after the PyPI flip.
 [tool.uv.sources]
 robotframework-roboscopeheal = { path = "vendor/robotframework-roboscopeheal", editable = true }
+# ADR-0004 — the CLI distribution lives next to backend/ in this repo, so every
+# install context (Docker included) must carry `cli/` one level above backend.
+robotframework-roboscope = { path = "../cli", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -145,7 +153,7 @@ markers = [
 # narrows the runner per mutant to that module's test files; `runner` is the
 # full unit tier used by `--rerun-all` to confirm a survivor.
 [tool.mutmut]
-paths_to_mutate = "src/utc_response.py,src/insecure_tls.py,src/encryption.py,src/ai/encryption.py,src/ai/patch_apply.py,src/ai/patch_extractor.py,src/ai/xray_bridge.py,src/auth/return_to.py,src/auth/pii_hash.py,src/auth/client_ip.py,src/debug/dap_protocol.py,src/debug/output_xml_walker.py,src/environments/venv_utils.py,src/execution/resolver.py,src/execution/modifiers/registry.py,src/explorer/library_mapping.py,src/explorer/rf_sections.py,src/recording/generator.py,src/recording/robot_emit.py,src/recording/selector_synthesis.py,src/recording/desktop_selector_synthesis.py,src/recording/selector_schema.py,src/recording/selector_verification.py,src/recording/v2_payload_translator.py,src/reports/parser.py"
+paths_to_mutate = "src/utc_response.py,src/insecure_tls.py,src/encryption.py,src/ai/encryption.py,src/ai/patch_apply.py,src/ai/patch_extractor.py,src/ai/xray_bridge.py,src/auth/return_to.py,src/auth/pii_hash.py,src/auth/client_ip.py,src/debug/dap_protocol.py,src/debug/output_xml_walker.py,src/environments/venv_utils.py,src/execution/modifiers/registry.py,src/explorer/library_mapping.py,src/explorer/rf_sections.py,src/recording/generator.py,src/recording/robot_emit.py,src/recording/selector_synthesis.py,src/recording/desktop_selector_synthesis.py,src/recording/selector_schema.py,src/recording/selector_verification.py,src/recording/v2_payload_translator.py,src/reports/parser.py"
 tests_dir = "tests/"
 runner = ".venv/bin/python -m pytest -x -q -p no:cacheprovider -o addopts= -m unit tests/"
 

@@ -6,12 +6,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from roboscope.run_resolver import build_robot_argv, resolve_run_spec
+
 from src.config import settings
 from src.docker_client import (
     DockerNotAvailableError,  # re-exported for backwards-compat callers
     get_docker_client,
 )
-from src.execution.resolver import build_robot_argv, resolve_run_spec
 from src.execution.runners.base import AbstractRunner, RunResult
 
 logger = logging.getLogger("roboscope.execution.docker")
@@ -283,7 +284,7 @@ class DockerRunner(AbstractRunner):
     ) -> str:
         """Build the robot command for Docker execution.
 
-        Delegates to the shared :mod:`src.execution.resolver` builder (Story
+        Delegates to the shared :mod:`roboscope.run_resolver` builder (Story
         EXEC.1) — same argument sequence and validation as the subprocess
         runner, differing only in the Python executable (``python``) and the
         container output dir (``/output``). The builder is now ``--listener``

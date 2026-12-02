@@ -1,0 +1,39 @@
+# RoboScope
+
+Robot Framework test management, extended into a harness that lets a coding agent build and maintain tests for applications it can only see from the outside.
+
+## Language
+
+### Harness
+
+**Harness**:
+The tools, guard rails and feedback that an external agent uses to explore applications and to write, run and repair Robot Framework tests. It contains no model and no agent loop of its own.
+_Avoid_: Agent, bot, AI assistant
+
+**Target**:
+One application or system that takes part in a tested process and that the agent can reach only from the outside.
+_Avoid_: App, SUT, system
+
+**Target map**:
+The file in a test project that records, per target, its technology, the agreed access approach, the library used and the addresses the agent may touch.
+_Avoid_: Evaluation file, config, inventory
+
+**Session**:
+A live context that holds open connections to one or more targets and executes single keywords against them between agent calls.
+_Avoid_: Run, REPL, connection
+
+**Observer**:
+The part of the harness that reads the current state of one target technology and returns it as a digest.
+_Avoid_: Inspector, scraper, adapter
+
+**Digest**:
+A size-bounded summary of a state or a failure that carries what the agent needs to decide its next step and points to the full artifact instead of including it.
+_Avoid_: Report, log, summary, snapshot
+
+**Server mode**:
+Use of the harness against a RoboScope server, so that team environments, team runs and the audit log apply.
+_Avoid_: Remote mode, online mode
+
+**Local mode**:
+Use of the harness on the agent's own machine without a RoboScope server.
+_Avoid_: Offline mode, standalone mode
