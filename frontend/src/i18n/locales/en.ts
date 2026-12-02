@@ -240,6 +240,7 @@ export default {
       remove: 'Remove target',
       duplicate: 'The target name "{name}" is used twice.',
       saveError: 'The target map could not be saved.',
+      replaceBroken: 'The current targets.toml cannot be read and is replaced by the targets shown here. Its content and comments are lost. Replace it?',
     },
     members: {
       title: 'Members',

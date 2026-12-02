@@ -84,6 +84,7 @@ def test_an_editor_replaces_the_map_and_the_harness_reads_it(client, editor_user
     from roboscope import targets
 
     (tmp_path / "targets.toml").write_text(MAP)
+    (tmp_path / "targets.toml").chmod(0o640)
     new = {
         "db": {
             "technology": "database",
@@ -102,6 +103,7 @@ def test_an_editor_replaces_the_map_and_the_harness_reads_it(client, editor_user
     assert targets.secret_names(tmp_path) == ("DB_PASSWORD",)
     assert client.get(url(repo), headers=auth_header(editor_user)).json()["targets"] == new
     assert [p.name for p in tmp_path.iterdir()] == ["targets.toml"]  # no temporary file left
+    assert (tmp_path / "targets.toml").stat().st_mode & 0o777 == 0o640
 
 
 @pytest.mark.parametrize(
@@ -111,6 +113,7 @@ def test_an_editor_replaces_the_map_and_the_harness_reads_it(client, editor_user
         ({"bad name": {}}, "bad name"),
         ({"shop": {"secrets": ["not a name"]}}, "not a name"),
         ({"shop": {"password": "hunter2"}}, "password"),
+        ({}, "at least one target"),  # would refuse every step; removing is deleting
     ],
 )
 def test_an_invalid_map_is_refused_with_the_reason_and_nothing_changes(

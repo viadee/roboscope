@@ -240,6 +240,7 @@ export default {
       remove: 'Supprimer la cible',
       duplicate: 'Le nom de cible « {name} » apparaît deux fois.',
       saveError: 'La carte des cibles n\'a pas pu être enregistrée.',
+      replaceBroken: 'Le fichier targets.toml actuel est illisible et sera remplacé par les cibles affichées ici. Son contenu et ses commentaires seront perdus. Le remplacer ?',
     },
     members: {
       title: 'Membres',

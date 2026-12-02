@@ -80,6 +80,22 @@ describe('TargetMapDialog', () => {
     )
   })
 
+  it('replaces an unreadable map only once the user confirms', async () => {
+    vi.mocked(getTargetMap).mockRejectedValue({
+      response: { data: { detail: 'targets.toml: shop must be a table, written [shop]' } },
+    })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const w = await open()
+    expect(byId(w, 'target-map-error')[0].text()).toContain('shop must be a table')
+    await byId(w, 'target-map-add')[0].trigger('click')
+    await byId(w, 'target-map-name')[0].setValue('shop')
+    await byId(w, 'target-map-save')[0].trigger('click')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalled()
+    expect(replaceTargetMap).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
   it('asks only for secret names, never for a value', async () => {
     const w = await open()
     expect(w.findAll('input[type="password"]')).toHaveLength(0)

@@ -240,6 +240,7 @@ export default {
       remove: 'Eliminar objetivo',
       duplicate: 'El nombre de objetivo «{name}» aparece dos veces.',
       saveError: 'No se pudo guardar el mapa de objetivos.',
+      replaceBroken: 'El targets.toml actual no se puede leer y se reemplaza por los objetivos mostrados aquí. Su contenido y sus comentarios se pierden. ¿Reemplazarlo?',
     },
     members: {
       title: 'Miembros',

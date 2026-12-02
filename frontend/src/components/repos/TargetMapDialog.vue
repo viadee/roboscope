@@ -31,6 +31,8 @@ const exists = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
+/** The map on disk could not be read: saving replaces its content. */
+const broken = ref(false)
 
 const toRow = (name: string, x: Target): Row => ({
   name,
@@ -68,6 +70,7 @@ function reason(e: unknown): string {
 async function load() {
   loading.value = true
   error.value = ''
+  broken.value = false
   rows.value = []
   try {
     const map = await getTargetMap(props.repoId)
@@ -75,6 +78,7 @@ async function load() {
     rows.value = Object.entries(map.targets).map(([n, x]) => toRow(n, x))
   } catch (e) {
     error.value = reason(e) // a broken map: saving the form replaces it
+    broken.value = true
   } finally {
     loading.value = false
   }
@@ -97,6 +101,7 @@ async function save() {
     error.value = t('repos.targetMap.duplicate', { name: twice })
     return
   }
+  if (broken.value && !window.confirm(t('repos.targetMap.replaceBroken'))) return
   saving.value = true
   error.value = ''
   try {
@@ -105,6 +110,7 @@ async function save() {
       Object.fromEntries(rows.value.map((r) => [r.name.trim(), toTarget(r)])),
     )
     exists.value = map.exists
+    broken.value = false
     rows.value = Object.entries(map.targets).map(([n, x]) => toRow(n, x))
   } catch (e) {
     error.value = reason(e)

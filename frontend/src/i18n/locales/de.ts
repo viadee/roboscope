@@ -240,6 +240,7 @@ export default {
       remove: 'Ziel entfernen',
       duplicate: 'Der Zielname „{name}“ kommt zweimal vor.',
       saveError: 'Die Zielkarte konnte nicht gespeichert werden.',
+      replaceBroken: 'Die aktuelle targets.toml ist nicht lesbar und wird durch die hier gezeigten Ziele ersetzt. Ihr Inhalt und ihre Kommentare gehen verloren. Ersetzen?',
     },
     members: {
       title: 'Mitglieder',

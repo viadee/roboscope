@@ -757,7 +757,6 @@ async function removeMember(member: ProjectMember) {
       </BaseButton>
     </div>
 
-    <!-- Add Dialog -->
     <TargetMapDialog
       v-if="targetMapRepoId !== null"
       :model-value="true"
@@ -766,6 +765,7 @@ async function removeMember(member: ProjectMember) {
       @update:model-value="targetMapRepoId = null"
     />
 
+    <!-- Add Dialog -->
     <BaseModal v-model="showAddDialog" :title="t('repos.addDialog.title')">
       <form @submit.prevent="addRepo">
         <div class="form-group">
