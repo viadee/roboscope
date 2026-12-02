@@ -331,5 +331,7 @@ class SubprocessRunner(AbstractRunner):
             python_paths=python_paths,
             variable_files=variable_files,
             repo_root=repo_path,
+            # #106: a run directory with a target map gets the harness's whole-run guard.
+            guarded=(Path(repo_path) / "targets.toml").is_file(),
         )
         return build_robot_argv(spec, python=python, output_dir=output_dir)

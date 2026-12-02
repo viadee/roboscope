@@ -24,6 +24,9 @@ What it cannot see: an address that is not in the arguments (a link clicked on a
 page, a redirect, a keyword from a resource file that opens its own address), and a bare
 `name.domain` passed positionally (`Connect To Database  ...  db.prod  5432`), which looks
 like a CSS locator or a file name. Named arguments (`db_host=`, `url=`) and URLs are seen.
+
+`roboscope run` (and a server run in a directory with a target map) applies the same
+guard to every library keyword of the run (`roboscope.run_guard`).
 """
 
 import argparse

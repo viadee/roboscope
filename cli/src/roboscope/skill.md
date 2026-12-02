@@ -28,12 +28,12 @@ For a database, step `"Import Library" DatabaseLibrary` and `"Connect To Databas
 - Each test creates its own data or generates unique values (`Generate Random String`, `Get Time  epoch`); existing records get used up. Clean-up that writes needs `writes = true` on its target, which the user grants (`roboscope targets add --writes`).
 
 ## 5. Check and run
-Dry run first, it catches unknown keywords and wrong argument counts: `roboscope run tests --dryrun`. Then `roboscope run tests`. Green prints one line (exit 0); red prints the failure digest (exit 1). The last run's output is `.roboscope/run/output.xml`.
+Dry run first, it catches unknown keywords and wrong argument counts: `roboscope run tests --dryrun`. Then `roboscope run tests`. Green prints one line (exit 0); red prints the failure digest (exit 1). The last run's output is `.roboscope/run/output.xml`. Every library keyword of a run passes the guard of a step; a refusal ends the run and the digest names keyword and address.
 
 ## 6. Read the digest and repair
 The digest (also `roboscope failures OUTPUT_XML` for any output.xml) groups failures by cause: test, file:line, keyword chain, locator, short message, paths to log and screenshots. Fix the cause in its layer; observe the live page again before you change a locator; rerun. Self-healing suggestions appear only for tests that use RoboScopeHeal's `Heal *` keywords; confirmed ones (their test passed) carry a diff. `--apply-heals` writes a confirmed one only where the `Heal` call holds the selector literally; for a locator variable, carry the diff into the locators file yourself.
 
 ## Server mode
-With `ROBOSCOPE_URL` and `ROBOSCOPE_TOKEN` set, the team's RoboScope server answers: `roboscope keywords TERM --env ID` searches a team environment, `roboscope failures --run ID` digests a team run, and `roboscope run tests --branch B` runs B as pushed to Git (commit and push first; the dry run stays local).
+With `ROBOSCOPE_URL` and `ROBOSCOPE_TOKEN` set, the team's RoboScope server answers: `roboscope keywords TERM --env ID` searches a team environment, `roboscope failures --run ID` digests a team run, and `roboscope run tests --branch B` runs B as pushed to Git (commit and push first; the dry run stays local). A repository with `targets.toml` runs guarded there too.
 
 A test is done when it passes and fails once the behaviour it checks breaks.

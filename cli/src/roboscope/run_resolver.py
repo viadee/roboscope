@@ -25,6 +25,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
+
+# The whole-run guard, loaded by robot by path (see run_guard.py).
+GUARD_LISTENER = str(Path(__file__).resolve().with_name("run_guard.py"))
 
 # Z1: RoboScope owns these — the server controls all output paths and console
 # behaviour. They are emitted by build_robot_argv itself and must never be
@@ -150,6 +154,9 @@ class ResolvedRunSpec:
     variable_files: tuple[str, ...] = ()
     # Robot Framework's own --dryrun: checks keywords and argument counts, runs nothing.
     dry_run: bool = False
+    # The harness's own whole-run guard (run_guard.py), emitted as the first listener.
+    # Set only by the harness (`roboscope run`, the server runners); never from user input.
+    guarded: bool = False
     audit_payload: dict = field(default_factory=dict)
 
 
@@ -250,6 +257,7 @@ def resolve_run_spec(
     variable_files: Iterable[str] | None = None,
     repo_root: str | None = None,
     dry_run: bool = False,
+    guarded: bool = False,
 ) -> ResolvedRunSpec:
     """Validate and normalise run inputs into an immutable :class:`ResolvedRunSpec`.
 
@@ -295,6 +303,7 @@ def resolve_run_spec(
         python_paths=pythonpaths_t,
         variable_files=varfiles_t,
         dry_run=dry_run,
+        guarded=guarded,
     )
     # Runner-independent flag portion — used for parity assertions and for the
     # audit trail (EXEC.3 will persist this on the AuditLog).
@@ -310,6 +319,8 @@ def robot_flag_args(spec: ResolvedRunSpec) -> list[str]:
     (those are runner/path specific).
     """
     flags: list[str] = ["--dryrun"] if spec.dry_run else []
+    if spec.guarded:
+        flags += ["--listener", GUARD_LISTENER]
     for tag in spec.tags_include:
         flags += ["--include", tag]
     for tag in spec.tags_exclude:

@@ -1,0 +1,108 @@
+"""The whole-run guard: a listener the harness adds to every run it starts.
+
+`run_resolver.build_robot_argv` adds it (`--listener <this file>`) when a spec is
+`guarded`; user arguments cannot name, remove or replace it (`--listener` is on the
+resolver's deny-list). Robot Framework loads it by path, also in an environment that has
+no `roboscope` installed (the server's team environments), so it loads the `roboscope`
+package next to this file itself.
+
+Before a library keyword executes, it applies the step guard (`targets.check_step`,
+`database.check_step`) to the keyword's arguments as written, resolving plain variables
+the way the session's `Replace Variables` does. On a refusal it swaps the keyword's
+argument spec for one whose resolution raises a fatal syntax failure: the arguments are
+never resolved (no inline Python runs), the keyword's code is never called, TRY/EXCEPT
+and the `Run Keyword And ...` wrappers do not catch it, and the remaining tests fail with
+"Test execution stopped due to a fatal error." (Robot Framework swallows exceptions raised
+in listener methods, so raising here would not stop anything.) Anything the guard cannot
+decide is a refusal.
+
+What it does not see, beyond `targets.py`'s list: what a keyword's own code does with
+its arguments (a user's Python library that opens an address it builds or reads from a
+file), library imports with arguments (`Library  X  url=...`), and anything outside
+keywords (listeners, modifiers and variable files a user adds). If Robot Framework cannot
+load this file at all, it reports an error and runs unguarded; the file therefore imports
+only the standard library and Robot Framework at load time (the API used exists from RF
+7.1 to 7.5), and a failure to load the `roboscope` modules refuses every library keyword.
+"""
+
+import importlib.util
+import os
+import sys
+
+from robot.errors import ExecutionFailed
+from robot.libraries.BuiltIn import BuiltIn
+from robot.running.arguments import ArgumentSpec
+
+ROBOT_LISTENER_API_VERSION = 3
+
+_HERE = os.path.dirname(os.path.realpath(__file__))
+try:
+    _package = sys.modules.get("roboscope")
+    if _package is None:
+        _spec = importlib.util.spec_from_file_location(
+            "roboscope", os.path.join(_HERE, "__init__.py"), submodule_search_locations=[_HERE]
+        )
+        _package = importlib.util.module_from_spec(_spec)
+        sys.modules["roboscope"] = _package
+        _spec.loader.exec_module(_package)
+    if [os.path.realpath(p) for p in _package.__path__] != [_HERE]:
+        raise ImportError(f"another roboscope package is loaded: {list(_package.__path__)}")
+    from roboscope import database, targets
+
+    _LOAD_ERROR = None
+except Exception as e:  # noqa: BLE001 - every library keyword is refused instead
+    _LOAD_ERROR = f"the guard cannot load: {e}"
+
+
+class _Refusal(ArgumentSpec):
+    """Resolving the arguments of a refused keyword ends the run instead."""
+
+    message = ""
+
+    def resolve(self, *args, **kwargs):
+        raise ExecutionFailed(self.message, syntax=True, exit=True)
+
+
+_handle = {"databases": {}}  # connections made in this run, as a session remembers them
+_connecting = {}
+
+
+def start_library_keyword(data, implementation, result):
+    if result.status == "NOT RUN":  # dry run, or a branch that is not taken
+        return
+    name = f"{implementation.owner.name}.{implementation.name}"
+    try:
+        if _LOAD_ERROR:
+            raise RuntimeError(_LOAD_ERROR)
+        args = [str(a) for a in data.args]
+        args += [f"{k}={v}" for k, v in (data.named_args or {}).items()]
+        if implementation.embedded:  # arguments inside the keyword's name
+            args.append(data.name)
+        targets.check_step(name, args, _resolve)
+        connection = database.check_step(name, args, _resolve, _handle)
+        if connection:
+            _connecting[id(result)] = connection
+    except Exception as e:  # noqa: BLE001 - anything undecided is a refusal
+        if _LOAD_ERROR or not isinstance(e, targets.Refused):
+            e = f"the guard could not check it: {e}"
+        # Two lines: the failure digest keeps both, each cut to its width.
+        _refuse(implementation, f"{name} refused by the harness guard:\n{e}")
+
+
+def end_library_keyword(data, implementation, result):
+    connection = _connecting.pop(id(result), None)
+    if connection and result.status == "PASS":
+        _handle["databases"].update(connection)
+
+
+def _resolve(arg):
+    try:
+        return str(BuiltIn().replace_variables(arg))
+    except Exception:  # noqa: BLE001 - unresolvable: checked as written, as in a session
+        return None
+
+
+def _refuse(implementation, message):
+    refusal = _Refusal()
+    refusal.message = message
+    implementation.args = refusal

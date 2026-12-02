@@ -91,6 +91,7 @@ def _run(args):
             tags_exclude=args.exclude,
             variables=_variables(args),
             dry_run=args.dryrun,
+            guarded=not args.dryrun,  # a dry run executes no keyword
         )
     except AdvancedArgError as err:
         print(f"roboscope run: {err}", file=sys.stderr)
