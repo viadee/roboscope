@@ -2279,6 +2279,7 @@ export default {
         acceptWorkspace: 'Änderungen des Assistenten übernehmen',
         startSession: 'Sitzung auf dem Server starten',
         startBrowserSession: 'Sitzung in Ihrem eigenen Browser starten',
+        runWorkspace: 'Änderungen des Assistenten ausführen',
         publishWorkspace: 'Änderungen des Assistenten als Pull Request veröffentlichen',
       },
       fields: {
@@ -2342,6 +2343,8 @@ export default {
       setUpProject: 'Richte ein Projekt für das Git-Repository … ein',
       createEnvironment: 'Lege eine Umgebung mit der Browser-Bibliothek an',
       startRun: 'Starte einen Lauf der Tests im Projekt …',
+      buildTest: 'Baue einen Test für das Projekt …, der … prüft',
+      repairLastFailed: 'Repariere den letzten fehlgeschlagenen Lauf',
     },
     rename: 'Umbenennen',
     renameLabel: 'Neuer Titel der Unterhaltung',

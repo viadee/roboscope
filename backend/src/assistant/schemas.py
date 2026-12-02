@@ -172,6 +172,13 @@ class WorkspaceAccept(BaseModel):
     )
 
 
+class WorkspaceRun(BaseModel):
+    diff_sha256: str = Field(
+        ..., title="Diff (SHA-256)", description="The digest of the workspace's diff being run"
+    )
+    path: str = Field("", title="Path", description="A test file or folder of the workspace")
+
+
 class SessionStart(BaseModel):
     target: str = Field(
         ..., min_length=1, max_length=200, title="Target", description="A target of targets.toml"

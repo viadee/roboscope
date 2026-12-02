@@ -2279,6 +2279,7 @@ export default {
         acceptWorkspace: 'Accepter les modifications de l\'assistant',
         startSession: 'Démarrer une session sur le serveur',
         startBrowserSession: 'Démarrer une session dans votre propre navigateur',
+        runWorkspace: 'Exécuter les modifications de l\'assistant',
         publishWorkspace: 'Publier les modifications de l\'assistant en pull request',
       },
       fields: {
@@ -2342,6 +2343,8 @@ export default {
       setUpProject: 'Configure un projet pour le dépôt Git …',
       createEnvironment: 'Crée un environnement avec la bibliothèque Browser',
       startRun: 'Lance une exécution des tests du projet …',
+      buildTest: 'Crée un test pour le projet … qui vérifie …',
+      repairLastFailed: 'Répare la dernière exécution en échec',
     },
     rename: 'Renommer',
     renameLabel: 'Nouveau titre de la conversation',
