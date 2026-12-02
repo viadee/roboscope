@@ -38,7 +38,7 @@ def test_the_assistant_reads_the_map_and_its_replacement_waits_for_approval(
     read = {d["id"]: d["content"] for e, d in events if e == "tool_result"}["r"]
     assert "shop.test.local" in read
     [pending] = [d for e, d in events if e == "action"]
-    assert pending["state"] == "pending" and pending["classification"] == "change"
+    assert pending["state"] == "pending" and pending["classification"] == "irreversible"
     assert targets.load(tmp_path) == {"shop": {"addresses": ["shop.test.local"]}}
 
     standin.replies = [[{"text": "Done."}]]

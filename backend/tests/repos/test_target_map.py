@@ -134,7 +134,7 @@ def test_replacing_needs_the_editor_role(client, viewer_user, repo, tmp_path):
 
 
 def test_both_endpoints_are_in_the_assistants_catalog():
-    from src.assistant.actions import CHANGE, CLASSIFICATION, READ
+    from src.assistant.actions import CLASSIFICATION, IRREVERSIBLE, READ
 
     assert CLASSIFICATION["GET /repos/{repo_id}/targets"] == READ
-    assert CLASSIFICATION["PUT /repos/{repo_id}/targets"] == CHANGE
+    assert CLASSIFICATION["PUT /repos/{repo_id}/targets"] == IRREVERSIBLE

@@ -82,9 +82,10 @@ CLASSIFICATION = {
     "GET /repos/{repo_id}/branches": READ,
     "POST /repos/{repo_id}/checkout": CHANGE,  # git checkout keeps local changes or refuses
     "GET /repos/{repo_id}/targets": READ,
-    # Replaces targets.toml in the working copy, validated by the harness loader;
-    # the approval shows the whole new map, and the old one can be written back.
-    "PUT /repos/{repo_id}/targets": CHANGE,
+    # Replaces targets.toml in the working copy, validated by the harness loader.
+    # The map is the allow-list of the guards for sessions and runs, so widening
+    # it is approved on its own and never as one step of a plan.
+    "PUT /repos/{repo_id}/targets": IRREVERSIBLE,
     # Explorer
     "GET /explorer/{repo_id}/tree": READ,
     "GET /explorer/{repo_id}/file": READ,
