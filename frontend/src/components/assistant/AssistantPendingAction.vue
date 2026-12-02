@@ -26,11 +26,13 @@ const emit = defineEmits<{ approve: []; decline: [] }>()
 const { t, te } = useI18n()
 
 const ACCEPT_WORKSPACE = 'POST /workspaces/{conversation_id}/{repo_id}/accept'
-/** An accept of the assistant's workspace: the diff it takes, loaded fresh,
- *  told apart from the one it was proposed for (the server refuses that one). */
+const RUN_WORKSPACE = 'POST /workspaces/{conversation_id}/{repo_id}/runs'
+/** An accept or a run of the assistant's workspace: the diff it takes, loaded
+ *  fresh, told apart from the one it was proposed for (the server refuses that one). */
 const workspace = computed<{ block: Block; conversationId: number; expect: string } | null>(() => {
   const v = props.action.values
-  return props.action.action === ACCEPT_WORKSPACE && props.action.state === 'pending'
+  return [ACCEPT_WORKSPACE, RUN_WORKSPACE].includes(props.action.action) &&
+    props.action.state === 'pending'
     ? {
         block: { kind: 'workspace', id: Number(v.repo_id) },
         conversationId: Number(v.conversation_id),
@@ -60,6 +62,7 @@ const NAMES: Record<string, string> = {
   'DELETE /explorer/{repo_id}/file': 'deleteFile',
   'PUT /repos/{repo_id}/targets': 'replaceTargetMap',
   [ACCEPT_WORKSPACE]: 'acceptWorkspace',
+  [RUN_WORKSPACE]: 'runWorkspace',
   'POST /sessions/{conversation_id}/{repo_id}': 'startSession',
 }
 

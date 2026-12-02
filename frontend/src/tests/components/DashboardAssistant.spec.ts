@@ -16,6 +16,7 @@ const { getFeatures, api } = vi.hoisted(() => ({
     deleteConversation: vi.fn(),
     streamMessage: vi.fn(),
     stopAnswer: vi.fn(),
+    getTestBuilding: vi.fn(),
   },
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
@@ -52,6 +53,17 @@ describe('start page with the assistant', () => {
     getFeatures.mockResolvedValue({ flags: { assistant: true }, locked: {} })
     api.getChatProvider.mockResolvedValue({ name: 'Local', provider_type: 'ollama', model_name: 'qwen3' })
     api.listConversations.mockResolvedValue([])
+    api.getTestBuilding.mockResolvedValue({ available: false })
+  })
+
+  it('offers building and repairing a test only when test building is available (#114)', async () => {
+    const tiles = async () =>
+      (await mountDashboard()).findAll('[data-testid="assistant-tiles"] button').map((b) => b.text())
+    expect(await tiles()).not.toContain('Repair the last failed run')
+    api.getTestBuilding.mockResolvedValue({ available: true })
+    const shown = await tiles()
+    expect(shown).toContain('Build a test for project … that checks …')
+    expect(shown).toContain('Repair the last failed run')
   })
 
   it('shows the prompt above the dashboard with the flag on and a provider', async () => {

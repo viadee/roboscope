@@ -24,7 +24,7 @@ from src.environments.service import resolve_env_vars
 from src.environments.tasks import _is_browser_package
 from src.environments.venv_utils import check_rfbrowser_initialized, get_python_path
 from src.execution.masking import mask_output_dir, secret_values, secrets_masker
-from src.execution.models import ExecutionRun, RunnerType, RunStatus
+from src.execution.models import ExecutionRun, RunnerType, RunStatus, RunType
 from src.execution.runners.subprocess_runner import SubprocessRunner
 
 logger = logging.getLogger("roboscope.execution.tasks")
@@ -377,7 +377,10 @@ def execute_test_run(run_id: int) -> dict:
 
         # Determine effective runner type: use env default if run still has subprocess default
         effective_runner_type = run.runner_type
-        if (
+        workspace_run = run.run_type == RunType.WORKSPACE
+        if workspace_run:  # the guard runs only here (the docker runner refuses a map)
+            effective_runner_type = RunnerType.SUBPROCESS
+        elif (
             env_config
             and env_config.get("default_runner_type") == RunnerType.DOCKER
             and run.runner_type == RunnerType.SUBPROCESS
@@ -429,6 +432,7 @@ def execute_test_run(run_id: int) -> dict:
 
         # Get runner
         runner = _get_runner(effective_runner_type, env_config)
+        runner.workspace = workspace_run
 
         # Register runner so cancel_active_run() can kill the process
         with _active_runners_lock:
@@ -453,7 +457,20 @@ def execute_test_run(run_id: int) -> dict:
             run_root = repo.local_path
             from src.execution.service import runs_own_branch
 
-            if runs_own_branch(run, repo.default_branch):
+            if workspace_run:
+                # #114: staged in the run's own folder when it was approved.
+                from src.execution.service import branch_checkout
+
+                run_root = str(branch_checkout(run))
+                if not Path(run_root).is_dir():
+                    run.status = RunStatus.ERROR
+                    run.error_message = "The workspace's files of this run are gone."
+                    run.finished_at = datetime.now(UTC)
+                    session.commit()
+                    _broadcast_run_status(run_id, RunStatus.ERROR, run)
+                    return {"status": "error", "message": run.error_message}
+                pre_status, pre_detail = "skipped", "workspace run"
+            elif runs_own_branch(run, repo.default_branch):
                 from src.repos.service import BranchExportError
 
                 try:

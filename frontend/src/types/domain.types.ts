@@ -2,7 +2,7 @@
 
 export type Role = 'viewer' | 'runner' | 'editor' | 'admin'
 export type RunStatus = 'pending' | 'running' | 'passed' | 'failed' | 'error' | 'cancelled' | 'timeout'
-export type RunType = 'single' | 'folder' | 'batch' | 'scheduled'
+export type RunType = 'single' | 'folder' | 'batch' | 'scheduled' | 'workspace'
 export type RunnerType = 'subprocess' | 'docker'
 
 export interface User {

@@ -27,6 +27,7 @@ from src.assistant import (
     lease,
     sessions,
     workspace,
+    workspace_runs,
 )
 from src.assistant.loop import (
     SYSTEM_PROMPT,
@@ -52,6 +53,7 @@ from src.assistant.schemas import (
     SessionState,
     UsageRow,
     WorkspaceAccept,
+    WorkspaceRun,
     WorkspaceState,
 )
 from src.assistant.tools import ToolContext
@@ -59,6 +61,8 @@ from src.auth.constants import Role
 from src.auth.dependencies import get_current_user, require_effective_role, require_role
 from src.auth.models import User
 from src.database import get_db
+from src.execution.models import ExecutionRun
+from src.execution.schemas import RunResponse
 from src.governance.dependencies import _audit_block, _role_at_least, require_feature
 from src.governance.flags import resolve_flag
 from src.repos.models import Repository
@@ -79,9 +83,11 @@ NO_PROVIDER = (
 LANGUAGES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "zh": "Chinese"}
 
 
-def _system_prompt(locale: str | None) -> str:
+def _system_prompt(locale: str | None, building: bool = False) -> str:
+    """`building`: the test-building tools are offered, with their instructions."""
+    prompt = f"{SYSTEM_PROMPT} {workspace_runs.INSTRUCTIONS}" if building else SYSTEM_PROMPT
     language = LANGUAGES.get(locale or "")
-    return f"{SYSTEM_PROMPT} Answer in {language}." if language else SYSTEM_PROMPT
+    return f"{prompt} Answer in {language}." if language else prompt
 
 
 def role_floor(db: Session) -> Role:
@@ -377,6 +383,13 @@ def provider_in_use(db: Session = Depends(get_db)) -> AiProvider | None:
     return chat_provider(db)
 
 
+@router.get("/test-building")
+def test_building(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Whether the user may build and repair tests in the chat now (the start
+    page shows its tiles then)."""
+    return {"available": sessions.refusal(db, user) is None}
+
+
 def _tool_provider(db: Session) -> AiProvider:
     provider = chat_provider(db)
     if provider is None:
@@ -402,7 +415,8 @@ def _turn(
     lease.clear_stop(conv.id, token)
     ctx = ToolContext(db=db, user=user, conversation=conv, token=token)
     try:
-        yield from run_turn(db, conv, provider, _system_prompt(locale), ctx, token)
+        system = _system_prompt(locale, sessions.offered(ctx))
+        yield from run_turn(db, conv, provider, system, ctx, token)
     except (RuntimeError, ValueError) as e:
         db.rollback()
         yield sse("error", {"detail": ctx.mask(str(e))})  # any chat user reads it
@@ -751,3 +765,32 @@ def get_screenshot(
     if not path.is_file():
         raise HTTPException(status_code=404, detail="No screenshot")
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private"})
+
+
+# --- runs of the workspace (`workspace_runs`) -------------------------------------------
+
+
+@workspaces.post(
+    "/{conversation_id}/{repo_id}/runs",
+    response_model=RunResponse,
+    summary="Run the assistant's workspace",
+    dependencies=[
+        Depends(require_test_building),
+        Depends(require_effective_role(sessions.REPO_ROLE)),
+    ],
+)
+def run_workspace(
+    conversation_id: int,
+    repo_id: int,
+    body: WorkspaceRun,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExecutionRun:
+    """Run test files of the assistant's workspace as an ordinary run on the
+    background worker, under the target map's guard. 409, running nothing, when
+    the workspace's diff is not the one named."""
+    _own_conversation(db, user, conversation_id)
+    with _refused():
+        return workspace_runs.start_run(
+            db, user, conversation_id, repo_id, body.path, body.diff_sha256
+        )

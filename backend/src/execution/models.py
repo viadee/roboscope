@@ -24,6 +24,9 @@ class RunType(StrEnum):
     FOLDER = "folder"
     BATCH = "batch"
     SCHEDULED = "scheduled"
+    # The assistant's workspace (#114): staged in the run's own folder when approved,
+    # started only by `assistant.workspace_runs`, never again (POST /runs, retry).
+    WORKSPACE = "workspace"
 
 
 class RunnerType(StrEnum):

@@ -3,9 +3,10 @@
  * Below the assistant's prompt on the start page: example wishes that fill
  * the prompt, and the user's recent conversations to reopen, rename or delete.
  */
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { getTestBuilding } from '@/api/assistant.api'
 import { useAssistant } from '@/composables/useAssistant'
 import { useToast } from '@/composables/useToast'
 
@@ -15,8 +16,17 @@ const toast = useToast()
 const { conversations, busy, draft, rename, remove } = useAssistant()
 
 // Curated examples of wishes the reading chat (C1) and the changing actions
-// (C2) cover: runs and reports, projects, environments, starting a run.
-const TILES = ['lastRunFailed', 'flakyTests', 'setUpProject', 'createEnvironment', 'startRun']
+// (C2) cover: runs and reports, projects, environments, starting a run; and,
+// when the user may build tests (C3), building and repairing one.
+const BASE = ['lastRunFailed', 'flakyTests', 'setUpProject', 'createEnvironment', 'startRun']
+const building = ref(false)
+const TILES = computed(() => (building.value ? [...BASE, 'buildTest', 'repairLastFailed'] : BASE))
+onMounted(() => {
+  getTestBuilding().then(
+    (r) => (building.value = r.available),
+    () => {}, // not offered: the server refuses the tools anyway
+  )
+})
 
 function fill(text: string) {
   draft.value = text

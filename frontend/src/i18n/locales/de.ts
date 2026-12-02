@@ -2262,6 +2262,7 @@ export default {
         replaceTargetMap: 'Die Zielkarte ersetzen',
         acceptWorkspace: 'Änderungen des Assistenten übernehmen',
         startSession: 'Sitzung auf dem Server starten',
+        runWorkspace: 'Änderungen des Assistenten ausführen',
       },
       fields: {
         diff_sha256: 'Diff (SHA-256)',
@@ -2321,6 +2322,8 @@ export default {
       setUpProject: 'Richte ein Projekt für das Git-Repository … ein',
       createEnvironment: 'Lege eine Umgebung mit der Browser-Bibliothek an',
       startRun: 'Starte einen Lauf der Tests im Projekt …',
+      buildTest: 'Baue einen Test für das Projekt …, der … prüft',
+      repairLastFailed: 'Repariere den letzten fehlgeschlagenen Lauf',
     },
     rename: 'Umbenennen',
     renameLabel: 'Neuer Titel der Unterhaltung',

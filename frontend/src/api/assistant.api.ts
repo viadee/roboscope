@@ -95,6 +95,11 @@ export async function getChatProvider(): Promise<ProviderInUse | null> {
   return (await apiClient.get<ProviderInUse | null>('/assistant/provider')).data
 }
 
+/** Whether the user may build and repair tests in the chat now (#114). */
+export async function getTestBuilding(): Promise<{ available: boolean }> {
+  return (await apiClient.get<{ available: boolean }>('/assistant/test-building')).data
+}
+
 export async function getUsage(): Promise<UsageRow[]> {
   return (await apiClient.get<UsageRow[]>('/assistant/usage')).data
 }
