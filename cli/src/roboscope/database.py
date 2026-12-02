@@ -136,7 +136,9 @@ def check_step(keyword, args, resolve, handle):
     connection it makes as `{alias: {"target", "module"}}`."""
 
     def value(arg):
-        return (resolve(arg) or arg) if arg is not None and _VARIABLE.search(arg) else arg
+        if arg is None:
+            return None
+        return (resolve(arg) or arg) if _VARIABLE.search(arg) else targets.unescape(arg)
 
     kind = _KINDS.get(_normal(keyword))
     if kind is None:
