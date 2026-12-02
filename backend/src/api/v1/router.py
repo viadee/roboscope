@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from src.ai.router import router as ai_router
 from src.assistant.router import router as assistant_router
+from src.assistant.router import workspaces as workspaces_router
 from src.audit.router import router as audit_router
 from src.auth.idp_router import router as idp_router
 from src.auth.router import router as auth_router
@@ -41,6 +42,7 @@ api_router.include_router(settings_router, prefix="/settings", tags=["Settings"]
 api_router.include_router(governance_router, prefix="/config", tags=["Governance"])
 api_router.include_router(ai_router, prefix="/ai", tags=["AI Generation"])
 api_router.include_router(assistant_router, prefix="/assistant", tags=["Assistant"])
+api_router.include_router(workspaces_router, prefix="/workspaces", tags=["Assistant"])
 api_router.include_router(webhooks_router, prefix="/webhooks", tags=["Webhooks & Tokens"])
 api_router.include_router(recording_router, tags=["Recording"])
 api_router.include_router(audit_router, prefix="/audit", tags=["Audit Log"])

@@ -236,6 +236,11 @@ CLASSIFICATION = {
     "DELETE /recordings/sessions/{session_id}": IRREVERSIBLE,  # aborts a session
     "POST /recordings/sessions/reset": EXCLUDED,
     "GET /recordings/sessions/{session_id}/commands": EXCLUDED,  # server-sent events stream
+    # The assistant's workspaces (`workspace`): it reads, writes and discards its
+    # own with its file tools; accepting one changes the shared working copy.
+    "GET /workspaces/{conversation_id}/{repo_id}": READ,
+    "DELETE /workspaces/{conversation_id}/{repo_id}": EXCLUDED,  # its tool discard_workspace
+    "POST /workspaces/{conversation_id}/{repo_id}/accept": CHANGE,
     # Audit log
     "GET /audit": READ,
     "GET /audit/export": EXCLUDED,  # file download

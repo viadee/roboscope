@@ -24,6 +24,7 @@ from src.assistant import (
     approval,
     budget,
     lease,
+    workspace,
 )
 from src.assistant.loop import (
     SYSTEM_PROMPT,
@@ -46,14 +47,17 @@ from src.assistant.schemas import (
     MessageResponse,
     ProviderInUse,
     UsageRow,
+    WorkspaceAccept,
+    WorkspaceState,
 )
 from src.assistant.tools import ToolContext
 from src.auth.constants import Role
-from src.auth.dependencies import get_current_user, require_role
+from src.auth.dependencies import get_current_user, require_effective_role, require_role
 from src.auth.models import User
 from src.database import get_db
 from src.governance.dependencies import _audit_block, _role_at_least, require_feature
 from src.governance.flags import resolve_flag
+from src.repos.models import Repository
 from src.settings.service import get_setting_value
 
 logger = logging.getLogger("roboscope.assistant")
@@ -314,6 +318,7 @@ def delete_conversation(
         db.execute(delete(PendingAction).where(PendingAction.conversation_id == conv.id))
         db.delete(conv)
         db.commit()
+        workspace.remove_conversation(db, conv.id)
     return Response(status_code=204)
 
 
@@ -577,3 +582,77 @@ def usage_per_user(
             )
         )
     return sorted(rows, key=lambda r: (-r.tokens_today, -r.tokens_total, r.username))
+
+
+# --- workspaces (`workspace`) -----------------------------------------------------
+# Outside `/assistant`, which the action catalog leaves out: accepting is an
+# Action, changing, so it waits for the user's approval; the assistant proposes
+# it with `propose_workspace_accept`.
+workspaces = APIRouter(dependencies=router.dependencies)
+
+
+@contextmanager
+def _refused() -> Iterator[None]:
+    try:
+        yield
+    except workspace.NoWorkspaceError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+
+
+@workspaces.get(
+    "/{conversation_id}/{repo_id}",
+    response_model=WorkspaceState,
+    dependencies=[Depends(require_effective_role(Role.VIEWER))],
+)
+def get_workspace(
+    conversation_id: int,
+    repo_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """The assistant's workspace of a repository: its diff against its base. 404 when none."""
+    _own_conversation(db, user, conversation_id)
+    with _refused():
+        return workspace.state(conversation_id, repo_id)
+
+
+@workspaces.delete(
+    "/{conversation_id}/{repo_id}",
+    status_code=204,
+    dependencies=[Depends(require_effective_role(Role.VIEWER))],
+)
+def discard_workspace(
+    conversation_id: int,
+    repo_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    """Throw the workspace away; the shared working copy is untouched."""
+    conv = _own_conversation(db, user, conversation_id)
+    with _occupied(db, conv):
+        workspace.discard(db, conversation_id, repo_id)
+    return Response(status_code=204)
+
+
+@workspaces.post(
+    "/{conversation_id}/{repo_id}/accept",
+    summary="Accept the assistant's workspace",
+    dependencies=[Depends(require_effective_role(Role.EDITOR))],
+)
+def accept_workspace(
+    conversation_id: int,
+    repo_id: int,
+    body: WorkspaceAccept,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Bring the workspace's diff into the shared working copy (git: merged
+    locally into its current branch, nothing pushed; a plain folder: the files
+    written), then remove the workspace. 409, changing nothing, when the diff is
+    not the one named, or the working copy moved or has conflicting changes."""
+    conv = _own_conversation(db, user, conversation_id)
+    repo = db.get(Repository, repo_id)
+    with _refused():
+        return {"detail": workspace.accept(db, repo, conv.id, user, body.diff_sha256)}
