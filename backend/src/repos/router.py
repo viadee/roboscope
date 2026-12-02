@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from roboscope import targets
 from sqlalchemy.orm import Session
 
 from src.auth.constants import Role
@@ -13,6 +14,7 @@ from src.auth.dependencies import (
 )
 from src.auth.models import User
 from src.database import get_db
+from src.repos import target_map
 from src.repos.schemas import (
     BranchResponse,
     CommitRequest,
@@ -29,6 +31,8 @@ from src.repos.schemas import (
     RepoTeamAssignRequest,
     RepoUpdate,
     SyncResponse,
+    TargetMapResponse,
+    TargetMapUpdate,
 )
 from src.repos.service import (
     GitOperationError,
@@ -469,6 +473,66 @@ def checkout_branch_endpoint(
     db.flush()
     db.refresh(repo)
     return {"status": "success", "branch": branch}
+
+
+# ---------------------------------------------------------------------------
+# Target map (#111)
+# ---------------------------------------------------------------------------
+
+
+def _map_root(db: Session, repo_id: int) -> str:
+    repo = get_repository(db, repo_id)
+    if repo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repository not found")
+    return repo.local_path
+
+
+@router.get("/{repo_id}/targets", response_model=TargetMapResponse)
+def get_target_map(
+    repo_id: int,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_effective_role(Role.VIEWER)),
+):
+    """Read the target map (targets.toml) of the repository: per target its technology,
+    access, library, allowed addresses and the NAMES of its secrets. `exists` is false
+    when the repository has none. 422 with the harness's reason for a broken map."""
+    try:
+        data = target_map.read(_map_root(db, repo_id))
+    except targets.MapError as e:
+        raise HTTPException(422, detail=str(e)) from None
+    except ValueError:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, detail="Path traversal not allowed"
+        ) from None
+    return TargetMapResponse(exists=data is not None, targets=data or {})
+
+
+@router.put("/{repo_id}/targets", response_model=TargetMapResponse)
+def replace_target_map(
+    repo_id: int,
+    body: TargetMapUpdate,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_effective_role(Role.EDITOR)),
+):
+    """Replace the whole target map (targets.toml) of the repository's working copy; an
+    uncommitted change like any edit. Runs of a repository with a map are guarded: every
+    library keyword may touch only the map's addresses. An invalid map is refused (422,
+    the harness's reason) and the file stays as it was. Secrets are environment variable
+    NAMES; their values are set in the environment, never here."""
+    new = {name: t.model_dump(exclude_defaults=True) for name, t in body.targets.items()}
+    try:
+        data = target_map.replace(_map_root(db, repo_id), new)
+    except targets.MapError as e:
+        raise HTTPException(422, detail=str(e)) from None
+    except FileNotFoundError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="The repository has no working copy yet"
+        ) from None
+    except ValueError:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, detail="Path traversal not allowed"
+        ) from None
+    return TargetMapResponse(exists=True, targets=data)
 
 
 # ---------------------------------------------------------------------------
