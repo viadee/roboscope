@@ -38,6 +38,10 @@ jobs:
       - name: Start backend server
         env:
           SECRET_KEY: ci-test-secret-key-not-for-production
+          # Assistant sessions use the harness's stand-in engine: no browser, no rf-mcp.
+          ROBOSCOPE_ENGINE: standin_engine
+          PYTHONPATH: ${{ github.workspace }}/cli/tests
+          STANDIN_PAGE: ${{ github.workspace }}/e2e/fixtures/standin-page.json
         run: |
           cd backend
           python -m uvicorn src.main:app --host 127.0.0.1 --port 8000 &
@@ -63,6 +67,7 @@ jobs:
         run: cd e2e && npx playwright test
         env:
           CI: true
+          E2E_STANDIN_ENGINE: 1
 
       - name: Upload Playwright report
         if: always()

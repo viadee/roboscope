@@ -1,0 +1,17 @@
+{
+  "title": "Shop login",
+  "url": "https://shop.test/login",
+  "items": [
+    {
+      "tag": "button",
+      "attributes": {"id": "login"},
+      "text": "Log in",
+      "aria_role": "button",
+      "aria_name": "Log in",
+      "ancestors": [{"tag": "body", "attributes": {}}],
+      "in_shadow_dom": false,
+      "n": 1
+    }
+  ],
+  "matches": {"#login": [0], "role=button[name=\"Log in\"]": [0], "text=\"Log in\"": [0]}
+}
