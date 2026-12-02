@@ -480,7 +480,8 @@ export interface LibraryCheckResponse {
 
 export type AiProviderType = 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'litellm'
 export type AiJobStatus = 'pending' | 'running' | 'completed' | 'failed'
-export type AiJobType = 'generate' | 'reverse' | 'analyze'
+// 'generate' | 'reverse': rows of the removed generation (#115) that old databases still hold
+export type AiJobType = 'analyze' | 'generate' | 'reverse'
 
 export interface AiProvider {
   id: number
@@ -523,23 +524,6 @@ export interface AiJob {
   completed_at: string | null
   created_at: string
   suggested_patches?: SuggestedPatch[]
-}
-
-export interface DriftResult {
-  spec_file: string
-  target_file: string
-  status: 'in_sync' | 'drifted' | 'missing'
-}
-
-export interface DriftResponse {
-  repository_id: number
-  results: DriftResult[]
-}
-
-export interface ValidateSpecResponse {
-  valid: boolean
-  errors: string[]
-  test_count: number
 }
 
 // --- API Token types ---

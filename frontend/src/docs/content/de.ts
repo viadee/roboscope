@@ -2430,14 +2430,9 @@ Login Works
   KI-gestützte Funktionen bei der Robot-Framework-Testentwicklung:
 </p>
 <ul>
-  <li><strong>Spec-zu-Robot-Generierung</strong> &mdash; Schreibe eine <code>.roboscope</code>-YAML-Spezifikation
-      und lasse das LLM eine vollständige <code>.robot</code>-Testdatei daraus generieren.</li>
-  <li><strong>Robot-zu-Spec-Extraktion</strong> &mdash; Extrahiere eine <code>.roboscope</code>-Spezifikation
-      aus einer bestehenden <code>.robot</code>-Datei.</li>
+  <li><strong>Tests im Chat bauen</strong> &mdash; Beschreibe den Test dem <strong>Assistenten</strong>; siehe <em>Tests im Chat bauen</em> unten.</li>
   <li><strong>KI-Fehleranalyse</strong> &mdash; Automatische Analyse von Testfehlern in Reports
       mit Ursachenermittlung und Lösungsvorschlägen.</li>
-  <li><strong>Drift-Erkennung</strong> &mdash; Erkennung manueller Änderungen an generierten
-      <code>.robot</code>-Dateien.</li>
 </ul>
 <p>
   Alle KI-Funktionen erfordern mindestens einen <strong>LLM-Anbieter</strong> unter
@@ -2506,37 +2501,15 @@ Login Works
   <li><strong>Langsame Generierung</strong> &mdash; Lokale Modelle sind langsamer als Cloud-APIs,
       besonders ohne GPU (30&ndash;120 Sekunden).</li>
 </ul>`,
-        tip: 'Für beste Ergebnisse bei der Code-Generierung verwende Modelle mit mindestens 7B Parametern (z.B. mistral, llama3.1).'
+        tip: 'Für beste Ergebnisse verwende Modelle mit mindestens 7B Parametern (z.B. mistral, llama3.1).'
       },
       {
-        id: 'ai-spec-generation',
-        title: 'Tests aus Spezifikationen generieren',
+        id: 'ai-tests-in-chat',
+        title: 'Tests im Chat bauen',
         content: `
 <p>
-  Das <code>.roboscope</code>-Format ist eine YAML-basierte Testspezifikation.
-  Das LLM übersetzt diese in ausführbare <code>.robot</code>-Dateien.
-</p>
-<ol>
-  <li>Im <strong>Explorer</strong> eine <code>.roboscope</code>-Datei erstellen oder öffnen.</li>
-  <li><strong>Generate</strong> in der Toolbar klicken.</li>
-  <li>LLM-Anbieter auswählen und <strong>Generate</strong> klicken.</li>
-  <li>Generierten Code in der <strong>Diff-Vorschau</strong> prüfen.</li>
-  <li><strong>Akzeptieren &amp; Datei schreiben</strong> oder <strong>Verwerfen</strong>.</li>
-</ol>`
-      },
-      {
-        id: 'ai-reverse-extract',
-        title: 'Spezifikationen aus Robot-Dateien extrahieren',
-        content: `
-<p>
-  Für bestehende <code>.robot</code>-Dateien ohne Spezifikation:
-</p>
-<ol>
-  <li>Eine <code>.robot</code>-Datei im Explorer öffnen.</li>
-  <li><strong>Spec extrahieren</strong> in der Toolbar klicken.</li>
-  <li>Das LLM erzeugt eine <code>.roboscope</code>-YAML-Spezifikation.</li>
-  <li>Ergebnis prüfen und akzeptieren.</li>
-</ol>`
+  Tests entstehen im Gespräch mit dem <strong>Assistenten</strong>, den du im Dashboard startest: Beschreibe, was getestet werden soll, und prüfe jede Änderung, bevor sie geschrieben wird. Die früheren Dialoge <strong>Generieren</strong> und <strong>Spec extrahieren</strong> wurden entfernt; <code>.roboscope</code>-Spezifikationen lassen sich weiterhin im Explorer bearbeiten und mit Xray austauschen.
+</p>`
       }
     ]
   },

@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Removed
+
+- **BREAKING: the single-prompt generation is gone** (#115). The Generate and
+  Extract Spec dialogs in the Explorer and the endpoints behind them
+  (`POST /ai/generate`, `POST /ai/reverse`, `POST /ai/accept`, `POST /ai/validate`,
+  `GET /ai/drift/{repo_id}`) are removed, as is the Validate button of the
+  `.roboscope` spec editor. Build tests in the chat with the Assistant instead
+  (start it from the Dashboard). Failure analysis, patch application, provider
+  management, keyword knowledge, the spec editor and the Xray bridge are unchanged.
+  Job rows of the old generation stay in the database and still read through
+  `GET /ai/status/{job_id}`.
+
 ## [0.16.1] - 2026-10-28
 
 ### Security

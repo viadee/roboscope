@@ -2473,14 +2473,9 @@ Login Works
   fonctionnalit\u00E9s aliment\u00E9es par l'IA :
 </p>
 <ul>
-  <li><strong>G\u00E9n\u00E9ration Spec-vers-Robot</strong> &mdash; \u00C9crivez une sp\u00E9cification YAML
-      <code>.roboscope</code> et laissez le LLM g\u00E9n\u00E9rer un fichier <code>.robot</code> complet.</li>
-  <li><strong>Extraction Robot-vers-Spec</strong> &mdash; R\u00E9tro-ing\u00E9nierie d'une sp\u00E9cification
-      <code>.roboscope</code> \u00E0 partir d'un fichier <code>.robot</code> existant.</li>
+  <li><strong>Construire des tests dans le chat</strong> &mdash; D\u00E9crivez le test \u00E0 l'<strong>Assistant</strong> ; voir <em>Construire des tests dans le chat</em> ci-dessous.</li>
   <li><strong>Analyse d'\u00E9checs IA</strong> &mdash; Analyse automatique des \u00E9checs de tests
       avec identification des causes et suggestions de corrections.</li>
-  <li><strong>D\u00E9tection de d\u00E9rive</strong> &mdash; D\u00E9tection des modifications manuelles
-      sur les fichiers <code>.robot</code> g\u00E9n\u00E9r\u00E9s.</li>
 </ul>
 <p>
   Toutes les fonctionnalit\u00E9s IA n\u00E9cessitent au moins un <strong>fournisseur LLM</strong>
@@ -2544,27 +2539,12 @@ Login Works
         tip: 'Pour de meilleurs r\u00E9sultats, utilisez des mod\u00E8les d\'au moins 7B param\u00E8tres (ex. mistral, llama3.1).'
       },
       {
-        id: 'ai-spec-generation',
-        title: 'G\u00E9n\u00E9rer des tests \u00E0 partir de sp\u00E9cifications',
+        id: 'ai-tests-in-chat',
+        title: 'Construire des tests dans le chat',
         content: `
-<ol>
-  <li>Dans l'<strong>Explorateur</strong>, cr\u00E9ez ou ouvrez un fichier <code>.roboscope</code>.</li>
-  <li>Cliquez sur <strong>G\u00E9n\u00E9rer</strong> dans la barre d'outils.</li>
-  <li>S\u00E9lectionnez un fournisseur LLM et cliquez sur <strong>G\u00E9n\u00E9rer</strong>.</li>
-  <li>V\u00E9rifiez le code dans l'<strong>aper\u00E7u des diff\u00E9rences</strong>.</li>
-  <li><strong>Accepter &amp; \u00E9crire le fichier</strong> ou <strong>Rejeter</strong>.</li>
-</ol>`
-      },
-      {
-        id: 'ai-reverse-extract',
-        title: 'Extraire des sp\u00E9cifications de fichiers Robot',
-        content: `
-<ol>
-  <li>Ouvrez un fichier <code>.robot</code> dans l'Explorateur.</li>
-  <li>Cliquez sur <strong>Extraire Spec</strong>.</li>
-  <li>Le LLM g\u00E9n\u00E8re une sp\u00E9cification <code>.roboscope</code> YAML.</li>
-  <li>V\u00E9rifiez et acceptez le r\u00E9sultat.</li>
-</ol>`
+<p>
+  Les tests se construisent dans une conversation avec l'<strong>Assistant</strong>, que vous lancez depuis le tableau de bord : d\u00E9crivez ce qu'il faut tester et v\u00E9rifiez chaque modification avant qu'elle ne soit \u00E9crite. Les anciens dialogues <strong>G\u00E9n\u00E9rer</strong> et <strong>Extraire la spec</strong> ont \u00E9t\u00E9 supprim\u00E9s ; les sp\u00E9cifications <code>.roboscope</code> restent modifiables dans l'explorateur et \u00E9changeables avec Xray.
+</p>`
       }
     ]
   },
