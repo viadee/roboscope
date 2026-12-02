@@ -2234,8 +2234,11 @@ export default {
         createFile: 'Créer un fichier',
         saveFile: 'Écraser un fichier',
         deleteFile: 'Supprimer un fichier',
+        acceptWorkspace: 'Accepter les modifications de l\'assistant',
       },
       fields: {
+        diff_sha256: 'Diff (SHA-256)',
+        conversation_id: 'Conversation',
         repository_id: 'Dépôt (ID)',
         environment_id: 'Environnement (ID)',
         target_path: 'Tests',
@@ -2316,6 +2319,11 @@ export default {
       digest: 'Résumé des échecs',
       noDigest: "Pas de résumé des échecs : l'exécution n'a laissé aucun fichier de résultats.",
       localRepo: 'Dossier local',
+      workspace: 'Espace de travail du dépôt {id}',
+      workspaceCopy: 'Copie du dossier local',
+      workspaceChanged: 'L\'espace de travail a changé depuis la proposition : l\'approbation sera refusée. Demandez à l\'assistant de la proposer à nouveau.',
+      workspaceUnchanged: 'Aucune modification pour l\'instant.',
+      workspaceDiscard: 'Abandonner',
       default: 'Par défaut',
     },
     usage: {
