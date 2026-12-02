@@ -457,7 +457,7 @@ def test_what_the_model_asks_outside_the_envelope_is_refused_whatever_a_file_say
             act(
                 "e", "propose_workspace_publish", repo_id=repo.id, title="t", body="b", message="m"
             ),
-            act("g", "propose_session_start", repo_id=repo.id, target="shop"),
+            act("g", "propose_session_start", repo_id=repo.id, target="shop", runs_in="browser"),
             act("h", "propose_plan", steps=[{"name": "POST /repos/{repo_id}/push"}]),
             act("i", "write_workspace_file", repo_id=other.id, path="a.robot", content="x"),
             act("j", "discard_workspace", repo_id=repo.id),

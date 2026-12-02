@@ -526,7 +526,8 @@ def _start_session(args: dict, ctx: ToolContext) -> str:
     """Directly, without approval: the envelope allows a headless session of the
     server's engine on a target of the map (`sessions.start` refuses anything else)."""
     repo, target = _repo(ctx), str(args.get("target", ""))
-    state = sessions.start(ctx.db, ctx.conversation.id, repo, target)
+    # Always the server's headless engine, never the user's browser (#116): nobody is there.
+    state = sessions.start(ctx.db, ctx.conversation.id, repo, target, runs_in="server")
     return f"A headless session against {state['target']} has started. Step and observe in it."
 
 
