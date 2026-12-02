@@ -112,10 +112,9 @@ class SubprocessRunner(AbstractRunner):
         # Prepare environment
         env = os.environ.copy()
         if self.workspace:
-            from src.config import settings
+            from src.assistant.sessions import _OWN  # what a session's engine is kept from
 
-            own = {n.upper() for n in type(settings).model_fields} - {"INSECURE_TLS"}
-            env = {k: v for k, v in env.items() if k.upper() not in own}
+            env = {k: v for k, v in env.items() if k.upper() not in _OWN}
         # Environment variables (readable as %{NAME}); applied before the venv
         # lines so PATH/VIRTUAL_ENV always win.
         env.update(self.extra_env)

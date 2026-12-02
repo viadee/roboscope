@@ -20,8 +20,9 @@ staged copy, or a write into it, outside).
   executes no keyword, but it parses every file and imports the libraries, the
   resource and variable files the suites name, and runs `Import Library` and
   the like. So a change holding inline Python (`${{ }}`, evaluated in a
-  `*** Variables ***` section even then) or importing the Remote library (it
-  connects while imported) is not dry-run without approval: run it instead.
+  `*** Variables ***` section even then), an import keyword, or a Library or
+  Variables import its file's base does not have (a library may connect or start
+  processes while imported) is not dry-run without approval: run it instead.
 - A run (`start_run`) is the changing action `RUN`, approved by the user with
   the digest of the diff it shows, like an accept. It is an ordinary
   `ExecutionRun` of kind `workspace` whose directory is staged here, at
@@ -46,6 +47,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as Waiting
 from pathlib import Path, PurePosixPath
 
+from git import GitCommandError, Repo
 from roboscope import failure_digest
 from roboscope import run as harness_run
 from roboscope.masking import mask_values
@@ -65,10 +67,13 @@ CHANGED = (
     "The workspace changed since the run was proposed: propose the run again, so the user "
     "sees what runs. Nothing was run."
 )
-# Inline Python, or an import of the Remote library (it connects when imported).
-_UNCHECKED = re.compile(
-    r"\$\{\{|^[ \t]*(?:\.\.\.)?[ \t]*(?:builtin\.)?(?:import[ _]?)?library(?: {2,}|\t)[ \t]*remote\b",
-    re.IGNORECASE | re.MULTILINE,
+# In an added line: inline Python, or a keyword that imports at dry-run time.
+_UNCHECKED = re.compile(r"\$\{\{|import[ _]?(?:library|variables)", re.IGNORECASE)
+_PARSED = (".robot", ".resource", ".txt", ".tsv")  # what Robot Framework may read as tests
+UNCHECKED = (
+    "The change holds inline Python (${{ }}), an import keyword, or a Library or Variables "
+    "import its base does not have: a dry run would execute or import it without approval "
+    "(a library may connect while imported). Propose a run instead."
 )
 INSTRUCTIONS = (
     "Building and repairing tests: work in your workspace of the repository (its file "
@@ -116,6 +121,44 @@ def _target(work: Path, path: str | None) -> str:
     return rel.as_posix()
 
 
+def _imports(text: str) -> set[tuple[str, ...]]:
+    """The Library and Variables imports of a test or resource file, as written
+    (continuation lines joined)."""
+    from robot.api.parsing import get_model
+
+    out = set()
+    for section in get_model(text, data_only=True).sections:
+        for statement in getattr(section, "body", []):
+            if getattr(statement, "type", None) in ("LIBRARY", "VARIABLES"):
+                out.add(tuple(t.value for t in statement.data_tokens))
+    return out
+
+
+def _unchecked(home: Path) -> bool:
+    """Whether the workspace's change holds what a dry run would execute or import
+    without approval: an allow-list, the base's own imports, not a deny-list."""
+    text = workspace.diff(home)
+    added = [line[1:] for line in text.splitlines() if line.startswith("+")]
+    if any(_UNCHECKED.search(line) for line in added):
+        return True
+    meta = workspace._meta(home)
+    for rel in {line[6:] for line in text.splitlines() if line.startswith("+++ b/")}:
+        if not rel.lower().endswith(_PARSED):
+            continue
+        if meta["kind"] == "git":
+            try:
+                old = Repo(home / "work").git.show(f"{meta['base']}:{rel}")
+            except GitCommandError:
+                old = ""  # added
+        else:
+            base = home / "base" / rel
+            old = base.read_text(errors="replace") if base.is_file() else ""
+        new = (home / "work" / rel).read_text(errors="replace")
+        if not _imports(new) <= _imports(old + "\n"):
+            return True
+    return False
+
+
 def _open(db: Session, user: User, conversation_id: int, repo_id):
     """The repository (runner role), its environment, and the workspace's home."""
     repo = sessions._repo(db, user, repo_id)
@@ -130,14 +173,8 @@ def dry_run(
     `wait(work)` runs the blocking dry run (`work()`); default: on this thread."""
     repo, env_row, home = _open(db, user, conversation_id, repo_id)
     target = _target(home / "work", path)
-    added = "\n".join(
-        line[1:] for line in workspace.diff(home).splitlines() if line.startswith("+")
-    )
-    if _UNCHECKED.search(added):
-        raise ValueError(
-            "The change holds inline Python (${{ }}) or imports the Remote library, which a "
-            "dry run would execute or connect without approval. Propose a run instead."
-        )
+    if _unchecked(home):
+        raise ValueError(UNCHECKED)
     env = sessions._child_env(db, env_row.id)
     root = Path(settings.WORKSPACE_DIR)
     root.mkdir(parents=True, exist_ok=True)
