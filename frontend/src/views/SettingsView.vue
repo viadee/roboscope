@@ -62,6 +62,8 @@ const SETTING_DESC_IDS: Record<string, string> = {
   'features.executionDataDriver': 'execDataDriver',
   'features.assistant': 'assistant',
   'features.assistant.role': 'assistantRole',
+  'features.assistantWebhooks': 'assistantWebhooks',
+  'features.assistantWebhooks.role': 'assistantWebhooksRole',
   assistant_tokens_per_conversation: 'assistantTokensPerConversation',
   assistant_tokens_per_user_day: 'assistantTokensPerUserDay',
 }

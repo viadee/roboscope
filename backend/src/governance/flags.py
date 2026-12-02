@@ -42,6 +42,9 @@ FEATURE_FLAGS: dict[str, bool] = {
     # Chat-first (#89): the assistant sends content to a model provider, an
     # outbound destination the administrator opts into. Default OFF.
     "assistant": False,
+    # #108: webhook changes through the assistant send run data outside the
+    # instance; off until an administrator switches them on. Default OFF.
+    "assistantWebhooks": False,
 }
 
 SETTINGS_CATEGORY = "features"

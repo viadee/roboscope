@@ -132,7 +132,8 @@ def test_every_delete_is_irreversible_and_so_are_these_others():
     assert others == IRREVERSIBLE_NOT_DELETE
 
 
-def test_a_secret_field_is_never_an_actions_parameter(client, standin, admin_user):
+def test_a_secret_field_is_never_an_actions_parameter(client, standin, admin_user, monkeypatch):
+    monkeypatch.setenv("ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS", "true")  # else off (#108)
     out = ask(
         client,
         standin,

@@ -235,6 +235,20 @@ DEFAULT_SETTINGS = [
         "description": "Lowest role that may use the assistant (viewer, runner, editor, admin).",
     },
     {
+        "key": "features.assistantWebhooks",
+        "value": "false",
+        "value_type": "bool",
+        "category": "features",
+        "description": "Let the assistant propose creating, changing, deleting and testing webhooks. A webhook sends run data outside the instance.",
+    },
+    {
+        "key": "features.assistantWebhooks.role",
+        "value": "admin",
+        "value_type": "string",
+        "category": "features",
+        "description": "Lowest role that may change webhooks through the assistant (viewer, runner, editor, admin).",
+    },
+    {
         "key": "assistant_tokens_per_conversation",
         "value": "200000",
         "value_type": "int",

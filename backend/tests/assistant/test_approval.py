@@ -409,7 +409,8 @@ def test_the_model_cannot_execute_a_change_by_any_call(
     assert actions_of(client, admin_user, cid) == []
 
 
-def test_exactly_the_proposable_set_can_be_proposed(client, standin, admin_user):
+def test_exactly_the_proposable_set_can_be_proposed(client, standin, admin_user, monkeypatch):
+    monkeypatch.setenv("ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS", "true")  # else off (#108)
     changing = [n for n, c in actions.CLASSIFICATION.items() if c != actions.READ]
     standin.replies = [
         [act(str(i), "describe_action", name=n) for i, n in enumerate(changing)],

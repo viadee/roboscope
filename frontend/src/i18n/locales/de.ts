@@ -953,6 +953,8 @@ export default {
       execDataDriver: 'Aktiviert die dynamische Testgenerierung mit DataDriver aus einer CSV-Datenquelle.',
       assistant: 'Zeigt die Eingabe des Assistenten auf der Startseite. Was Benutzer eingeben, wird an den konfigurierten KI-Anbieter gesendet.',
       assistantRole: 'Niedrigste Rolle, die den Assistenten nutzen darf: viewer, runner, editor oder admin. Darunter ist die Eingabe ausgeblendet.',
+      assistantWebhooks: 'Erlaubt dem Assistenten, das Anlegen, Ändern, Löschen und Testen von Webhooks vorzuschlagen. Ein Webhook sendet Laufdaten aus der Instanz hinaus; jede Änderung braucht eine eigene Freigabe.',
+      assistantWebhooksRole: 'Niedrigste Rolle, die Webhooks über den Assistenten ändern darf: viewer, runner, editor oder admin (Standard: admin). Die Rolle der Webhook-Endpunkte selbst gilt weiterhin.',
       assistantTokensPerConversation: 'Token-Budget einer Unterhaltung mit dem Assistenten (0 = unbegrenzt).',
       assistantTokensPerUserDay: 'Token-Budget je Benutzer und Tag, gezählt in UTC (0 = unbegrenzt).',
     },

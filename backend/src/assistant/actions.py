@@ -20,8 +20,13 @@ import httpx
 
 from src.assistant import operations
 from src.assistant.tools import TOOLS, Tool, ToolContext
+from src.audit.service import log_audit
+from src.auth.constants import Role
 from src.auth.service import create_access_token
 from src.config import settings
+from src.governance.dependencies import _role_at_least
+from src.governance.flags import resolve_flag
+from src.settings.service import get_setting_value
 
 # The classes (how to classify a new endpoint: docs/TESTING.md, "The assistant's
 # action catalog"). Read the handler, not the name.
@@ -293,6 +298,57 @@ EXCLUDED_VIEWS = {
 UNAVAILABLE = "not available in the chat"
 
 
+# Webhook changes (#108): a webhook sends run data outside the instance, so the
+# chat offers them only while their flag is on (registered off) and to users at
+# or above their role floor (default administrator; a mistyped one too). The
+# endpoint's own floor applies underneath. Checked when proposed and again when
+# approved: the flag or the role may change in between.
+WEBHOOK_WRITES = {
+    name
+    for name, kind in CLASSIFICATION.items()
+    if kind in (CHANGE, IRREVERSIBLE) and name.split(" ", 1)[1].startswith("/webhooks/hooks")
+}
+WEBHOOK_FLAG = "assistantWebhooks"
+WEBHOOK_ROLE_KEY = "features.assistantWebhooks.role"
+WEBHOOK_VIEW = "/settings"  # its webhooks tab
+WEBHOOKS_OFF = "webhook changes are switched off for the chat"
+
+
+def webhooks_on(db) -> bool:
+    return resolve_flag(db, WEBHOOK_FLAG).value
+
+
+def gate(ctx: ToolContext, name: str, audit: bool = False) -> None:
+    """Refuse a webhook change this user may not have in the chat now, with the
+    view to open (`unavailable`'s shape). `audit`: a refused proposal below the
+    floor is logged here (the middleware never sees it); a refused approval is
+    logged by `approval._record`."""
+    if name not in WEBHOOK_WRITES:
+        return
+    if not webhooks_on(ctx.db):
+        raise ValueError(f"{name} is {UNAVAILABLE} ({WEBHOOKS_OFF}); open {WEBHOOK_VIEW}")
+    try:
+        floor = Role(get_setting_value(ctx.db, WEBHOOK_ROLE_KEY) or Role.ADMIN)
+    except ValueError:
+        floor = Role.ADMIN  # a mistyped floor closes, never opens
+    if _role_at_least(ctx.user, floor):
+        return
+    why = (
+        f"{name} is {UNAVAILABLE} (webhook changes in the chat need the role {floor.value} "
+        f"or higher; yours is {ctx.user.role}); open {WEBHOOK_VIEW}"
+    )
+    if audit:
+        log_audit(  # committed with the turn's step
+            ctx.db,
+            user_id=ctx.user.id,
+            username=ctx.user.username,
+            action="blocked",
+            resource_type="assistant_action",
+            detail={"conversation_id": ctx.conversation.id, "action": name, "outcome": why},
+        )
+    raise ValueError(why)
+
+
 def excluded_area(path: str) -> str | None:
     return next((a for a in EXCLUDED_AREAS if path == a or path.startswith(a + "/")), None)
 
@@ -384,9 +440,15 @@ def find_action(args: dict, ctx: ToolContext) -> str:
         if score := sum(w in text for w in words):  # ties: the shorter, more general first
             hits.append((-score, len(name), name, summary))
 
+    off = not webhooks_on(ctx.db)
     for name, action in catalog().items():
+        if off and name in WEBHOOK_WRITES:
+            continue
         tags = " ".join(action["op"].get("tags", []))
         match(name, f"{tags} {_summary(action)}", _summary(action))
+    if off:
+        reason = "creating, changing, deleting or testing a webhook"
+        match("/webhooks/hooks", reason, f"{WEBHOOKS_OFF}; {UNAVAILABLE}; open {WEBHOOK_VIEW}")
     # What the chat may not do, with the view to open instead (spec stories 23, 49).
     for area, (reason, view) in EXCLUDED_AREAS.items():
         if view:
@@ -472,6 +534,7 @@ def labels(name: str) -> tuple[str, dict[str, str]]:
 
 def describe_action(args: dict, ctx: ToolContext) -> str:
     action = _action(str(args.get("name", "")))
+    gate(ctx, f"{action['method']} {action['path']}")
     lines = [f"{action['method']} {action['path']}: {_summary(action)}"[: LINE_CHARS * 2]]
     kind = CLASSIFICATION[f"{action['method']} {action['path']}"]
     if kind == IRREVERSIBLE:
@@ -606,6 +669,7 @@ def _request(
 def call_action(args: dict, ctx: ToolContext) -> str:
     name = str(args.get("name", "")).strip()
     _action(name)  # an unknown name is refused before anything else
+    gate(ctx, name, audit=True)
     values = args.get("params") or {}
     if not isinstance(values, dict):
         raise ValueError("params must be an object of parameter names and values")
@@ -627,6 +691,7 @@ def execute(
     values that masking leaves as they are: what a later step of a plan may
     take (`approval`), taken from the response, never from the masked text."""
     action = _action(name)
+    gate(ctx, name)  # again at approval: the flag or the role may have changed
     url, query, body = _prepare(action, values)
     r = _request(ctx, action["method"], url, query, body)
     try:

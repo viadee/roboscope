@@ -953,6 +953,8 @@ export default {
       execDataDriver: 'Active la génération dynamique de tests DataDriver à partir d’une source de données CSV.',
       assistant: 'Affiche la saisie de l\'assistant sur la page d\'accueil. Ce que les utilisateurs saisissent est envoyé au fournisseur d\'IA configuré.',
       assistantRole: 'Rôle minimal autorisé à utiliser l\'assistant : viewer, runner, editor ou admin. En dessous, la saisie est masquée.',
+      assistantWebhooks: 'Permet à l\'assistant de proposer la création, la modification, la suppression et le test de webhooks. Un webhook envoie des données d\'exécution hors de l\'instance ; chaque modification exige sa propre approbation.',
+      assistantWebhooksRole: 'Rôle minimal autorisé à modifier des webhooks via l\'assistant : viewer, runner, editor ou admin (admin par défaut). Le rôle propre aux points d\'accès des webhooks s\'applique toujours.',
       assistantTokensPerConversation: 'Budget de jetons d\'une conversation avec l\'assistant (0 = sans limite).',
       assistantTokensPerUserDay: 'Budget de jetons par utilisateur et par jour, compté en UTC (0 = sans limite).',
     },

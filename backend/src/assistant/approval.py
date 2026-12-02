@@ -167,6 +167,7 @@ def propose_plan(args: dict, ctx: ToolContext) -> str:
         if not isinstance(values, dict):
             raise ValueError(f"step {i}: params must be an object of parameter names and values")
         try:
+            actions.gate(ctx, name, audit=True)
             check(name, values, i)
         except ValueError as e:
             raise ValueError(f"step {i}: {e}") from e

@@ -953,6 +953,8 @@ export default {
       execDataDriver: 'Enable DataDriver dynamic test generation from a CSV data source.',
       assistant: 'Show the assistant\'s prompt on the start page. It sends what users type to the configured AI provider.',
       assistantRole: 'Lowest role that may use the assistant: viewer, runner, editor or admin. Below it the prompt is hidden.',
+      assistantWebhooks: 'Let the assistant propose creating, changing, deleting and testing webhooks. A webhook sends run data outside the instance; each change needs its own approval.',
+      assistantWebhooksRole: 'Lowest role that may change webhooks through the assistant: viewer, runner, editor or admin (default admin). The webhook endpoints\' own role still applies.',
       assistantTokensPerConversation: 'Token budget of one assistant conversation (0 = no limit).',
       assistantTokensPerUserDay: 'Token budget per user and day, counted in UTC (0 = no limit).',
     },
