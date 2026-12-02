@@ -8,7 +8,7 @@ so nobody has to remember a decorator.
 |------|------------------|-------------------|---------------|
 | **Unit** — no DB, no app, no real subprocess, no network | auto-mark `unit` (≈1200 tests) | pure-TS specs in `src/tests/{utils,types,i18n}` + the `robotTextIO` / `flowConverter` specs | `make test-unit`, mutation-tested |
 | **Integration** — real DB/app, real subprocess, real git | auto-mark `db` (TestClient + in-memory SQLite, ≈1200 tests); explicit `slow` (real subprocess / venv / git in `tmp_path`, ≈90 tests); explicit `integration` (real Playwright Chromium, ≈40 tests, opt-in) | component specs mounting Vue (`@vue/test-utils`, 28 files) + pinia store specs | `make test-backend-db`, `make test-backend-slow`, `make test-backend-integration`, `make test-frontend` |
-| **E2E** — real backend + Vite dev server + Chromium | — | — | `e2e/` (Playwright, 66 specs, 1 worker), `make test-e2e`, `.github/workflows/e2e.yml` |
+| **E2E** — real backend + Vite dev server + Chromium | — | — | `e2e/` (Playwright, 71 specs, 1 worker), `make test-e2e`, `.github/workflows/e2e.yml` |
 
 The `roboscope` CLI (`cli/`, its own distribution) is integration tier: most of its tests run
 the installed `roboscope` command as a subprocess and assert on output and exit code. The

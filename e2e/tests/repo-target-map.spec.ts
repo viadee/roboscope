@@ -10,6 +10,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { API, loginViaApi } from '../helpers';
 import { adminToken, bearer } from '../fixtures/scripted-model';
 
+test.describe.configure({ mode: 'serial' }); // the second test reads the map the first wrote
+
 let token: string;
 let repo: { id: number; name: string; dir: string };
 

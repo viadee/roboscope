@@ -58,9 +58,7 @@ none of them on keeps working as before, except for the changes marked
 - **Target map form** (#111): a **Target map** button on each repository edits
   `targets.toml` in a form; `GET` and `PUT /api/v1/repos/{repo_id}/targets`
   validate it with the harness's loader and refuse an invalid map with the reason.
-- **Test building in the chat** (#112, #113, #114, flag `assistantTestBuilding`,
-  off by default, role floor `features.assistantTestBuilding.role` default
-  editor): the assistant writes in a workspace of its own per conversation and
+- **Test building in the chat** (#112, #113, #114): the assistant writes in a workspace of its own per conversation and
   repository (a git worktree on `assistant/c<id>`, or a copy of a local folder),
   shows the diff as a building block, and the user accepts it with an approval
   (editor role). It looks at the application in a headless session on the server
@@ -68,7 +66,10 @@ none of them on keeps working as before, except for the changes marked
   observations show a screenshot to the user (never sent to the model). It dry
   runs what it wrote without asking and runs it after an approval that shows the
   diff; the run's end continues the conversation. It repairs a failed test the
-  same way, starting from the failure digest. Settings `assistant_sessions_max`
+  same way, starting from the failure digest. The workspace tools come with the
+  Assistant; sessions, dry runs and runs need the flag `assistantTestBuilding`
+  (off by default, role floor `features.assistantTestBuilding.role`, default
+  editor). Settings `assistant_sessions_max`
   (3) and `assistant_session_idle_minutes` (15); sessions left by a stopped server
   are cleaned up at the next start. New tiles "Build a test" and "Repair the last
   failed run".
@@ -139,7 +140,7 @@ none of them on keeps working as before, except for the changes marked
 
 ### Security
 
-The first eight are also on the hotfix branch `fix/security-hotfix`.
+The first seven are also on the hotfix branch `fix/security-hotfix`.
 
 - **Explorer writes need the editor role on the repository**: creating, saving,
   renaming and deleting a file depended only on a login, so a viewer or runner
@@ -158,8 +159,9 @@ The first eight are also on the hotfix branch `fix/security-hotfix`.
   runner-scoped token once was stored as runner.
 - **The old accept job could not write a generated file into `.git`** (the job is
   removed with the generation in this release).
-- **An API token cannot drive the chat**: every assistant endpoint answers a
-  caller authenticated by API token with 403.
+- **An API token cannot drive the chat**: every `/assistant` endpoint answers a
+  caller authenticated by API token with 403 (the extension's
+  `/browser-sessions` endpoints take the user's token on purpose).
 - **Secrets never reach the model**: content is masked with every secret the
   instance holds (environment secrets, webhook signing secrets, provider keys,
   hosting tokens, credentials in URLs) before it is sent or stored; content from

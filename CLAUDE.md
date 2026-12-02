@@ -52,7 +52,7 @@ Web-based Robot Framework test management (Git, GUI execution, reports, environm
 
 ## Release
 
-`.github/workflows/build.yml` is the only pipeline that builds the app's distributions; the CLI `robotframework-roboscope` goes to PyPI separately through `cli-publish.yml` on a tag `cli-v*` (trusted publishing, version must equal `cli/pyproject.toml`; see the playbook). **Landmine: it triggers on `push: branches:[main]` and `workflow_dispatch` only — a tag push does NOT trigger it** (so tag after the main-push build finishes, then `gh release create/upload` from that run's artifacts; they expire in 7 days). Full publish procedure + failure modes live in the canonical playbook: `.claude/skills/release-publish/SKILL.md`.
+`.github/workflows/build.yml` is the only pipeline that builds the app's distributions; the CLI `robotframework-roboscope` goes to PyPI separately through `cli-publish.yml` on a tag `cli-v*` (trusted publishing, version must equal `cli/pyproject.toml`; see the playbook). **Landmine: `build.yml` triggers on `push: branches:[main]` and `workflow_dispatch` only — a tag push does NOT trigger it** (so tag after the main-push build finishes, then `gh release create/upload` from that run's artifacts; they expire in 7 days). Full publish procedure + failure modes live in the canonical playbook: `.claude/skills/release-publish/SKILL.md`.
 
 ## Roadmap (open phases — not in code)
 
