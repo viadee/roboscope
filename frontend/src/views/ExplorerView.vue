@@ -483,6 +483,9 @@ function initEditor() {
   })
 }
 
+// Role can resolve after a file is open (#104): rebuild CodeMirror with the new read-only state.
+watch(canEdit, () => { if (editorView.value) initEditor() })
+
 function onEditorContentUpdate(content: string) {
   if (!canEdit.value) return
   editorContent.value = content

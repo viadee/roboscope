@@ -388,6 +388,9 @@ function initCodeEditor() {
   codeEditorView.value = new EditorView({ state, parent: codeEditorContainer.value })
 }
 
+// Role can resolve after the code view exists (#104): rebuild with the new read-only state.
+watch(() => props.readOnly, () => { if (codeEditorView.value) initCodeEditor() })
+
 function destroyCodeEditor() {
   if (codeEditorView.value) { codeEditorView.value.destroy(); codeEditorView.value = null }
 }
@@ -730,7 +733,8 @@ function cancelLibraryInstall(): void {
  * the install dialog asking whether to pip-install it.
  */
 async function onLibrariesChanged(addedLibrary?: string): Promise<void> {
-  if (props.repoId == null) return
+  // #104 — never offer a package install to a viewer/runner.
+  if (props.repoId == null || props.readOnly) return
   try {
     await _explorerStore.refreshKeywords(props.repoId)
   } catch {

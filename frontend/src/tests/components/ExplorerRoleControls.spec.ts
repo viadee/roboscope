@@ -63,17 +63,18 @@ vi.mock('@/api/execution.api', () => ({ createRun: vi.fn() }))
 import ExplorerView from '@/views/ExplorerView.vue'
 import RobotEditor from '@/components/editor/RobotEditor.vue'
 import ReadOnlyBanner from '@/components/editor/ReadOnlyBanner.vue'
+import SpecEditor from '@/components/ai/SpecEditor.vue'
 
 const t = en.explorer as any
 const WRITE_TITLES = [t.newFile, t.newFileHere, t.rename, (en.common as any).delete]
 
-async function mountAs(globalRole: Role, repoRole: Role) {
+async function mountAs(globalRole: Role, repoRole: Role, file: object = ROBOT_FILE) {
   const auth = useAuthStore()
   auth.user = {
     id: 1, email: 'u@x', username: 'u', role: globalRole, is_active: true,
     created_at: '', last_login_at: null, effective_roles_by_repo: { '1': repoRole },
   }
-  explorer.selectedFile = { ...ROBOT_FILE }
+  explorer.selectedFile = { ...file }
   const w = shallowMount(ExplorerView, {
     global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] },
   })
@@ -119,5 +120,11 @@ describe('Explorer write controls follow the repository role (#104)', () => {
     editor.vm.$emit('save', 'changed')
     await flushPromises()
     expect(explorer.saveFile).toHaveBeenCalledWith(1, 'tests/a.robot', 'changed')
+  })
+
+  it('the .roboscope spec editor follows the same role', async () => {
+    const spec = { ...ROBOT_FILE, path: 'tests/a.roboscope', name: 'a.roboscope', extension: '.roboscope' }
+    expect((await mountAs('editor', 'viewer', spec)).findComponent(SpecEditor).props('readOnly')).toBe(true)
+    expect((await mountAs('viewer', 'editor', spec)).findComponent(SpecEditor).props('readOnly')).toBe(false)
   })
 })

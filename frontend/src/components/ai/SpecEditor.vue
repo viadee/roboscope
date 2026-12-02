@@ -695,6 +695,9 @@ function initYamlEditor() {
   })
 }
 
+// Role can resolve after the YAML view exists (#104): rebuild with the new read-only state.
+watch(() => props.readOnly, () => { if (yamlEditorView.value) initYamlEditor() })
+
 function destroyYamlEditor() {
   if (yamlEditorView.value) {
     yamlEditorView.value.destroy()
