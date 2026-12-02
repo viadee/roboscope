@@ -20,7 +20,8 @@ import GenerateModal from '@/components/ai/GenerateModal.vue'
 import SpecEditor from '@/components/ai/SpecEditor.vue'
 import RobotEditor from '@/components/editor/RobotEditor.vue'
 import PublishModal from '@/components/repos/PublishModal.vue'
-import { useAuthStore } from '@/stores/auth.store'
+import { useCanEdit } from '@/composables/useCanEdit'
+import ReadOnlyBanner from '@/components/editor/ReadOnlyBanner.vue'
 import { useRepoStatusStore } from '@/stores/repoStatus.store'
 import type { TreeNode } from '@/types/domain.types'
 
@@ -38,7 +39,6 @@ const router = useRouter()
 const explorer = useExplorerStore()
 const repos = useReposStore()
 const envs = useEnvironmentsStore()
-const auth = useAuthStore()
 const toast = useToast()
 const { t } = useI18n()
 
@@ -50,6 +50,8 @@ const isDirty = ref(false)
 const saving = ref(false)
 const editorContainer = ref<HTMLElement | null>(null)
 const editorView = shallowRef<EditorView | null>(null)
+// #104 — write controls follow the effective role on THIS repo (backend 403s below EDITOR).
+const { canEdit, role } = useCanEdit(computed(() => selectedRepoId.value))
 
 // Dialogs
 const showCreateDialog = ref(false)
@@ -457,6 +459,8 @@ function initEditor() {
       keymap.of([...defaultKeymap, ...historyKeymap]),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       getLanguageExtension(),
+      EditorState.readOnly.of(!canEdit.value),
+      EditorView.editable.of(canEdit.value),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           editorContent.value = update.state.doc.toString()
@@ -480,6 +484,7 @@ function initEditor() {
 }
 
 function onEditorContentUpdate(content: string) {
+  if (!canEdit.value) return
   editorContent.value = content
   if (!ignoreContentUpdates.value) {
     isDirty.value = content !== explorer.selectedFile?.content
@@ -499,7 +504,7 @@ const robotEditorRef = ref<{
 } | null>(null)
 
 async function handleSave() {
-  if (!selectedRepoId.value || !explorer.selectedFile || !isDirty.value) return
+  if (!canEdit.value || !selectedRepoId.value || !explorer.selectedFile || !isDirty.value) return
   saving.value = true
   try {
     // Persist the recording sidecar first (cheap; usually a no-op).
@@ -948,7 +953,7 @@ const flatNodes = computed(() => {
             <button v-if="isLocalhost" class="icon-btn" @click="handleOpenRootFolder" :title="t('explorer.openRootFolder')">📂</button>
             <button class="icon-btn" @click="expandAll" :title="t('explorer.expandAll')">⊞</button>
             <button class="icon-btn" @click="collapseAll" :title="t('explorer.collapseAll')">⊟</button>
-            <button class="icon-btn" @click="openCreateDialog()" :title="t('explorer.newFile')">+</button>
+            <button v-if="canEdit" class="icon-btn" @click="openCreateDialog()" :title="t('explorer.newFile')">+</button>
           </div>
         </div>
         <!-- Story REPO-1: dirty-state badge → opens the publish modal.
@@ -956,7 +961,7 @@ const flatNodes = computed(() => {
              label "n Änderungen speichern" doesn't push the icon
              buttons (📂 ⊞ ⊟ +) out of view in narrow tree-panels. -->
         <button
-          v-if="dirtyCount > 0"
+          v-if="canEdit && dirtyCount > 0"
           class="repo-save-btn repo-save-btn--row"
           data-testid="repo-save-btn"
           :title="t('repos.publish.badgeTitle', { n: dirtyCount })"
@@ -985,13 +990,13 @@ const flatNodes = computed(() => {
             <!-- Action buttons on hover -->
             <span class="node-actions" @click.stop>
               <button
-                v-if="node.type === 'file' && node.extension === '.roboscope'"
+                v-if="canEdit && node.type === 'file' && node.extension === '.roboscope'"
                 class="node-action-btn ai"
                 @click="handleGenerate(node)"
                 :title="t('ai.generateRobot')"
               >⚡</button>
               <button
-                v-if="node.type === 'file' && node.extension === '.robot'"
+                v-if="canEdit && node.type === 'file' && node.extension === '.robot'"
                 class="node-action-btn ai"
                 @click="handleExtractSpec(node)"
                 :title="t('ai.extractSpec')"
@@ -1009,19 +1014,19 @@ const flatNodes = computed(() => {
                 :title="t('explorer.openInFileBrowser')"
               >📂</button>
               <button
-                v-if="node.type === 'directory'"
+                v-if="canEdit && node.type === 'directory'"
                 class="node-action-btn"
                 @click="openCreateDialog(node)"
                 :title="t('explorer.newFileHere')"
               >+</button>
-              <button class="node-action-btn" @click="openRenameDialog(node)" :title="t('explorer.rename')">✏️</button>
+              <button v-if="canEdit" class="node-action-btn" @click="openRenameDialog(node)" :title="t('explorer.rename')">✏️</button>
               <button
                 v-if="node.type === 'file'"
                 class="node-action-btn"
                 @click="handleOpenInEditor(node)"
                 :title="t('explorer.openInEditor')"
               >↗</button>
-              <button class="node-action-btn danger" @click="openDeleteConfirm(node)" :title="t('common.delete')">🗑</button>
+              <button v-if="canEdit" class="node-action-btn danger" @click="openDeleteConfirm(node)" :title="t('common.delete')">🗑</button>
             </span>
           </div>
         </div>
@@ -1074,7 +1079,7 @@ const flatNodes = computed(() => {
             <div class="preview-header-actions">
               <span v-if="isDirty" class="unsaved-badge">{{ t('explorer.unsaved') }}</span>
               <BaseButton
-                v-if="isEditable && isDirty"
+                v-if="canEdit && isEditable && isDirty"
                 size="sm"
                 @click="handleSave"
                 :disabled="saving"
@@ -1082,7 +1087,7 @@ const flatNodes = computed(() => {
                 {{ saving ? t('explorer.saving') : t('common.save') }}
               </BaseButton>
               <button
-                v-if="isRoboscope || isRobot"
+                v-if="canEdit && (isRoboscope || isRobot)"
                 class="action-btn ai-btn"
                 @click="handleGenerateFromEditor"
                 :title="isRoboscope ? t('ai.generateRobot') : t('ai.extractSpec')"
@@ -1095,7 +1100,7 @@ const flatNodes = computed(() => {
                 :title="t('explorer.runRobot')"
               >▶ {{ t('explorer.run') }}</button>
               <button
-                v-if="auth.hasMinRole('editor')"
+                v-if="canEdit"
                 class="action-btn record-btn"
                 @click="handleRecordV2"
                 :disabled="!selectedRepoId"
@@ -1103,6 +1108,7 @@ const flatNodes = computed(() => {
               >⏺ {{ t('explorer.recorderV2') }}</button>
             </div>
           </div>
+          <ReadOnlyBanner :role="role" />
           <!-- Binary file placeholder -->
           <div v-if="isBinary && !editorContent" class="binary-placeholder">
             <p class="binary-label">{{ t('explorer.binaryFile') }}</p>
@@ -1134,6 +1140,7 @@ const flatNodes = computed(() => {
             :content="editorContent"
             :file-path="explorer.selectedFile.path"
             :repo-id="selectedRepoId ?? undefined"
+            :read-only="!canEdit"
             @save="handleSave"
             @update:content="onEditorContentUpdate($event)"
           />
@@ -1144,6 +1151,7 @@ const flatNodes = computed(() => {
             :content="editorContent"
             :file-path="explorer.selectedFile.path"
             :repo-id="selectedRepoId ?? undefined"
+            :read-only="!canEdit"
             @save="handleSave"
             @update:content="onEditorContentUpdate($event)"
           />
