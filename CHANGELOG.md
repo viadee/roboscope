@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.2] - 2026-12-02
+
+### Security
+
+- **Repository folders stay inside the workspace**: a repository name can no longer place or
+  delete a folder outside the workspace, and a new Git repository never clones over another
+  repository's folder.
+- **Explorer path guard**: the guard compared string prefixes, which let a repository reach
+  its sibling folders. It now compares resolved paths.
+- **`.git` is off limits in the explorer**: the folder can neither be read nor written, the
+  tree does not list it, and the AI accept job cannot write a generated file into it.
+- **Writing a file needs EDITOR on the repository**, not only the global role.
+- **Scoped API tokens**: a request with a scoped token no longer demotes its owner's role in
+  the database.
+
 ## [0.16.1] - 2026-10-28
 
 ### Security
