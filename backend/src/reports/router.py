@@ -26,6 +26,7 @@ from src.auth.models import User
 from src.auth.service import decode_token, get_user_by_id
 from src.config import settings
 from src.database import get_db
+from src.execution.masking import Masker, mask_bytes, mask_json, run_masker
 from src.rate_limit import limiter
 from src.reports.models import Report, TestResult
 from src.reports.parser import parse_output_xml, parse_output_xml_deep
@@ -101,6 +102,15 @@ def _authenticate_flexible(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",
         ) from None
+
+
+def _masker(db: Session, report: Report) -> Masker:
+    """#107: masks the secret values of the report's run's environment on the way out
+    (a report stored before masking, or before a variable was marked secret)."""
+    from src.execution.models import ExecutionRun
+
+    run = db.get(ExecutionRun, report.execution_run_id) if report.execution_run_id else None
+    return run_masker(db, run.environment_id if run else None)
 
 
 @router.get("", response_model=list[ReportResponse])
@@ -218,7 +228,7 @@ def upload_archive(
             resolved_base = extract_dir.resolve()
             for member in zf.namelist():
                 member_path = (extract_dir / member).resolve()
-                if not str(member_path).startswith(str(resolved_base)):
+                if not member_path.is_relative_to(resolved_base):
                     shutil.rmtree(extract_dir, ignore_errors=True)
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
@@ -393,11 +403,12 @@ def get_report_detail(
         ).scalar_one_or_none()
         diagnostic = detect_report_diagnostic(run, results)
 
-    return ReportDetailResponse(
+    detail = ReportDetailResponse(
         report=ReportResponse.model_validate(report),
         test_results=[TestResultResponse.model_validate(r) for r in results],
         diagnostic=diagnostic,
     )
+    return mask_json(detail.model_dump(mode="json"), _masker(db, report))
 
 
 @router.get("/{report_id}/html")
@@ -532,7 +543,8 @@ def get_report_asset(
         try:
             html_content = requested_path.read_text(encoding="utf-8", errors="replace")
         except OSError:
-            return FileResponse(str(requested_path), media_type=media_type)
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"File not found: {file_path}") from None
+        html_content = _masker(db, report)(html_content)
         fresh_token = mint_asset_token(report_id)
         base_tag = f'<base href="/api/v1/reports/{report_id}/assets/?at={fresh_token}">'
         # Robot's report.html uses fragment-only links like
@@ -565,7 +577,11 @@ def get_report_asset(
             html_content = injected + html_content
         return Response(content=html_content, media_type="text/html")
 
-    return FileResponse(str(requested_path), media_type=media_type)
+    if media_type.startswith(("image/", "video/")):
+        return FileResponse(str(requested_path), media_type=media_type)
+    return Response(
+        content=mask_bytes(requested_path.read_bytes(), _masker(db, report)), media_type=media_type
+    )
 
 
 @router.get("/{report_id}/zip")
@@ -595,12 +611,13 @@ def get_report_zip(
         )
 
     # Create in-memory ZIP
+    mask = _masker(db, report)
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         for file_path in output_dir.rglob("*"):
             if file_path.is_file():
-                arcname = file_path.relative_to(output_dir)
-                zf.write(file_path, arcname)
+                arcname = str(file_path.relative_to(output_dir))
+                zf.writestr(arcname, mask_bytes(file_path.read_bytes(), mask))
 
     zip_buffer.seek(0)
     zip_filename = f"report_{report_id}.zip"
@@ -645,7 +662,7 @@ def get_report_xml_data(
             detail=f"Failed to parse output.xml: {e}",
         ) from e
 
-    return data
+    return mask_json(data, _masker(db, report))
 
 
 @router.get("/{report_id}/tests", response_model=list[TestResultResponse])
@@ -664,7 +681,11 @@ def get_report_tests(
     if status_filter:
         results = [r for r in results if r.status == status_filter.upper()]
 
-    return [TestResultResponse.model_validate(r) for r in results]
+    mask = _masker(db, report)
+    return [
+        mask_json(TestResultResponse.model_validate(r).model_dump(mode="json"), mask)
+        for r in results
+    ]
 
 
 _EXPORT_COLUMNS = (
@@ -707,15 +728,18 @@ def export_report_results(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return Response(
-            content=body,
+            content=mask_bytes(body, _masker(db, report)),
             media_type="application/xml",
             headers={"Content-Disposition": f'attachment; filename="report_{report_id}_xunit.xml"'},
         )
 
-    rows = [
-        TestResultResponse.model_validate(r).model_dump(mode="json")
-        for r in get_test_results(db, report_id)
-    ]
+    rows = mask_json(
+        [
+            TestResultResponse.model_validate(r).model_dump(mode="json")
+            for r in get_test_results(db, report_id)
+        ],
+        _masker(db, report),
+    )
     filename = f"report_{report_id}_results.{format}"
     headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
 
