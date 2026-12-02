@@ -81,6 +81,11 @@ CLASSIFICATION = {
     "POST /repos/{repo_id}/publish": IRREVERSIBLE,  # commit and push to the remote
     "GET /repos/{repo_id}/branches": READ,
     "POST /repos/{repo_id}/checkout": CHANGE,  # git checkout keeps local changes or refuses
+    "GET /repos/{repo_id}/targets": READ,
+    # Replaces targets.toml in the working copy, validated by the harness loader.
+    # The map is the allow-list of the guards for sessions and runs, so widening
+    # it is approved on its own and never as one step of a plan.
+    "PUT /repos/{repo_id}/targets": IRREVERSIBLE,
     # Explorer
     "GET /explorer/{repo_id}/tree": READ,
     "GET /explorer/{repo_id}/file": READ,

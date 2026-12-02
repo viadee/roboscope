@@ -2,9 +2,16 @@
 
 import re
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 
 def derive_repo_name_from_git_url(git_url: str) -> str:
@@ -253,3 +260,37 @@ class ProjectMemberResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# --- Target map (#111): the fields of `roboscope.targets.FIELDS`; secrets are names ---
+
+TargetName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
+SecretName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
+
+
+class Target(BaseModel):
+    """One target. `secrets` holds NAMES of environment variables, never values."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    technology: str | None = Field(None, description="web, database, api, ...")
+    access: str | None = Field(None, description="The agreed access approach")
+    library: str | None = Field(None, description="The Robot Framework library used")
+    addresses: list[str] = Field(
+        [], description="The only addresses a session may touch: host, host:port, URL, file:PATH"
+    )
+    secrets: list[SecretName] = Field(
+        [], description="NAMES of environment variables holding its secrets, never values"
+    )
+    writes: bool = Field(False, description="A database target may take writing statements")
+
+
+class TargetMapUpdate(BaseModel):
+    targets: dict[TargetName, Target] = Field(
+        description="The whole map by target name (letters, digits, _ and -)"
+    )
+
+
+class TargetMapResponse(BaseModel):
+    exists: bool = Field(description="Whether the repository has a target map (targets.toml)")
+    targets: dict[str, dict] = {}
