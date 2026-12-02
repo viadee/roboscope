@@ -2279,6 +2279,7 @@ export default {
     recent: 'Letzte Unterhaltungen',
     newConversation: 'Neue Unterhaltung',
     untitled: 'Unbenannte Unterhaltung',
+    missing: 'Diese Unterhaltung gibt es nicht, oder sie gehört nicht Ihnen.',
     examples: 'Zum Beispiel',
     tiles: {
       lastRunFailed: 'Warum ist der letzte Lauf fehlgeschlagen?',

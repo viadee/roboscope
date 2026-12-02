@@ -2081,6 +2081,7 @@ const overrides: Dict = {
     recent: '最近的对话',
     newConversation: '新对话',
     untitled: '未命名对话',
+    missing: '此对话不存在或不属于您。',
     examples: '例如',
     tiles: {
       lastRunFailed: '上一次运行为什么失败？',

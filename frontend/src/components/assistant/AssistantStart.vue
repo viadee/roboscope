@@ -5,12 +5,14 @@
  */
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { useAssistant } from '@/composables/useAssistant'
 import { useToast } from '@/composables/useToast'
 
 const { t } = useI18n()
+const router = useRouter()
 const toast = useToast()
-const { conversations, current, busy, draft, open, startNew, rename, remove } = useAssistant()
+const { conversations, busy, draft, rename, remove } = useAssistant()
 
 // Curated examples of wishes the reading chat (C1) and the changing actions
 // (C2) cover: runs and reports, projects, environments, starting a run.
@@ -78,11 +80,6 @@ async function confirmRemove(id: number, name: string) {
     <template v-if="conversations.length">
       <h2 class="assistant-start__title">{{ t('assistant.recent') }}</h2>
       <ul class="assistant-start__recent" data-testid="assistant-recent">
-        <li v-if="current">
-          <button type="button" class="assistant-start__link" :disabled="busy" @click="startNew">
-            {{ t('assistant.newConversation') }}
-          </button>
-        </li>
         <li v-for="c in conversations" :key="c.id" class="assistant-start__row">
           <template v-if="renaming === c.id">
             <label :for="`conversation-title-${c.id}`" class="sr-only">{{ t('assistant.renameLabel') }}</label>
@@ -102,9 +99,8 @@ async function confirmRemove(id: number, name: string) {
             type="button"
             class="assistant-start__link"
             :disabled="busy"
-            :aria-current="current?.id === c.id ? 'true' : undefined"
             :data-testid="`conversation-open-${c.id}`"
-            @click="open(c.id)"
+            @click="router.push({ name: 'assistant-conversation', params: { id: c.id } })"
           >{{ c.title || t('assistant.untitled') }}</button>
           <button
             :id="`conversation-rename-${c.id}`"
@@ -202,9 +198,6 @@ async function confirmRemove(id: number, name: string) {
 .assistant-start__link {
   color: var(--color-primary, #2D63B0);
   text-align: left;
-}
-.assistant-start__link[aria-current='true'] {
-  font-weight: 700;
 }
 .assistant-start__action {
   font-size: 12px;
