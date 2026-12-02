@@ -58,6 +58,7 @@ const NAMES: Record<string, string> = {
   'POST /explorer/{repo_id}/file': 'createFile',
   'PUT /explorer/{repo_id}/file': 'saveFile',
   'DELETE /explorer/{repo_id}/file': 'deleteFile',
+  'PUT /repos/{repo_id}/targets': 'replaceTargetMap',
   [ACCEPT_WORKSPACE]: 'acceptWorkspace',
 }
 

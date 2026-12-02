@@ -163,3 +163,29 @@ export async function getFileDiff(id: number, path: string): Promise<FileDiff> {
   const response = await apiClient.get<FileDiff>(`/repos/${id}/diff`, { params: { path } })
   return response.data
 }
+
+/** One target of the target map (`targets.toml`). `secrets` are environment
+ *  variable NAMES, never values. */
+export interface Target {
+  technology?: string
+  access?: string
+  library?: string
+  addresses?: string[]
+  secrets?: string[]
+  writes?: boolean
+}
+
+export interface TargetMap {
+  exists: boolean
+  targets: Record<string, Target>
+}
+
+export async function getTargetMap(id: number): Promise<TargetMap> {
+  const response = await apiClient.get<TargetMap>(`/repos/${id}/targets`)
+  return response.data
+}
+
+export async function replaceTargetMap(id: number, targets: Record<string, Target>): Promise<TargetMap> {
+  const response = await apiClient.put<TargetMap>(`/repos/${id}/targets`, { targets })
+  return response.data
+}
