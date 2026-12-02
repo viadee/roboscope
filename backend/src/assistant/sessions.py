@@ -73,6 +73,7 @@ START = "POST /sessions/{conversation_id}/{repo_id}"
 ROOT = ".assistant-sessions"  # a leading dot: no repository can be named so
 NAME = "chat"  # the harness's name of the session, inside its own state directory
 REPO_ROLE = Role.RUNNER  # on the repository: a session runs keywords like a run does
+BROWSER = "src.assistant.browser"  # the engine of a session in the user's browser (#116)
 
 NO_SESSION = (
     "There is no session in this conversation. Propose one with propose_session_start; "
@@ -209,17 +210,21 @@ def state(db: Session, conversation_id: int) -> dict | None:
         "environment_id": row.environment_id,
         "target": row.target,
         "used_at": row.used_at,
+        **(_engine(BROWSER).describe(row.handle) if row.engine == BROWSER else {}),
     }
 
 
-def start(db: Session, conversation_id: int, repo: Repository, target: str) -> dict:
+def start(
+    db: Session, conversation_id: int, repo: Repository, target: str, runs_in: str = "server"
+) -> dict:
     """Start the conversation's session against `target` of the repository's map;
-    its `state`. ValueError with the reason when it may not start."""
+    its `state`. ValueError with the reason when it may not start. In the user's
+    browser (`runs_in` browser) it waits for a tab the extension attaches."""
     root = Path(repo.local_path)
     _target(root, target)
     env_row = environment_of(db, repo)
     python = get_python_path(env_row.venv_path)
-    if not Path(python).is_file():
+    if runs_in != "browser" and not Path(python).is_file():
         raise ValueError(
             f"Environment {env_row.id} has no Python at {python}. Check the readiness first."
         )
@@ -235,7 +240,7 @@ def start(db: Session, conversation_id: int, repo: Repository, target: str) -> d
                 "Try again when one has ended."
             )
         env = _child_env(db, env_row.id)
-        engine = _engine()
+        engine = _engine(BROWSER if runs_in == "browser" else None)
         where = _state(conversation_id)
         shutil.rmtree(where, ignore_errors=True)  # nothing of an earlier session is taken over
         try:
@@ -254,6 +259,9 @@ def start(db: Session, conversation_id: int, repo: Repository, target: str) -> d
                 f"The session did not start: {e}. Check the environment's readiness."
             ) from None
         handle = json.loads((where / "sessions" / f"{NAME}.json").read_text())
+        if runs_in == "browser":
+            addresses = targets.load(root)[target].get("addresses", [])
+            engine.bind(handle, conversation_id, target, addresses)
         try:
             db.add(
                 AssistantSession(
@@ -338,8 +346,11 @@ def _headless(keyword: str, args: list[str]) -> None:
 
 def step(ctx: ToolContext, keyword: str, args: list[str]) -> str:
     """One keyword in the conversation's session, behind the harness's guards."""
-    _headless(keyword, args)
     row, engine, handle, _, values = _live(ctx)
+    if row.engine == BROWSER:
+        engine.supported(keyword)  # the extension runs a subset only (ADR-0009)
+    else:
+        _headless(keyword, args)
     return _masked(ctx, row, values, lambda: session.step(engine, handle, keyword, args)[1])
 
 
@@ -453,16 +464,27 @@ def _int_setting(db: Session, key: str, default: int) -> int:
 def reap_idle() -> None:
     """Every minute: end each session unused for the idle time, unless a turn of
     its conversation runs now (a step's use is stored only with the turn's
-    step); and every session once test building is switched off."""
+    step); and every session once test building is switched off. A browser
+    session waits for its tab for the idle time too, and one whose extension
+    went away while a turn ran ends now; its conversation is told why."""
     with SessionLocal() as db:
         off = not resolve_flag(db, FLAG).value
-        idle = _int_setting(db, IDLE_KEY, 15) * 60
-        old = select(AssistantSession.conversation_id).where(
-            AssistantSession.used_at < time.time() - idle
-        )
-        for cid in db.scalars(select(AssistantSession.conversation_id) if off else old).all():
-            if off or not lease.held(cid):  # all listed first: each stop commits
-                stop(db, cid)
+        minutes = _int_setting(db, IDLE_KEY, 15)
+        browser = _engine(BROWSER)
+        rows = [  # all listed first: each stop commits
+            (r.conversation_id, r.used_at < time.time() - minutes * 60, r.engine, r.handle)
+            for r in db.scalars(select(AssistantSession)).all()
+        ]
+        for cid, idle, engine, handle in rows:
+            gone = engine == BROWSER and not browser.alive(handle)
+            if not (off or idle or gone) or (not off and lease.held(cid)):
+                continue
+            why = "off" if off else "lost" if gone else None
+            if engine == BROWSER and not why:
+                why = "waiting" if browser.status(handle) == "waiting" else "idle"
+            stop(db, cid)
+            if engine == BROWSER:
+                browser.tell(db, cid, browser.ended_reason(cid, why), minutes)
 
 
 def stop_all() -> None:
@@ -514,6 +536,15 @@ def readiness(db: Session, repo: Repository) -> str:
                 f"{n} ({', '.join(t.get('addresses', []))})" for n, t in data.items()
             )
             lines.append(f"Target map: {listed or 'no targets'}")
+    from src.recording.router import _web_playwright_viable
+
+    lines.append(
+        "The user's browser: a session can also run in a tab of the user's own browser through "
+        "the RoboScope extension (propose_session_start with runs_in 'browser'), for a target "
+        "the server cannot reach or when the user asks; it needs the target map and the "
+        "environment (its variables), not the harness, the Browser library or browsers."
+        + ("" if _web_playwright_viable() else " This server cannot show a browser window.")
+    )
     try:
         env = environment_of(db, repo)
     except ValueError as e:
@@ -580,6 +611,8 @@ def _propose_start(args: dict, ctx: ToolContext) -> str:
     if _row(ctx.db, ctx.conversation.id) is not None:
         raise ValueError("This conversation has a session already: step in it, or stop it first.")
     values = {"conversation_id": ctx.conversation.id, "repo_id": repo.id, "target": target}
+    if args.get("runs_in") == "browser":  # the approval card names where it runs
+        values["runs_in"] = "browser"
     return propose(ctx, START, values)
 
 
@@ -625,11 +658,15 @@ for _tool in (
         "propose_session_start",
         "Propose to the user to start a headless browser or database session against a target "
         "of the repository's target map, on the server. It does not run at once: the user "
-        "approves or declines it. Then step and observe in it without approval.",
+        "approves or declines it. Then step and observe in it without approval. With runs_in "
+        "'browser' it runs in a tab of the user's own browser instead (for a target the server "
+        "cannot reach, or when the user asks): it waits until the user attaches a tab in the "
+        "RoboScope extension, and runs only a subset of Browser keywords.",
         _params(
             ["repo_id", "target"],
             repo_id={"type": "integer"},
             target={**_STR, "description": "A target's name in targets.toml"},
+            runs_in={"type": "string", "enum": ["server", "browser"]},
         ),
         _propose_start,
         offered,
