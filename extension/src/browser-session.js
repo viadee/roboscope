@@ -140,12 +140,15 @@ function unbadge(tabId) {
   ]);
 }
 
-/** The executor in the tab's top frame, and the mark. */
+/** The executor in the tab's top frame, and the mark; the id of the document. */
 async function inject(session) {
   const target = { tabId: session.tabId, frameIds: [0] };
   await chrome.scripting.executeScript({ target, files: [EXECUTOR] });
   const label = t('sessionMark', await getCurrentLanguage());
-  await chrome.scripting.executeScript({ target, func: (l) => globalThis.__roboscopeSession.mark(l), args: [label] });
+  const [{ result }] = await chrome.scripting.executeScript({
+    target, func: (l) => globalThis.__roboscopeSession.mark(l) || globalThis.__roboscopeSession.doc, args: [label],
+  });
+  return result;
 }
 
 /** One server-sent event block: { event, data } or null. */
@@ -188,7 +191,7 @@ async function listen(session) {
           return;
         }
         if (event && event.event === 'command') {
-          session.queue = session.queue.then(() => handle(session, event.data));
+          session.queue = session.queue.then(() => handle(session, event.data)).catch(() => {});
         }
       }
     }
@@ -220,19 +223,23 @@ async function handle(session, command) {
 
 async function execute(session, command) {
   const { keyword, args = {}, allowed } = command;
-  const inside = (url) => addressAllowed(url, allowed) && addressAllowed(url, session.addresses);
+  // web pages only: a file:, ftp: or javascript: address never counts as inside
+  const inside = (url) => /^https?:\/\//i.test(String(url))
+    && addressAllowed(url, allowed) && addressAllowed(url, session.addresses);
   const until = Date.now() + (Number(command.timeout) || 30) * 1000 - MARGIN_MS;
   const target = { tabId: session.tabId, frameIds: [0] };
-  let tab = await chrome.tabs.get(session.tabId);
+  let tab = {};
   let out;
   try {
+    tab = await chrome.tabs.get(session.tabId);
     if (!inside(tab.url)) throw new Error('tab outside the target');
     if (!KEYWORDS.includes(keyword)) throw new Error(`Unknown keyword: ${keyword}`);
     if (keyword === 'Go To') {
       if (!inside(args.url)) throw new Error(`${args.url} is outside the target`);
-      await inject(session);
+      const doc = await inject(session);
+      const hash = String(args.url).includes('#') && sameUrl(tab.url.split('#')[0], args.url.split('#')[0]);
       await chrome.tabs.update(session.tabId, { url: args.url });
-      if (!await settle(session.tabId, until, args.url)) {
+      if (!await settle(session.tabId, until, doc, hash ? 'hash' : 'document', args.url)) {
         throw new Error(`Go To ${args.url}: the page did not load in time`);
       }
       await inject(session).catch(() => {});
@@ -240,34 +247,37 @@ async function execute(session, command) {
     } else if (keyword === 'Take Screenshot') {
       if (!tab.active) throw new Error(t('sessionNotVisible', await getCurrentLanguage()));
       const data = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+      const now = await chrome.tabs.get(session.tabId);
+      // the user may have switched tabs meanwhile: the picture must be of this tab, inside
+      if (!now.active || !inside(now.url)) throw new Error(t('sessionNotVisible', await getCurrentLanguage()));
       out = { status: 'PASS', screenshot: data.replace(/^data:image\/png;base64,/, '') };
     } else {
-      await inject(session);
+      const doc = await inject(session);
       const [{ result }] = await chrome.scripting.executeScript({
         target, func: (c) => globalThis.__roboscopeSession.run(c), args: [{ keyword, args, allowed }],
       });
       out = result;
-      if (!READS.includes(keyword)) await settle(session.tabId, until, null);
+      if (!READS.includes(keyword)) await settle(session.tabId, until, doc, 'action');
     }
   } catch (e) {
     out = { status: 'FAIL', error: String((e && e.message) || e) };
   }
   tab = await chrome.tabs.get(session.tabId).catch(() => tab);
   return {
-    output: null, error: null, screenshot: null, ...out, url: tab.url,
+    output: null, error: null, screenshot: null, ...out, url: tab.url || '',
   };
 }
 
-/** 'old' while the document the executor was injected into is there, 'new' once a
- *  new document's DOM is loaded, null in between. */
-async function documentState(tabId) {
+/** 'old' while document `doc` (the executor's id there) is in the tab, 'new' once
+ *  another document's DOM is loaded, null in between. */
+async function documentState(tabId, doc) {
   try {
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
       injectImmediately: true,
-      func: () => (globalThis.__roboscopeSession ? 'old' : document.readyState === 'loading' ? null : 'new'),
+      func: () => (document.readyState === 'loading' ? null : globalThis.__roboscopeSession?.doc || 'new'),
     });
-    return result;
+    return result === null ? null : result === doc ? 'old' : 'new';
   } catch (_) {
     return null;
   }
@@ -281,18 +291,21 @@ const sameUrl = (a, b) => {
   }
 };
 
-/** Wait for a navigation the command started (Go To `url`, or one an action started
- *  within the grace time) until the new document's DOM is loaded; false at `until`. */
-async function settle(tabId, until, url) {
+/** Wait for the navigation of a command until the new document's DOM is loaded;
+ *  false at `until`. `mode`: 'document', Go To loads a document (also the one shown);
+ *  'hash', Go To within the document to `url`; 'action', a navigation the action
+ *  started within the grace time, if any.
+ *  ponytail: a navigation an action starts later (after a request, from a timer) is not
+ *  waited for; the next command's address check still sees where the tab is. */
+async function settle(tabId, until, doc, mode, url) {
   const grace = Date.now() + GRACE_MS;
   let seen = false;
   while (Date.now() < until) {
-    const [tab, state] = await Promise.all([chrome.tabs.get(tabId), documentState(tabId)]);
+    const [tab, state] = await Promise.all([chrome.tabs.get(tabId), documentState(tabId, doc)]);
     if (state === 'new') return true;
     if (state !== 'old' || tab.pendingUrl) seen = true;
-    else if (url) {
-      if (tab.status === 'complete' && sameUrl(tab.url, url)) return true; // within the same document
-    } else if (seen || Date.now() >= grace) return true;
+    else if (mode === 'hash' && tab.status === 'complete' && sameUrl(tab.url, url)) return true;
+    else if (mode === 'action' && (seen || Date.now() >= grace)) return true;
     await sleep(50);
   }
   return false;

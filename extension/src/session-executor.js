@@ -611,7 +611,8 @@
     doc().querySelectorAll(MARK).forEach((e) => e.remove());
   }
 
-  const api = { run, addressAllowed, mark, unmark, resolve };
+  // `doc`: this document's id, so the service worker sees when a new document replaced it
+  const api = { run, addressAllowed, mark, unmark, resolve, doc: Math.random().toString(36).slice(2) };
   globalThis.__roboscopeSession = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }());

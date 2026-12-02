@@ -134,9 +134,14 @@ Before executing any command: if the tab's address is not within `allowed`, do n
 act; post `FAIL` with the error `tab outside the target` and the tab's address. For
 `Go To`, check the destination too. The extension also requires the address to be
 within the `addresses` it was given when it attached, and the executor in the page
-checks its own address once more before it acts. A keyword not in the tables below
+checks its own address once more before it acts. Only `http` and `https` addresses count as within a target in the extension. A
+keyword not in the tables below
 is a `FAIL` (`Unknown keyword: <name>`); a command that arrives after the tab was
 detached is dropped.
+
+The attached tab carries a badge on the extension's icon (set by the extension,
+for that tab only) and a frame with a label in the page. The page can remove or
+imitate the frame; the badge is the mark it cannot touch.
 
 ## Results
 

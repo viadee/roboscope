@@ -49,10 +49,10 @@ function browser() {
       executeScript: async ({ target, files, func, args }) => {
         expect(target).to.deep.equal({ tabId: TAB, frameIds: [0] });
         const what = files ? files[0] : String(func).split('\n')[0];
-        if (files) b.navigated = false; // the executor is in the (new) document now
         b.scripts.push(what);
         if (what.includes('.run(')) return [{ result: b.page.result, args }];
-        if (what.includes('readyState')) return [{ result: b.navigated ? 'new' : 'old' }];
+        if (what.includes('readyState')) return [{ result: b.navigated ? 'doc2' : 'doc1' }];
+        if (what.includes('.mark(')) return [{ result: b.navigated ? 'doc2' : 'doc1' }];
         return [{ result: undefined }];
       },
     },
@@ -222,6 +222,30 @@ describe('browser sessions in the service worker', () => {
     const r = await bs.handleCommand(command('Go To', { url: 'https://evil.test/' }));
     expect(r).to.include({ status: 'FAIL', error: 'https://evil.test/ is outside the target' });
     expect(b.updates).to.deep.equal([]);
+  });
+
+  it('only web addresses count as inside the target', async () => {
+    await attach();
+    const r = await bs.handleCommand(command('Go To', { url: 'file://shop.test/etc/passwd' }));
+    expect(r).to.include({ status: 'FAIL', error: 'file://shop.test/etc/passwd is outside the target' });
+    expect(b.updates).to.deep.equal([]);
+    b.tab.url = 'ftp://shop.test/';
+    expect(await bs.handleCommand(command('Click', { selector: '#buy' }))).to.include({ error: 'tab outside the target' });
+  });
+
+  it('a screenshot of a tab that stopped being the visible one is not sent', async () => {
+    await attach();
+    const capture = chrome.tabs.captureVisibleTab;
+    chrome.tabs.captureVisibleTab = async () => {
+      b.tab.active = false; // the user switched tabs while the picture was taken
+      return 'data:image/png;base64,b3RoZXI=';
+    };
+    try {
+      const r = await bs.handleCommand(command('Take Screenshot'));
+      expect(r).to.include({ status: 'FAIL', screenshot: null });
+    } finally {
+      chrome.tabs.captureVisibleTab = capture;
+    }
   });
 
   it('an unknown keyword is refused and nothing runs in the page', async () => {

@@ -34,13 +34,15 @@ function button(label, onClick, testId) {
   b.dataset.testid = testId;
   b.addEventListener('click', async () => {
     b.disabled = true;
+    let error = null;
     try {
       await onClick();
     } catch (e) {
-      fail(e);
+      error = e;
     }
     shown = '';
     await render();
+    if (error) fail(error); // after the render, which hides the last error
   });
   return b;
 }
@@ -83,7 +85,9 @@ async function render() {
     item.append(el('span', 'sessions-state', t(state, lang)));
     if (mine) {
       item.append(button(t('sessionDetach', lang), () => ask('detach'), 'detach'));
-    } else if (s.status === 'waiting' && !data.attached) {
+    } else if (s.status === 'waiting' && data.attached) {
+      item.append(el('p', 'sessions-reason', t('sessionAlreadyAttached', lang)));
+    } else if (s.status === 'waiting') {
       if (tab && addressAllowed(tab.url, s.addresses)) {
         item.append(button(t('sessionAttach', lang),
           () => ask('attach', { conversationId: s.conversation_id, tabId: tab.id }), 'attach'));
