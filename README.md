@@ -13,6 +13,8 @@ Built by [viadee Unternehmensberatung AG](https://www.viadee.de).
 
 ## Features
 
+- **Assistant (chat-first, opt-in)** — After login, state a wish in a prompt: the Assistant reads the application, proposes a plan and carries out each change only after your approval, with your own rights. It builds and repairs tests in a workspace of its own (diff to accept, sessions against mapped targets on the server or in your browser via the extension, dry run and approved runs), publishes a change as a pull request, and can repair a failing scheduled run unattended, ending in a pull request — never a merge. Works with OpenAI, Anthropic, OpenRouter, Ollama or LiteLLM; every part is behind a feature flag that is off by default
+- **Agent Harness CLI** — `pip install robotframework-roboscope` (once published on PyPI): sessions, page digests with verified locators, guard rails from a target map and failure digests for your own coding agent (Claude Code, Copilot, Cursor, Codex)
 - **Project Management** — Clone Git repos or link local folders, branch management, auto-sync, per-file diff preview before publishing
 - **Test Explorer** — Browse test files, parse Robot Framework keywords/tests, library dependency check
 - **Visual Flow Editor** — Node-based graphical test editor with keyword palette, drag & drop, control structures (IF/FOR/WHILE/TRY)
@@ -28,7 +30,8 @@ Built by [viadee Unternehmensberatung AG](https://www.viadee.de).
 - **Report Analysis** — Parse `output.xml`, compare runs, view embedded HTML reports, export results as CSV/JSON/JUnit, delete single reports
 - **AI-Powered Analysis** — LLM-based failure root-cause analysis with fix suggestions (OpenAI, Anthropic, OpenRouter, Ollama)
 - **Statistics & KPIs** — Pass rate trends, flaky test detection, heatmaps, deep analysis (15 KPIs in 5 categories)
-- **Tests Built in the Chat** — The Assistant builds `.robot` tests with you in a conversation; `.roboscope` YAML specs stay editable and exchange with Xray
+- **Specs and Xray** — `.roboscope` YAML specs stay editable and exchange with Xray (the former single-prompt generation is replaced by the Assistant)
+- **Secret Masking** — Secret environment values are masked in run artifacts, reports, live output and everything the Assistant sends to a model
 - **CI/CD Integration** — API tokens for service accounts, outbound webhooks (6 events), git webhook triggers for automatic test runs
 - **Single Sign-On (SSO)** — OpenID Connect identity providers (Azure AD / Microsoft Entra ID, Google Workspace, GitHub, generic OIDC) with dry-run probe, group-to-team mapping and per-provider PDF/Markdown handoff document
 - **Audit & Compliance** — Full audit log with CSV export, retention enforcement, secrets encryption at rest

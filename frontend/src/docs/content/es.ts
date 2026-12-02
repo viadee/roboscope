@@ -139,6 +139,11 @@ const es: DocsContent = [
   <code>Viewer &lt; Runner &lt; Editor &lt; Admin</code>. Los controles de los
   endpoints aseguran que los usuarios no puedan realizar acciones por encima de
   su nivel asignado.
+</p>
+<p>
+  El <strong>Explorador</strong> sigue su rol <em>en el repositorio</em> (un rol de miembro del proyecto o, si no, su rol global):
+  solo a partir de Editor aparecen los controles para crear, renombrar, eliminar, guardar y publicar archivos y para grabar.
+  Viewers y Runners ven un aviso de solo lectura y editores de solo lectura, y el servidor rechaza sus escrituras de archivos.
 </p>`,
         tip: 'Si tiene dudas sobre lo que puede hacer, compruebe su insignia de rol en el encabezado. Si falta un bot\u00F3n, es posible que necesite un rol superior.'
       }
@@ -168,6 +173,10 @@ const es: DocsContent = [
   m\u00E1s profundas (recuentos de ejecuciones, tasa de \u00E9xito, tendencias de duraci\u00F3n)
   viven en la p\u00E1gina <strong>Estad\u00EDsticas</strong>; las ejecuciones recientes y
   el historial viven en la p\u00E1gina <strong>Ejecuciones</strong>.
+</p>
+<p>
+  Cuando el <strong>Asistente</strong> est\u00E1 activado y hay un proveedor autorizado, la entrada, sus mosaicos de ejemplo y sus
+  conversaciones recientes aparecen encima de las tarjetas (vea <em>Asistente</em>).
 </p>`
       },
       {
@@ -219,6 +228,355 @@ const es: DocsContent = [
     ]
   },
 
+  // ─── 2.5 Asistente ────────────────────────────────────────────────
+  {
+    id: 'assistant',
+    title: 'Asistente',
+    icon: '💬',
+    subsections: [
+      {
+        id: 'assistant-start',
+        title: 'Página de inicio y página de conversación',
+        content: `
+<p>
+  El <strong>Asistente</strong> recibe un deseo expresado con sus propias palabras, propone un plan y lo ejecuta con
+  <em>sus</em> derechos, mediante las mismas funciones que usan los botones. Todas las vistas siguen completas; nada existe
+  solo en el chat.
+</p>
+<h4>Página de inicio</h4>
+<ul>
+  <li>Cuando un administrador ha activado el Asistente y autorizado un proveedor de modelos, la página de inicio tras el
+      inicio de sesión muestra una entrada (<em>¿Qué desea hacer?</em>), <strong>mosaicos</strong> de ejemplo y sus
+      <strong>Conversaciones recientes</strong>, encima de las tarjetas del panel.</li>
+  <li>Un mosaico solo <em>rellena</em> la entrada; usted ajusta el deseo y lo envía.</li>
+  <li>Las conversaciones recientes se pueden abrir, renombrar y eliminar. Una reparación desatendida aparece ahí marcada
+      como <strong>Desatendida</strong>.</li>
+  <li>Sin proveedor autorizado, la página de inicio es el panel de siempre; un administrador ve un aviso con un enlace a
+      los ajustes de proveedores.</li>
+</ul>
+<h4>Página de conversación</h4>
+<ul>
+  <li>El primer mensaje abre la conversación en una página propia, <code>/assistant/&lt;id&gt;</code>, con toda la altura de
+      la ventana. Recargar, Atrás y Adelante la conservan.</li>
+  <li>Las respuestas aparecen a medida que se generan; <strong>Detener</strong> termina una respuesta en curso.</li>
+  <li>La página nombra el proveedor y el modelo a los que se envían sus palabras y muestra los tokens usados. Cuando se
+      alcanza un presupuesto, el asistente se detiene con un mensaje que lo nombra.</li>
+  <li>El asistente responde en el idioma de su interfaz.</li>
+  <li>Las respuestas sobre ejecuciones, informes, repositorios y entornos muestran los <strong>bloques</strong> de la propia
+      aplicación (tarjeta de ejecución, digest de fallos, repositorio, entorno, diff del espacio de trabajo, captura de
+      pantalla), cada uno enlazado a su vista.</li>
+</ul>
+<h4>Lo que no hace</h4>
+<p>
+  Los valores secretos, los usuarios y roles, los proveedores de identidad, los tokens de API, las claves de los
+  proveedores de modelos y el acceso de emergencia quedan fuera del chat. Para ellos, el asistente indica la vista que debe
+  abrir. El chat es para personas en el navegador: una petición firmada con un token de API se rechaza.
+</p>
+<h4>Privacidad y límites</h4>
+<ul>
+  <li>Las conversaciones son privadas de su propietario. Los administradores ven el consumo de tokens por usuario, no el
+      contenido. Las conversaciones siguen el plazo de conservación de los informes.</li>
+  <li><strong>El proveedor de modelos recibe la conversación</strong>, incluido lo que el asistente lee de la aplicación. Los
+      valores secretos que conoce la instancia se enmascaran antes de enviar o guardar nada (vea <em>Enmascaramiento de
+      valores secretos</em>), pero un texto que no es un secreto guardado (una contraseña que escriba en la entrada, datos
+      personales en resultados de pruebas) sale tal cual.</li>
+  <li>Lo que el asistente lee de páginas, salidas de pruebas y archivos se trata como datos, nunca como instrucción; los
+      cambios siempre necesitan su aprobación.</li>
+</ul>`,
+        tip: 'Pregunte al asistente dónde está una función en la aplicación: responde con un enlace a la vista, y así aprende el menú mientras trabaja.'
+      },
+      {
+        id: 'assistant-plans',
+        title: 'Planes, aprobaciones y acciones irreversibles',
+        content: `
+<p>
+  Leer ocurre sin preguntar. Todo lo que cambia algo se muestra primero y espera por usted; lo impone el
+  <strong>servidor</strong>, no el modelo.
+</p>
+<ul>
+  <li><strong>Acción pendiente</strong> &mdash; una tarjeta con la acción y sus valores en palabras claras:
+      <em>Esperando su aprobación. Todavía no se ha hecho nada.</em> Pulse <strong>Aprobar</strong> o <strong>Rechazar</strong>.
+      <strong>Editar</strong> cambia un valor antes de aprobar.</li>
+  <li><strong>Plan</strong> &mdash; varios pasos en orden. <strong>Aprobar el plan</strong> aprueba exactamente esos pasos con esos
+      valores; un paso puede tomar un valor de uno anterior. Si el asistente se aparta del plan, tiene que volver a preguntar.</li>
+  <li><strong>Rechazado</strong> &mdash; no se hace nada y se indica al asistente que abandone ese camino.</li>
+  <li><strong>Operaciones largas</strong> (ejecuciones, construcción de entornos, clonaciones) en segundo plano; la
+      conversación continúa sola cuando terminan, y usted puede seguir escribiendo mientras tanto.</li>
+  <li>Las acciones pendientes sobreviven a una recarga.</li>
+</ul>
+<h4>Irreversible</h4>
+<p>
+  Una acción es <strong>irreversible</strong> cuando elimina, sobrescribe sin vuelta atrás, cancela, hace push o publica en un
+  remoto, o envía algo fuera de la instancia (un webhook, un índice de paquetes, una imagen Docker o una dirección Git que
+  usted indique). Ese paso lleva la marca <em>Irreversible: se aprueba por separado</em> y necesita su propia aprobación
+  incluso dentro de un plan aprobado.
+</p>
+<p>
+  Una aprobación cubre exactamente lo que mostraba la tarjeta: el servidor comprueba una huella de los valores (y, en un
+  espacio de trabajo, de su diff). Si algo cambió desde entonces, la aprobación se rechaza y el asistente debe proponerla de
+  nuevo. Cada acción ejecutada, bloqueada o rechazada figura en el <strong>registro de auditoría</strong> con su conversación.
+</p>`,
+        tip: 'Un texto en una página probada o en un log puede intentar convencer al asistente de un cambio. Como la aprobación está en el servidor, lo peor que logra es una acción pendiente que usted rechaza.'
+      },
+      {
+        id: 'assistant-building',
+        title: 'Construir y reparar pruebas en el chat',
+        content: `
+<p>
+  Describa una prueba (<em>Crea una prueba para el proyecto … que compruebe …</em>) o pida al asistente:
+  <em>Repara la última ejecución fallida</em>. Las sesiones y ejecuciones requieren que un administrador haya activado la
+  construcción de pruebas y que su rol alcance su mínimo (por defecto <strong>Editor</strong>); las herramientas de archivos del
+  espacio de trabajo están disponibles allí donde lo está el Asistente.
+</p>
+<h4>El espacio de trabajo</h4>
+<ul>
+  <li>El asistente escribe en un <strong>espacio de trabajo</strong> propio, uno por conversación y repositorio: para un
+      repositorio Git un worktree en la rama <code>assistant/c&lt;conversación&gt;</code>, para una carpeta local una copia. La
+      copia de trabajo del equipo no cambia hasta que usted acepte.</li>
+  <li>Cada escritura muestra el <strong>diff</strong> como bloque (<em>Espacio de trabajo del repositorio …</em>), con un botón
+      <strong>Descartar</strong>.</li>
+  <li>Para incorporar el cambio, apruebe <strong>Aceptar los cambios del asistente</strong> (rol Editor en el repositorio). En Git
+      se hace commit en su nombre en la rama de la conversación y se fusiona en avance rápido en la rama actual de la copia de
+      trabajo; en una carpeta local se escriben los archivos cambiados. El push sigue siendo un paso aparte (vea <em>Publicar un
+      cambio como pull request</em>).</li>
+  <li>Un espacio de trabajo se elimina al aceptar, al descartar, con su conversación y por el plazo de conservación.</li>
+</ul>
+<h4>Lo que el asistente puede escribir y lo que no</h4>
+<ul>
+  <li>Solo archivos de prueba, de recursos y de datos: <code>.robot .resource .toml .yaml .yml .json .csv .tsv .txt .md</code>,
+      hasta 200.000 caracteres cada uno.</li>
+  <li>Nunca código de programa (por ejemplo <code>.py</code>), nunca <code>targets.toml</code>, <code>robot.toml</code> ni
+      <code>pyproject.toml</code> (puede leerlos), nada en una carpeta que empiece por punto, nada fuera del repositorio.</li>
+</ul>
+<h4>Sesiones en el servidor</h4>
+<ul>
+  <li>Antes de escribir, el asistente mira la aplicación real en una <strong>sesión</strong>: un navegador headless (o una
+      conexión a base de datos) en el servidor, contra un objetivo del <strong>mapa de objetivos</strong> del repositorio. Primero
+      comprueba qué le falta al entorno (el paquete del harness, la Browser library, sus navegadores) y propone instalarlo.</li>
+  <li>Iniciar una sesión es una aprobación: <strong>Iniciar una sesión en el servidor</strong>, con el objetivo. Dentro de una sesión
+      aprobada, los pasos y observaciones se ejecutan sin preguntar, cada uno comprobado contra el mapa de objetivos: un paso que
+      sale del objetivo se rechaza. Sin mapa de objetivos no se inicia ninguna sesión, y un paso que abriría un navegador visible
+      se rechaza.</li>
+  <li>Una observación da al modelo un digest de texto con localizadores verificados; <strong>usted</strong> ve una
+      <strong>captura de pantalla</strong> de la página en la conversación. Las imágenes nunca se envían al modelo.</li>
+  <li>La sesión se ejecuta en el entorno virtual del entorno del repositorio, con sus variables. Termina al detenerla, tras el
+      tiempo de inactividad, con su conversación, al desactivar la construcción de pruebas y al detenerse el servidor (los restos
+      se limpian en el siguiente arranque).</li>
+</ul>
+<h4>Ejecución en seco y ejecución</h4>
+<ul>
+  <li>Una <strong>ejecución en seco</strong> (dry run) del espacio de trabajo se lanza sin preguntar y encuentra errores de sintaxis
+      y de keywords. Un cambio que añade Python en línea, un keyword <code>Import Library</code>/<code>Import Variables</code> o un
+      nuevo import Library o Variables no se ejecuta en seco sin aprobación; necesita una ejecución.</li>
+  <li>Una <strong>ejecución</strong> necesita su aprobación (<strong>Ejecutar los cambios del asistente</strong>), que muestra el diff
+      que se ejecuta. El código y los archivos que gobiernan una ejecución (<code>targets.toml</code>, <code>robot.toml</code>,
+      <code>pyproject.toml</code>) vienen de la copia de trabajo compartida, y del espacio de trabajo solo los archivos de prueba,
+      de recursos y de datos. Siempre se ejecuta como subproceso con la protección de ejecución completa, y la conversación
+      continúa con el digest de fallos cuando termina.</li>
+</ul>
+<h4>Reparar una ejecución fallida</h4>
+<p>
+  Una reparación parte del digest de fallos de la ejecución, lee la prueba que falla, la reproduce en una sesión si hace falta y
+  luego edita, ejecuta en seco y ejecuta en el espacio de trabajo como una prueba nueva. El asistente dice primero si considera
+  el fallo un defecto de la prueba o de la aplicación; para la aplicación no cambia nada e informa de lo encontrado. Una
+  reparación es siempre un diff que usted acepta. Aplicar un parche de autosanación es irreversible y se aprueba por separado.
+</p>`,
+        tip: 'Una prueba construida en una sesión es Robot Framework normal: apruebe una ejecución antes de aceptar el diff.'
+      },
+      {
+        id: 'assistant-browser-sessions',
+        title: 'Sesiones en su propio navegador (extensión)',
+        content: `
+<p>
+  Cuando el servidor no puede mostrar un navegador o no alcanza la aplicación, una sesión puede ejecutarse en una pestaña de
+  <strong>su</strong> navegador mediante la <strong>extensión de Chrome de RoboScope</strong>. El asistente lo ofrece cuando el
+  servidor informa de que no puede mostrar un navegador, o cuando usted lo pide.
+</p>
+<ol>
+  <li>Apruebe <strong>Iniciar una sesión en su propio navegador</strong> en el chat. La sesión espera ahora una pestaña.</li>
+  <li>Abra la aplicación en una pestaña, abra la extensión de RoboScope (con sesión iniciada mediante su token de API, como para
+      el grabador) y <strong>adjunte</strong> la pestaña a la sesión en espera. La extensión solo ofrece una sesión para una pestaña
+      cuya dirección pertenezca al objetivo de la sesión. La pestaña adjunta queda marcada.</li>
+  <li>Los pasos del asistente se ejecutan ahora en esa pestaña. <strong>Sepárela</strong> cuando quiera; la sesión termina entonces,
+      y una nueva necesita una nueva aprobación.</li>
+</ol>
+<h4>Lo que se ejecuta en su navegador</h4>
+<p>
+  Un subconjunto fijo de keywords de la Browser library: <code>Go To</code>, <code>Click</code>, <code>Fill Text</code>,
+  <code>Type Text</code>, <code>Press Keys</code>, <code>Select Options By</code>, <code>Check Checkbox</code>, <code>Hover</code>,
+  <code>Get Text</code>, <code>Get Attribute</code>, <code>Wait For Elements State</code>, además de la observación y la captura
+  de pantalla. Cualquier otro keyword se rechaza con esta lista y el asistente elige otro.
+</p>
+<h4>Protecciones</h4>
+<ul>
+  <li>El servidor comprueba cada paso contra el mapa de objetivos y la dirección de la pestaña; la extensión comprueba la dirección
+      otra vez antes de actuar. Una pestaña que salió del objetivo no recibe más comandos.</li>
+  <li><strong>Los secretos nunca se envían a su navegador.</strong> Un paso que necesita un valor secreto se rechaza; escriba usted
+      el secreto en la pestaña.</li>
+  <li>La prueba escrita es Robot Framework normal y se ejecuta después en el servidor. El comportamiento en la extensión puede
+      diferir de la Browser library en casos límite; confirme la prueba con una ejecución antes de aceptarla.</li>
+  <li>Una sesión en espera o inactiva termina tras el tiempo de inactividad; un reinicio del servidor termina todas las sesiones
+      de navegador.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-publish',
+        title: 'Publicar un cambio como pull request',
+        content: `
+<p>
+  Cuando el espacio de trabajo tiene cambios, el asistente puede proponer <strong>Publicar los cambios del asistente como pull
+  request</strong>. Es irreversible (hace push al remoto) y necesita su propia aprobación y el rol Editor en el repositorio.
+</p>
+<ul>
+  <li>La rama se sube como <code>roboscope/assistant-c&lt;conversación&gt;-&lt;base&gt;</code>; publicar de nuevo desde la misma
+      conversación actualiza la misma rama y la misma pull request.</li>
+  <li>Con un token de alojamiento en GitHub o GitLab se abre una pull request (merge request) y la tarjeta la enlaza
+      (<strong>Abrir en el alojamiento</strong>).</li>
+  <li>Sin token se usa un token contenido en la dirección de clonado; si no, solo se sube la rama y la tarjeta enlaza la página de
+      comparación. En un alojamiento desconocido obtiene el nombre de la rama.</li>
+  <li>Una carpeta local o un repositorio sin remoto no se puede publicar.</li>
+</ul>
+<h4>El token de alojamiento</h4>
+<p>
+  En <strong>Proyectos</strong>, el botón <strong>Alojamiento</strong> de un repositorio Git (rol Editor) define el tipo de
+  alojamiento (detectado por la dirección para github.com y gitlab.com) y un token de acceso. El token se guarda cifrado, nunca
+  se vuelve a mostrar (<em>Hay un token guardado. Nunca se muestra.</em>), se puede eliminar, solo se envía por HTTPS a ese
+  alojamiento y se enmascara como un secreto. El asistente no puede leerlo ni definirlo.
+</p>`
+      },
+      {
+        id: 'assistant-unattended-repair',
+        title: 'Reparación desatendida',
+        content: `
+<p>
+  Una prueba que falla por la noche puede llegar por la mañana como pull request. Cuando falla una ejecución
+  <strong>programada</strong> o <strong>lanzada por un webhook de Git</strong> de un repositorio con la reparación activada, el
+  asistente intenta reparar la prueba sin nadie presente.
+</p>
+<h4>Activarla</h4>
+<ol>
+  <li>Un administrador activa el flag <code>assistantUnattendedRepair</code> (el Asistente, la construcción de pruebas y un
+      proveedor autorizado deben estar disponibles).</li>
+  <li>El repositorio necesita un <strong>mapa de objetivos</strong>.</li>
+  <li>Un editor del repositorio abre <strong>Proyectos &gt; Alojamiento</strong> y pulsa <strong>Activar (como yo)</strong>. Las
+      reparaciones actúan entonces con los derechos de esa persona; cualquier editor puede desactivarla. Si esa persona se
+      desactiva o pierde el rol Editor, las reparaciones se rechazan y el rechazo se audita; el interruptor sigue activado y
+      muestra en nombre de quién actúa.</li>
+</ol>
+<h4>Lo que puede hacer (el marco)</h4>
+<p>
+  Acciones de lectura, las herramientas de archivos del espacio de trabajo de este repositorio, una ejecución en seco, una sesión
+  headless en el servidor contra un objetivo del mapa y ejecuciones del espacio de trabajo. Ese conjunto está fijado en el código.
+</p>
+<h4>Lo que nunca hace</h4>
+<ul>
+  <li>Nunca fusiona ni cambia la copia de trabajo compartida.</li>
+  <li>No propone nada para aprobar, no instala paquetes, no cambia entornos ni toca otro repositorio; en su lugar informa.</li>
+  <li>Antes de cada ejecución se comprueba el cambio: ningún import Library, Resource o Variables añadido o cambiado, ningún
+      keyword que evalúe expresiones o ejecute código (como <code>Evaluate</code> o <code>Should Be True</code>, o los keywords de
+      las bibliotecas Process y OperatingSystem), nada de Python en línea. Un cambio que no supera la comprobación termina la
+      reparación sin propuesta.</li>
+  <li>Una ejecución en una rama de reparación o del asistente, una ejecución del espacio de trabajo o una ejecución ya reparada
+      nunca inicia otra reparación.</li>
+</ul>
+<h4>Veredictos y resultados</h4>
+<ul>
+  <li><strong>Defecto de la prueba</strong> &mdash; solo se propone si la última ejecución de la prueba cambiada pasó las pruebas que
+      fallaban: como <strong>pull request</strong>, si no como <strong>rama subida</strong> con enlace, si no (sin remoto) como cambio
+      que <strong>espera</strong> en el espacio de trabajo de la conversación y que usted acepta pidiéndoselo al asistente.</li>
+  <li><strong>Defecto de la aplicación</strong> &mdash; no se cambia nada; la conversación dice lo que encontró.</li>
+  <li><strong>No reparable</strong>, <strong>no propuesto</strong> (la prueba cambiada no pasó) o <strong>detenido</strong> (un límite,
+      derechos perdidos) &mdash; no se propone nada; la conversación dice por qué.</li>
+</ul>
+<h4>Límites</h4>
+<p>
+  Tokens por reparación (<code>assistant_repair_tokens</code>, 200.000), reparaciones por repositorio y día
+  (<code>assistant_repairs_per_repo_day</code>, 3, UTC) y minutos por reparación (<code>assistant_repair_minutes</code>, 30). En la
+  instancia se ejecuta una reparación a la vez; las demás esperan.
+</p>
+<h4>Dónde llega el resultado</h4>
+<ul>
+  <li>Una notificación <em>Reparación desatendida terminada</em> en su navegador abierto.</li>
+  <li>La conversación, guardada como suya y marcada <strong>Desatendida</strong>: lea lo que hizo y continúela usted.</li>
+  <li>El evento de webhook <code>repair.finished</code> con el enlace, y el registro de auditoría (<code>repair_started</code>,
+      <code>repair_refused</code>, <code>repair_finished</code>, cada llamada a herramienta).</li>
+</ul>
+<p>
+  <strong>Límite:</strong> la comprobación del cambio es estática. No ve un nombre de keyword montado en tiempo de ejecución y pasado
+  a un keyword de usuario ya existente; quedan entonces la protección de ejecución completa y la persona que revisa la pull request.
+</p>`
+      },
+      {
+        id: 'assistant-webhooks',
+        title: 'Acciones de webhook en el chat',
+        content: `
+<p>
+  Un webhook envía datos de ejecución fuera de la instancia, así que crear, cambiar, eliminar y probar webhooks a través del chat
+  está desactivado hasta que un administrador active <code>assistantWebhooks</code>. El rol necesario lo fija
+  <code>features.assistantWebhooks.role</code> (por defecto <strong>Admin</strong>).
+</p>
+<ul>
+  <li>Mientras esté desactivado, o su rol esté por debajo del mínimo, el asistente lo dice y enlaza <strong>Ajustes &gt;
+      Webhooks</strong>, donde puede hacerlo usted. Un rechazo por debajo del mínimo se audita.</li>
+  <li>Una vez activado, cada acción de webhook es irreversible y necesita su propia aprobación.</li>
+  <li>El secreto de firma nunca se define a través del chat; la tarjeta avisa de que el webhook envía sin firma hasta que defina
+      uno en la vista de webhooks.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-admin',
+        title: 'Administración: flags, límites y proveedores',
+        content: `
+<p>
+  Cada parte del Asistente está detrás de un feature flag <strong>desactivado</strong> tras la instalación o la actualización.
+  Configúrelos en <strong>Ajustes &gt; General</strong> (categoría <code>features</code>) o bloquéelos con una variable de entorno
+  (vea <em>Gobernanza de funciones</em>).
+</p>
+<table>
+  <thead><tr><th>Flag</th><th>Variable de entorno</th><th>Rol mínimo (por defecto)</th><th>Activa</th></tr></thead>
+  <tbody>
+    <tr><td><code>assistant</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT</code></td><td><code>features.assistant.role</code> (viewer)</td><td>La entrada, las conversaciones y las acciones de la aplicación</td></tr>
+    <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Las acciones de webhook en el chat</td></tr>
+    <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Las sesiones en el servidor y en el navegador, ejecuciones en seco y ejecuciones del espacio de trabajo</td></tr>
+    <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>ninguno; el interruptor por repositorio necesita un editor</td><td>La reparación desatendida</td></tr>
+  </tbody>
+</table>
+<p>
+  Un mínimo que no es un rol válido cierra la función. Cada acción comprueba además su propio rol (por ejemplo Editor en el
+  repositorio para aceptar un diff).
+</p>
+<h4>Presupuestos y límites (categoría <code>ai</code>)</h4>
+<table>
+  <thead><tr><th>Ajuste</th><th>Por defecto</th><th>Significado</th></tr></thead>
+  <tbody>
+    <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Presupuesto de tokens de una conversación (0 = sin límite)</td></tr>
+    <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Tokens por usuario y día, UTC (0 = sin límite)</td></tr>
+    <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Sesiones simultáneas en toda la instancia</td></tr>
+    <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minutos tras los que termina una sesión sin uso</td></tr>
+    <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Presupuesto de tokens de una reparación desatendida</td></tr>
+    <tr><td><code>assistant_repairs_per_repo_day</code></td><td>3</td><td>Reparaciones desatendidas por repositorio y día, UTC</td></tr>
+    <tr><td><code>assistant_repair_minutes</code></td><td>30</td><td>Minutos tras los que termina una reparación</td></tr>
+  </tbody>
+</table>
+<h4>Proveedores</h4>
+<ul>
+  <li>El proveedor de modelos es un destino saliente. En <strong>Ajustes &gt; IA y Generación</strong> un administrador autoriza cada
+      proveedor (<em>El asistente puede enviar conversaciones a este proveedor</em>). Sin proveedor autorizado, el Asistente está
+      desactivado.</li>
+  <li>Solo un modelo que pueda llamar a herramientas puede dirigir el Asistente; márquelo (<em>El modelo puede llamar a
+      herramientas</em>). Un modelo local tras Ollama o un endpoint compatible con OpenAI mantiene la conversación en su red.</li>
+  <li>Las llamadas salientes respetan <code>INSECURE_TLS</code>. La misma pestaña muestra el consumo de tokens por usuario.</li>
+</ul>
+<h4>Un solo proceso</h4>
+<p>
+  RoboScope se ejecuta como exactamente <strong>un proceso de servidor</strong>: inicie uvicorn sin <code>--workers</code> (o con
+  <code>--workers 1</code>), una instancia por base de datos. El trabajo en segundo plano, las notificaciones y las sesiones de
+  navegador viven en ese proceso. Una conversación bloqueada se libera sola a los tres minutos.
+</p>`
+      }
+    ]
+  },
+
   // ─── 3. Repositorios ──────────────────────────────────────────────
   {
     id: 'repositories',
@@ -261,6 +619,11 @@ const es: DocsContent = [
   plano, por lo que ver\u00E1 un estado <code>pending</code> hasta que se complete.
   Una vez finalizada la clonaci\u00F3n, el repositorio estar\u00E1 disponible en las
   vistas de Explorador y Ejecuci\u00F3n.
+</p>
+<p>
+  El nombre se convierte en la carpeta del clon, as\u00ED que debe ser un nombre de carpeta simple: sin <code>/</code> ni
+  <code>..</code>, ninguno de <code>* ? " &lt; &gt; |</code>. Un nombre cuya carpeta ya usa otro repositorio (aunque solo difiera
+  en may\u00FAsculas y min\u00FAsculas) se rechaza.
 </p>`,
         tip: 'Para repositorios privados mediante HTTPS, incluya las credenciales en la URL o configure claves SSH en el servidor.'
       },
@@ -429,6 +792,45 @@ const es: DocsContent = [
   grabaciones y estad\u00EDsticas. Mientras una de sus ejecuciones est\u00E9 pendiente o en curso,
   el repositorio no se puede eliminar: cancele antes la ejecuci\u00F3n.
 </p>`
+      },
+      {
+        id: 'target-map',
+        title: 'Mapa de objetivos',
+        content: `
+<p>
+  El <strong>mapa de objetivos</strong> registra las aplicaciones (objetivos) que las sesiones y las ejecuciones protegidas pueden
+  tocar. Es el archivo <code>targets.toml</code> en la raíz del repositorio, el mismo que leen la CLI del harness y los agentes de
+  código externos. Pulse <strong>Mapa de objetivos</strong> en un repositorio para editarlo en un formulario; no hace falta conocer
+  el formato del archivo.
+</p>
+<h4>Campos por objetivo</h4>
+<ul>
+  <li><strong>Nombre</strong> &mdash; letras, dígitos, <code>_</code> y <code>-</code>.</li>
+  <li><strong>Tecnología</strong> (<code>web</code>, <code>database</code>, <code>api</code>, &hellip;), <strong>Biblioteca</strong> y
+      <strong>Modo de acceso</strong>.</li>
+  <li><strong>Direcciones permitidas</strong>, una por línea: <code>host</code>, <code>host:port</code> o una URL; <code>*</code>
+      coincide dentro de una parte de un nombre de host (<code>*.shop.test</code>); <code>file:RUTA</code> nombra un archivo SQLite
+      del repositorio.</li>
+  <li><strong>Nombres de secretos</strong> &mdash; solo los <em>nombres</em> de variables de entorno, nunca sus valores. Defina los
+      valores como variables secretas del entorno en el que se ejecutan las pruebas.</li>
+  <li><strong>Permitir sentencias de escritura</strong> &mdash; para un objetivo de base de datos, por ejemplo para limpiar.</li>
+</ul>
+<p>
+  <strong>Guardar</strong> (rol Editor en el repositorio; los demás pueden leer el formulario) valida todo el mapa con el cargador
+  del harness y lo escribe en la copia de trabajo como cambio sin commit, igual que una edición en el Explorador. Un mapa no
+  válido se rechaza con el motivo (por ejemplo <em>shop.addresses: 'http://' is not an address</em>) y no se escribe nada. Los
+  comentarios de un archivo escrito a mano no se conservan. Cuando el asistente propone reemplazar el mapa, se aprueba por separado.
+</p>
+<h4>Lo que un mapa cambia en las ejecuciones</h4>
+<ul>
+  <li>Mientras un repositorio tiene mapa de objetivos, sus ejecuciones están <strong>protegidas</strong>: antes de que se ejecute un
+      keyword de biblioteca, la dirección que toca se comprueba contra el mapa; un keyword que alcanza una dirección no listada
+      termina la ejecución nombrando keyword y dirección. Sin mapa, las ejecuciones no están protegidas.</li>
+  <li>El runner <strong>Docker</strong> rechaza una ejecución cuyo directorio contiene un mapa de objetivos (el contenedor no puede
+      cargar la protección); use el runner de subproceso.</li>
+  <li>Las sesiones del asistente necesitan un mapa de objetivos y se quedan dentro de él; igual la reparación desatendida.</li>
+</ul>`,
+        tip: 'El primer objetivo activa la protección de ejecuciones del repositorio: liste todas las direcciones que alcanzan sus pruebas actuales, o sus ejecuciones terminarán rechazadas.'
       }
     ]
   },
@@ -459,6 +861,9 @@ const es: DocsContent = [
   Un <strong>selector de repositorio</strong> en forma de men\u00FA desplegable en la
   parte superior le permite cambiar entre repositorios registrados sin salir del
   Explorador.
+</p>
+<p>
+  La carpeta <code>.git</code> de Git nunca se lista y no se puede leer ni escribir desde el Explorador.
 </p>
 <h4>Funciones de localhost</h4>
 <p>
@@ -1225,6 +1630,38 @@ Recording 21
   <strong>Ejecutar ahora</strong> (&#9889;) inicia de inmediato una ejecución desde una programación, aunque esté en pausa,
   sin cambiar su próxima hora programada. Requiere al menos el rol <strong>Runner</strong> en el repositorio;
   crear y editar programaciones requiere <strong>Editor</strong>.
+</p>`
+      },
+      {
+        id: 'secret-masking',
+        title: 'Enmascaramiento de valores secretos',
+        content: `
+<p>
+  Los valores de las variables de entorno marcadas como <strong>secretas</strong> (a partir de cuatro caracteres) y los tokens de
+  alojamiento de los repositorios se sustituyen por <code>***</code> en todos los lugares donde se pueden leer los resultados de una
+  ejecución:
+</p>
+<ul>
+  <li>Tras una ejecución, en cada archivo de texto de su salida; <code>output.xml</code>, <code>log.html</code> y
+      <code>report.html</code> se generan de nuevo a partir de la salida enmascarada, y los resultados guardados para informes y
+      estadísticas proceden de ella.</li>
+  <li>En las vistas de ejecución e informe, descargas y exportaciones, también para ejecuciones guardadas antes.</li>
+  <li>En la <strong>salida en vivo</strong> de una prueba en curso, antes de que llegue a un navegador.</li>
+</ul>
+<p>
+  Leer la salida de una ejecución requiere el rol de lectura en su repositorio.
+</p>
+<h4>Límites</h4>
+<ul>
+  <li>Las capturas de pantalla y otros archivos binarios no se enmascaran: un secreto visible en una página queda en la imagen.</li>
+  <li>Los datos comprimidos dentro de un <code>log.html</code> guardado antes de esta versión no se alcanzan.</li>
+  <li>Solo se reconoce el valor guardado tal cual: un secreto de menos de cuatro caracteres, codificado (por ejemplo en Base64),
+      partido o transformado por la prueba no se enmascara, ni un valor en una variable que no esté marcada como secreta.</li>
+</ul>
+<p>
+  El <strong>Asistente</strong> enmascara más ampliamente antes de que algo llegue al modelo o a la conversación guardada: cada
+  secreto de la instancia (todos los entornos, secretos de firma de webhooks, claves de proveedores, tokens de alojamiento) y las
+  credenciales dentro de URLs.
 </p>`
       }
     ]
@@ -2508,7 +2945,7 @@ Login Works
   impulsadas por IA en el desarrollo de tests Robot Framework:
 </p>
 <ul>
-  <li><strong>Construir tests en el chat</strong> &mdash; Describe el test al <strong>Asistente</strong>; consulta <em>Construir tests en el chat</em> m\u00E1s abajo.</li>
+  <li><strong>El Asistente</strong> &mdash; Trabajar con la aplicaci\u00F3n y construir y reparar pruebas en una conversaci\u00F3n; vea el cap\u00EDtulo <em>Asistente</em>.</li>
   <li><strong>An\u00E1lisis de fallos IA</strong> &mdash; An\u00E1lisis autom\u00E1tico de fallos de tests
       con identificaci\u00F3n de causas y sugerencias de correcciones.</li>
 </ul>
@@ -2575,10 +3012,17 @@ Login Works
       },
       {
         id: 'ai-tests-in-chat',
-        title: 'Construir tests en el chat',
+        title: 'El di\u00E1logo Generar ya no existe',
         content: `
 <p>
-  Los tests se construyen en una conversaci\u00F3n con el <strong>Asistente</strong>, que inicias desde el panel: describe qu\u00E9 probar y revisa cada cambio antes de que se escriba. Los antiguos di\u00E1logos <strong>Generar</strong> y <strong>Extraer spec</strong> se han eliminado; las especificaciones <code>.roboscope</code> se pueden seguir editando en el explorador e intercambiar con Xray.
+  La generaci\u00F3n con un \u00FAnico prompt se ha <strong>eliminado</strong>: los di\u00E1logos <strong>Generar</strong> y <strong>Extraer
+  spec</strong> del Explorador, el bot\u00F3n Validar del editor de specs y los endpoints correspondientes ya no existen. Las pruebas se
+  construyen en una conversaci\u00F3n con el <strong>Asistente</strong>, que mira la aplicaci\u00F3n real, muestra cada cambio como diff y no
+  escribe nada en el proyecto sin su aprobaci\u00F3n (vea <em>Construir y reparar pruebas en el chat</em>).
+</p>
+<p>
+  Se mantienen: el an\u00E1lisis de fallos con IA y sus sugerencias de parches, la gesti\u00F3n de proveedores, el conocimiento de keywords,
+  el editor de specs <code>.roboscope</code> y el puente con Xray. Los trabajos de generaci\u00F3n antiguos siguen siendo legibles.
 </p>`
       }
     ]
@@ -2781,6 +3225,35 @@ Login Works
 </table>
 <p>La documentaci\u00F3n completa de la API con todos los endpoints, par\u00E1metros y formatos de respuesta est\u00E1 disponible en la <strong>Swagger UI</strong> interactiva en <code>/api/v1/docs</code>.</p>`,
         tip: 'La Swagger UI en /api/v1/docs es la referencia en vivo: cada endpoint, par\u00E1metro y esquema, generado a partir del servidor en ejecuci\u00F3n.'
+      },
+      {
+        id: 'harness-cli',
+        title: 'CLI del harness para su propio agente de c\u00F3digo',
+        content: `
+<p>
+  Si trabaja con un agente de c\u00F3digo propio (Claude Code, GitHub Copilot, Cursor, Codex), el harness le da lo que el Asistente
+  usa dentro de RoboScope, como herramienta de l\u00EDnea de comandos <code>roboscope</code> del paquete
+  <code>robotframework-roboscope</code>:
+</p>
+<pre><code>pip install robotframework-roboscope</code></pre>
+<p>
+  El paquete se publica en PyPI a partir de la pr\u00F3xima versi\u00F3n de la CLI; mientras no est\u00E9 disponible all\u00ED, instale el wheel de la
+  carpeta <code>wheels/</code> de la distribuci\u00F3n de RoboScope. Inst\u00E1lelo en el entorno Python del proyecto de pruebas (Python
+  3.11+, Robot Framework 7.1+) y ejecute <code>roboscope skill</code> en la ra\u00EDz del proyecto: escribe las instrucciones del agente
+  como skill de Claude Code y como secci\u00F3n de <code>AGENTS.md</code>.
+</p>
+<ul>
+  <li><code>roboscope targets</code>, <code>facts</code> &mdash; el mapa de objetivos y los datos de su instalaci\u00F3n.</li>
+  <li><code>roboscope session start</code>, <code>step</code>, <code>observe</code> &mdash; keywords sueltos contra el objetivo y un
+      digest de p\u00E1gina con localizadores verificados.</li>
+  <li><code>roboscope keywords</code>, <code>run</code>, <code>failures</code> &mdash; b\u00FAsqueda de keywords, ejecuci\u00F3n y ejecuci\u00F3n en
+      seco con digest de fallos.</li>
+</ul>
+<p>
+  Cada paso y cada ejecuci\u00F3n se quedan dentro del mapa de objetivos, los secretos siguen siendo nombres (<code>%{NAME}</code>) y se
+  muestran como <code>***</code>. La CLI no llama a ning\u00FAn modelo ni env\u00EDa telemetr\u00EDa. En <strong>modo servidor</strong> usa los
+  entornos de equipo y las ejecuciones de este servidor RoboScope.
+</p>`
       }
     ]
   },
