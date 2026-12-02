@@ -22,7 +22,7 @@ from src.auth.models import User
 from src.database import get_db
 from src.environments.models import Environment
 from src.execution.masking import mask_json, run_masker, secret_values
-from src.execution.models import ExecutionRun, RunnerType, RunStatus
+from src.execution.models import ExecutionRun, RunnerType, RunStatus, RunType
 from src.execution.schemas import (
     RunCreate,
     RunListResponse,
@@ -918,6 +918,11 @@ def retry_run_endpoint(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Can only retry failed, errored, or timed-out runs",
+        )
+    if run.run_type == RunType.WORKSPACE:  # its staged files went with it (#114)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A run of the assistant's workspace is run again from its conversation",
         )
     new_run = retry_run(db, run, current_user.id)
     db.commit()

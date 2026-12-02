@@ -2,6 +2,7 @@
 
 import re
 from datetime import datetime
+from typing import Literal
 
 from apscheduler.triggers.cron import CronTrigger
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -14,7 +15,8 @@ _BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,255}")
 class RunCreate(BaseModel):
     repository_id: int
     environment_id: int | None = None
-    run_type: RunType = RunType.SINGLE
+    # Not `workspace`: such a run is staged at its approval in the assistant (#114).
+    run_type: Literal["single", "folder", "batch", "scheduled"] = RunType.SINGLE
     runner_type: RunnerType = RunnerType.SUBPROCESS
     target_path: str = Field(..., min_length=1, max_length=500)
     # None: the repository's default branch. Another branch is run as fetched from

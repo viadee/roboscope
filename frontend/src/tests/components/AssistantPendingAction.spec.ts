@@ -294,6 +294,18 @@ describe('accepting a workspace (#112)', () => {
     expect(w.find('[data-testid="assistant-workspace-changed"]').exists()).toBe(false)
   })
 
+  it('a run of the workspace shows the diff it runs (#114)', async () => {
+    getWorkspace.mockResolvedValue({ repo_id: 1, kind: 'git', branch: 'assistant/c9', diff: '+new', digest: 'd1' })
+    const w = mountCard({
+      ...accept,
+      action: 'POST /workspaces/{conversation_id}/{repo_id}/runs',
+      values: { ...accept.values, path: 'tests' },
+    })
+    await flushPromises()
+    expect(w.text()).toContain("Run the assistant's changes")
+    expect(w.find('[data-testid="assistant-block-workspace"]').text()).toContain('+new')
+  })
+
   it('warns when the workspace changed since it was proposed', async () => {
     getWorkspace.mockResolvedValue({ repo_id: 1, kind: 'git', branch: 'assistant/c9', diff: '+other', digest: 'd2' })
     const w = mountCard(accept)

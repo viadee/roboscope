@@ -2278,6 +2278,7 @@ export default {
         replaceTargetMap: 'Replace the target map',
         acceptWorkspace: 'Accept the assistant\'s changes',
         startSession: 'Start a session on the server',
+        runWorkspace: 'Run the assistant\'s changes',
         publishWorkspace: 'Publish the assistant\'s changes as a pull request',
       },
       fields: {
@@ -2340,6 +2341,8 @@ export default {
       setUpProject: 'Set up a project for the Git repository …',
       createEnvironment: 'Create an environment with the Browser library',
       startRun: 'Start a run of the tests in project …',
+      buildTest: 'Build a test for project … that checks …',
+      repairLastFailed: 'Repair the last failed run',
     },
     rename: 'Rename',
     renameLabel: 'New title of the conversation',
