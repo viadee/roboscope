@@ -26,6 +26,7 @@ from src.assistant import (
     budget,
     lease,
     publish,
+    repair,  # noqa: F401  (registers the repair's own tools)
     sessions,
     workspace,
     workspace_runs,

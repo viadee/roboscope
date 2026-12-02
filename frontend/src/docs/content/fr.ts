@@ -2175,7 +2175,7 @@ Login Works
   <li>Saisissez un <strong>secret</strong> optionnel pour la signature HMAC-SHA256 des charges utiles.</li>
   <li>S\u00E9lectionnez les <strong>\u00E9v\u00E9nements</strong> auxquels vous souhaitez vous abonner\u00A0:
     <code>run.started</code>, <code>run.passed</code>, <code>run.failed</code>,
-    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>.
+    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>, <code>repair.finished</code>.
   </li>
   <li>Cliquez sur <strong>Enregistrer</strong>.</li>
 </ol>

@@ -8,6 +8,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AssistantChat from '@/components/assistant/AssistantChat.vue'
+import BaseBadge from '@/components/ui/BaseBadge.vue'
 import { useAssistant } from '@/composables/useAssistant'
 
 const { t } = useI18n()
@@ -55,6 +56,12 @@ watch(
     <template v-else-if="current?.id === id">
       <div class="page-header">
         <h1>{{ current.title || t('assistant.untitled') }}</h1>
+        <BaseBadge
+          v-if="current.repair_run_id"
+          variant="info"
+          :title="t('assistant.unattendedHelp')"
+          data-testid="assistant-unattended"
+        >{{ t('assistant.unattended') }}</BaseBadge>
         <RouterLink to="/dashboard" data-testid="assistant-new">{{ t('assistant.newConversation') }}</RouterLink>
       </div>
       <AssistantChat page />

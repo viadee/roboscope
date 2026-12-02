@@ -114,6 +114,10 @@ export function useWebSocket() {
         assistant.changed(data.conversation_id, data.state)
         break
 
+      case 'repair_finished': // an unattended repair of the user's ended (#119)
+        ui.info(t('assistant.repairFinished'), t(`assistant.repairOutcome.${data.outcome}`))
+        break
+
       case 'docker_build_log':
         envStore.appendBuildLog(data.environment_id, data.line, data.done)
         break

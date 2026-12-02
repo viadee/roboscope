@@ -286,8 +286,9 @@ CLASSIFICATION = {
 WITHHELD = {
     "POST /webhooks/hooks": {"secret"},
     "PATCH /webhooks/hooks/{webhook_id}": {"secret"},
-    # The hosting token, and the kind that decides which API it is sent to (#118).
-    "PATCH /repos/{repo_id}": {"hosting_token", "hosting_kind"},
+    # The hosting token, and the kind that decides which API it is sent to (#118);
+    # the unattended-repair switch, which names the user repairs act as (#119).
+    "PATCH /repos/{repo_id}": {"hosting_token", "hosting_kind", "repair"},
 }
 
 

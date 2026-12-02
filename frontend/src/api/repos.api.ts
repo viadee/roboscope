@@ -20,7 +20,7 @@ export async function createRepo(data: RepoCreateRequest): Promise<Repository> {
 /** `hosting_token`: stored encrypted and never returned; '' or null removes it. */
 export async function updateRepo(
   id: number,
-  data: Partial<Repository> & { hosting_token?: string | null },
+  data: Partial<Repository> & { hosting_token?: string | null; repair?: boolean },
 ): Promise<Repository> {
   const response = await apiClient.patch<Repository>(`/repos/${id}`, data)
   return response.data

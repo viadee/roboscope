@@ -141,8 +141,14 @@ def _unchecked(home: Path) -> bool:
     added = [line[1:] for line in text.splitlines() if line.startswith("+")]
     if any(_UNCHECKED.search(line) for line in added):
         return True
+    return any(not _imports(new) <= _imports(old + "\n") for _, old, new in texts(home, text))
+
+
+def texts(home: Path, diff_text: str):
+    """(path, text at the base, text now) of each changed file Robot Framework
+    parses, from the workspace's diff `diff_text`."""
     meta = workspace._meta(home)
-    for rel in {line[6:] for line in text.splitlines() if line.startswith("+++ b/")}:
+    for rel in {line[6:] for line in diff_text.splitlines() if line.startswith("+++ b/")}:
         if not rel.lower().endswith(_PARSED):
             continue
         if meta["kind"] == "git":
@@ -153,10 +159,7 @@ def _unchecked(home: Path) -> bool:
         else:
             base = home / "base" / rel
             old = base.read_text(errors="replace") if base.is_file() else ""
-        new = (home / "work" / rel).read_text(errors="replace")
-        if not _imports(new) <= _imports(old + "\n"):
-            return True
-    return False
+        yield rel, old, (home / "work" / rel).read_text(errors="replace")
 
 
 def _open(db: Session, user: User, conversation_id: int, repo_id):

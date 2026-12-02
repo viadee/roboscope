@@ -681,6 +681,12 @@ def execute_test_run(run_id: int) -> dict:
             except Exception:
                 logger.exception("Auto-retry failed for run %d", run.id)
                 session.rollback()
+            # #119: a failed scheduled or webhook run may start an unattended repair,
+            # here, where it is masked, its report parsed and no retry follows.
+            if run.status == RunStatus.FAILED and run.retry_count >= run.max_retries:
+                from src.assistant import repair
+
+                repair.trigger(run.id)  # never raises; the repair runs off this worker
 
             return {
                 "status": run.status,

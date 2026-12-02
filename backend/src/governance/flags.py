@@ -48,6 +48,9 @@ FEATURE_FLAGS: dict[str, bool] = {
     # #113: the assistant starts sessions on the server that open a browser or a
     # connection against mapped targets. Default OFF.
     "assistantTestBuilding": False,
+    # #119: a failing scheduled or webhook run starts a repair with nobody
+    # present (ADR-0008). Default OFF.
+    "assistantUnattendedRepair": False,
 }
 
 SETTINGS_CATEGORY = "features"

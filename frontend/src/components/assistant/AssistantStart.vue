@@ -7,6 +7,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { getTestBuilding } from '@/api/assistant.api'
+import BaseBadge from '@/components/ui/BaseBadge.vue'
 import { useAssistant } from '@/composables/useAssistant'
 import { useToast } from '@/composables/useToast'
 
@@ -112,6 +113,12 @@ async function confirmRemove(id: number, name: string) {
             :data-testid="`conversation-open-${c.id}`"
             @click="router.push({ name: 'assistant-conversation', params: { id: c.id } })"
           >{{ c.title || t('assistant.untitled') }}</button>
+          <BaseBadge
+            v-if="c.repair_run_id"
+            variant="info"
+            :title="t('assistant.unattendedHelp')"
+            :data-testid="`conversation-unattended-${c.id}`"
+          >{{ t('assistant.unattended') }}</BaseBadge>
           <button
             :id="`conversation-rename-${c.id}`"
             type="button"

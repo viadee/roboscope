@@ -40,6 +40,9 @@ class Conversation(Base, TimestampMixin):
     lease_holder: Mapped[str | None] = mapped_column(String(40), nullable=True)
     lease_renewed_at: Mapped[float | None] = mapped_column(Float, nullable=True)
     stop_requested: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # An unattended repair (#119, `repair`): the failed run it repairs. Set only
+    # by the repair's trigger; the owner is the user who switched repair on.
+    repair_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
 
 
 class Message(Base, TimestampMixin):

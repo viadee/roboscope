@@ -2135,7 +2135,7 @@ Login Works
   <li>Geben Sie optional ein <strong>Secret</strong> f\u00FCr die HMAC-SHA256-Signierung ein.</li>
   <li>W\u00E4hlen Sie die <strong>Ereignisse</strong> aus, die Sie abonnieren m\u00F6chten:
     <code>run.started</code>, <code>run.passed</code>, <code>run.failed</code>,
-    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>.
+    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>, <code>repair.finished</code>.
   </li>
   <li>Klicken Sie auf <strong>Speichern</strong>.</li>
 </ol>

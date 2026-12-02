@@ -51,4 +51,24 @@ describe('RepoHostingDialog', () => {
     expect(updateRepo).toHaveBeenLastCalledWith(3, { hosting_kind: null, hosting_token: '' })
     w.unmount()
   })
+
+  it('switches unattended repair on as the current user and names who repairs act as', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    const state = () => document.querySelector('[data-testid="repo-repair-state"]')!.textContent
+    expect(state()).toContain('Off.')
+
+    updateRepo.mockResolvedValue({ ...repo, repair_user_id: 7, repair_username: 'lead' })
+    document.querySelector<HTMLButtonElement>('[data-testid="repo-repair-toggle"]')!.click()
+    await flushPromises()
+    expect(updateRepo).toHaveBeenLastCalledWith(3, { repair: true })
+    expect(state()).toContain('repairs act as lead')
+
+    updateRepo.mockResolvedValue({ ...repo, repair_user_id: null, repair_username: null })
+    document.querySelector<HTMLButtonElement>('[data-testid="repo-repair-toggle"]')!.click()
+    await flushPromises()
+    expect(updateRepo).toHaveBeenLastCalledWith(3, { repair: false })
+    expect(state()).toContain('Off.')
+    w.unmount()
+  })
 })
