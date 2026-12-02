@@ -432,12 +432,18 @@ def test_a_tab_that_left_the_target_gets_no_further_command(
     assert len(ext.commands) == 1
 
 
-def test_a_tab_outside_the_target_cannot_be_attached(client, standin, admin_user, building, repo):
+def test_a_tab_outside_the_target_cannot_be_attached(
+    client, standin, admin_user, building, repo, db_session
+):
     cid = start_browser(client, standin, admin_user, repo)
     ext = Extension(client, auth_header(admin_user))
     r = ext.attach(cid, "https://evil.example/")
     assert r.status_code == 403 and "outside target shop" in r.json()["detail"]
     assert ext.sessions()[0]["status"] == "waiting"
+    from src.audit.models import AuditLog
+
+    blocked = db_session.query(AuditLog).filter_by(action="blocked").all()
+    assert [b.detail for b in blocked] == ["browser_attach:outside_target"]
 
 
 # --- one user, one extension ------------------------------------------------------------------

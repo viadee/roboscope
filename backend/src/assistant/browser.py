@@ -217,7 +217,7 @@ def bind(handle: dict, conversation_id: int, target: str, addresses: list[str]) 
     with _lock:
         tab = _tabs[handle["tab"]]
         tab.conversation_id, tab.target, tab.addresses = conversation_id, target, list(addresses)
-    _reasons.pop(conversation_id, None)
+        _reasons.pop(conversation_id, None)
 
 
 def alive(handle: dict) -> bool:
@@ -252,6 +252,8 @@ def _end(tab_id: str, reason: str) -> _Tab | None:
         if tab is None:
             return None
         tab.ended = reason
+        if reason != "stopped":  # ended by the extension: the conversation is told why
+            _reasons[tab.conversation_id] = reason
         for command in tab.waiting.values():
             command.answered.set()  # with no result: the session ended
         stream = tab.stream
@@ -547,7 +549,6 @@ def _finish(conversation_id: int, tab_id: str, reason: str) -> None:
     hears the end; `sessions.reap_idle` ends the row afterwards)."""
     if _end(tab_id, reason) is None:
         return  # ended already
-    _reasons[conversation_id] = reason
     if lease.held(conversation_id):
         return
     try:
@@ -555,14 +556,15 @@ def _finish(conversation_id: int, tab_id: str, reason: str) -> None:
             row = sessions._row(db, conversation_id)
             if row is not None and row.handle.get("tab") == tab_id:
                 sessions.stop(db, conversation_id)
-                tell(db, conversation_id, _reasons.pop(conversation_id, reason))
+                tell(db, conversation_id, ended_reason(conversation_id, reason))
     except Exception:
         logger.exception("Ending the browser session of conversation %s failed", conversation_id)
 
 
 def ended_reason(conversation_id: int, default: str) -> str:
     """Why the conversation's browser session ended by itself, once."""
-    return _reasons.pop(conversation_id, default)
+    with _lock:
+        return _reasons.pop(conversation_id, default)
 
 
 def tell(db: Session, conversation_id: int, reason: str, minutes: int = 0) -> None:
@@ -655,7 +657,7 @@ def list_sessions(db: Session = Depends(get_db), user: User = Depends(get_curren
                     "conversation_title": title,
                     "target": tab.target,
                     "addresses": tab.addresses,
-                    "status": "attached" if tab.attachment else "waiting",
+                    "status": status(row.handle),
                 }
             )
     return out
@@ -664,6 +666,7 @@ def list_sessions(db: Session = Depends(get_db), user: User = Depends(get_curren
 @router.post("/{conversation_id}/attach", dependencies=[Depends(require_test_building)])
 def attach(
     body: Attach,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
     own=Depends(_own_tab),
@@ -678,15 +681,22 @@ def attach(
             allowed = True
         except ValueError:
             allowed = False
+    # Refusals audit themselves: the audit middleware skips error responses.
     if not allowed:
+        _audit_block(
+            db, request, user, f"insufficient_role:browser_attach:{user.role}", "assistant"
+        )
         raise HTTPException(status_code=403, detail=f"Needs the role {sessions.REPO_ROLE.value}.")
     if not _allowed(tab, body.url):
+        _audit_block(db, request, user, "browser_attach:outside_target", "assistant")
         raise HTTPException(
             status_code=403,
             detail=f"The tab's address is outside target {tab.target} "
             f"({', '.join(tab.addresses)}). Open the target in the tab first.",
         )
     with _lock:
+        if tab.ended:
+            raise HTTPException(status_code=404, detail="No browser session in this conversation")
         if tab.attachment:
             raise HTTPException(
                 status_code=409, detail="A tab is attached to this session already."
@@ -712,6 +722,8 @@ async def commands(request: Request, own=Depends(_own_tab)) -> StreamingResponse
     conversation_id = row.conversation_id
     queue: asyncio.Queue = asyncio.Queue()
     with _lock:
+        if tab.ended:
+            raise HTTPException(status_code=404, detail="No browser session in this conversation")
         _attachment(tab, request.headers.get(ATTACHMENT))
         if tab.stream is not None:
             raise HTTPException(status_code=409, detail="A command stream is open already.")

@@ -116,8 +116,10 @@ data: {"reason": "stopped"}
 - `command`: execute it (below) and post its result within `timeout` seconds. A
   later result is refused. Commands come one at a time: the next follows the
   previous one's result.
-- `end`: the session is over (`reason`: `stopped` by the user or the assistant,
-  `detached`, or the idle end). Close the stream and unmark the tab.
+- `end`: the session is over. `reason` is `detached` (this extension detached)
+  or `stopped` (ended on the server: by the user or the assistant, after the idle
+  time, or because test building was switched off). Close the stream and unmark
+  the tab.
 
 If the stream breaks (network, browser closed, the extension reloaded), the server
 ends the session and tells the conversation: there is no reconnect. Keep the

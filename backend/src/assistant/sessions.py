@@ -541,7 +541,8 @@ def readiness(db: Session, repo: Repository) -> str:
     lines.append(
         "The user's browser: a session can also run in a tab of the user's own browser through "
         "the RoboScope extension (propose_session_start with runs_in 'browser'), for a target "
-        "the server cannot reach or when the user asks; it needs none of the below."
+        "the server cannot reach or when the user asks; it needs the target map and the "
+        "environment (its variables), not the harness, the Browser library or browsers."
         + ("" if _web_playwright_viable() else " This server cannot show a browser window.")
     )
     try:
