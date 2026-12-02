@@ -127,13 +127,23 @@ _busy_lock = threading.Lock()
 # ponytail: in-process, like the task worker: the application is one process
 # (README). One deferred behind a holder that died waits for the next holder's end.
 _deferred: dict[int, list[tuple]] = {}
+# The lease this process took last, by conversation: a continuation defers
+# behind it without writing to the database.
+_held: dict[int, str] = {}
+
+
+def _take(conversation_id: int) -> str | None:
+    """`lease.take`, remembered in `_held`. Call under `_busy_lock`."""
+    if token := lease.take(conversation_id):
+        _held[conversation_id] = token
+    return token
 
 
 def _occupy(db: Session, conv: Conversation) -> str:
     """409 while the conversation has a running turn or execution; otherwise
     hold it until `_free` with the token returned."""
     with _busy_lock:
-        token = lease.take(conv.id)
+        token = _take(conv.id)
     if token is None:
         raise HTTPException(
             status_code=409,
@@ -156,6 +166,8 @@ def _free(conversation_id: int, token: str) -> None:
     with _busy_lock:
         if not lease.free(conversation_id, token):
             return
+        if _held.get(conversation_id) == token:
+            del _held[conversation_id]
         waiting = _deferred.pop(conversation_id, [])
     for args in waiting:
         operations.schedule(conversation_id, *args)
@@ -167,7 +179,7 @@ def occupy_or_defer(conversation_id: int, *args) -> str | None:
     with `args` and scheduled again when the turn frees it, so a waiting
     continuation holds no thread of the shared pool."""
     with _busy_lock:
-        token = lease.take(conversation_id)
+        token = None if conversation_id in _held else _take(conversation_id)
         if token is None:
             _deferred.setdefault(conversation_id, []).append(args)
     return token
