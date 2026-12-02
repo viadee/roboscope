@@ -111,7 +111,7 @@ def update_repository(db: Session, repo: Repository, data: RepoUpdate) -> Reposi
     """Update repository fields."""
     update_data = data.model_dump(exclude_unset=True)
     if "hosting_token" in update_data:
-        token = update_data.pop("hosting_token")
+        token = (update_data.pop("hosting_token") or "").strip()
         repo.hosting_token = encrypt_value(token) if token else None
     if "hosting_kind" in update_data:
         update_data["hosting_kind"] = update_data["hosting_kind"] or None

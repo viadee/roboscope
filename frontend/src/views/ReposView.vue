@@ -14,11 +14,10 @@ import { formatTimeAgo } from '@/utils/formatDate'
 import { checkLibraries } from '@/api/explorer.api'
 import { buildDockerImage, installPackage } from '@/api/environments.api'
 import { validateBranch, type BranchValidation } from '@/api/repos.api'
-import type { LibraryCheckItem, LibraryCheckResponse, ProjectMember, User } from '@/types/domain.types'
+import type { LibraryCheckItem, LibraryCheckResponse, ProjectMember, Repository, User } from '@/types/domain.types'
 import type { RepoCreateRequest } from '@/types/api.types'
 import { getUsers } from '@/api/auth.api'
 import RepoHostingDialog from '@/components/repos/RepoHostingDialog.vue'
-import type { Repository } from '@/types/domain.types'
 
 const hostingRepo = ref<Repository | null>(null)
 

@@ -6,7 +6,6 @@ an injected HTTP transport. Nothing reaches the network.
 """
 
 import json
-from pathlib import Path
 
 import httpx
 import pytest
@@ -193,7 +192,10 @@ def test_with_a_stored_token_the_branch_is_pushed_and_the_pull_request_shown(
     # The workspace stays, and the shared working copy is untouched.
     r = client.get(f"/api/v1/workspaces/{cid}/{repo.id}", headers=auth_header(admin_user))
     assert r.status_code == 200 and "  x" in r.json()["diff"]
-    assert Repo(repo.local_path).head.commit.hexsha == Repo(tmp_path / "remote.git").heads.main.commit.hexsha
+    assert (
+        Repo(repo.local_path).head.commit.hexsha
+        == Repo(tmp_path / "remote.git").heads.main.commit.hexsha
+    )
 
 
 def test_a_second_publish_updates_the_branch_and_returns_the_open_pull_request(
@@ -240,7 +242,10 @@ def test_without_a_stored_token_the_token_of_the_clone_address_is_used_on_gitlab
     client, standin, admin_user, db_session, tmp_path, hosting
 ):
     repo = make_repo(
-        db_session, admin_user, tmp_path, "https://oauth2:glpat-cloneToken99@gitlab.com/grp/orders.git"
+        db_session,
+        admin_user,
+        tmp_path,
+        "https://oauth2:glpat-cloneToken99@gitlab.com/grp/orders.git",
     )
     path = "/api/v4/projects/grp%2Forders/merge_requests"
     hosting.answer("GET", path, 200, [])
@@ -295,6 +300,32 @@ def test_a_self_hosted_host_is_named_by_its_kind(db_session, admin_user):
     repo.git_url, repo.hosting_kind = "ssh://git@github.com/acme/orders.git", None
     assert publish.host(repo).api == "https://api.github.com"
     assert publish.host(Repository(name="y", git_url="/srv/git/orders.git")) is None
+    # The remote pushed to wins over the clone address.
+    h = publish.host(Repository(name="z", git_url=GITHUB), "git@gitlab.com:grp/orders.git")
+    assert (h.kind, h.path) == ("gitlab", "grp/orders")
+
+
+def test_the_token_goes_only_over_https_to_the_host_itself():
+    h = publish.host(Repository(name="x", git_url=GITHUB))
+    sent = publish._push_env(h, STORED, GITHUB)
+    assert sent["GIT_CONFIG_KEY_0"] == "http.extraHeader"
+    assert STORED not in json.dumps(sent)  # base64, and never on the command line
+    for elsewhere in ("https://mirror.example/acme/orders.git", "http://github.com/acme/orders"):
+        assert "GIT_CONFIG_KEY_0" not in publish._push_env(h, STORED, elsewhere)
+    # The token alone in the clone address (no password) counts.
+    assert publish.token(Repository(name="t", git_url=f"https://{STORED}@github.com/a/b")) == STORED
+    assert publish.token(Repository(name="s", git_url="git@github.com:a/b.git")) is None
+
+
+def test_no_token_is_sent_to_a_plain_http_host(
+    client, standin, admin_user, db_session, tmp_path, hosting
+):
+    repo = make_repo(db_session, admin_user, tmp_path, "http://git.corp/acme/orders.git")
+    set_token(client, admin_user, repo, STORED, hosting_kind="gitlab")
+    _, _, done = write_and_publish(client, standin, admin_user, repo)
+    assert done["state"] == "executed", done
+    assert not hosting.requests  # no API call with the token over http
+    assert done["link"].startswith("http://git.corp/acme/orders/-/merge_requests/new?")
 
 
 def test_a_repository_without_a_remote_is_refused_with_the_reason(
@@ -304,7 +335,9 @@ def test_a_repository_without_a_remote_is_refused_with_the_reason(
     cid = new_conversation(client, admin_user)
     turn(client, standin, admin_user, cid, write("w", repo, "tests/login.robot", LOGIN + "x\n"))
     args = {"repo_id": repo.id, "title": "t", "body": "b", "message": "m"}
-    out = results(turn(client, standin, admin_user, cid, act("p", "propose_workspace_publish", **args)))
+    out = results(
+        turn(client, standin, admin_user, cid, act("p", "propose_workspace_publish", **args))
+    )
     assert out["p"].startswith("Error:") and "no remote to push to" in out["p"], out
     digest = client.get(f"/api/v1/workspaces/{cid}/{repo.id}", headers=auth_header(admin_user))
     r = client.post(
@@ -315,12 +348,16 @@ def test_a_repository_without_a_remote_is_refused_with_the_reason(
     assert r.status_code == 409 and "no remote to push to" in r.json()["detail"]
 
 
-def test_publishing_needs_the_editor_role(client, standin, runner_user, admin_user, db_session, tmp_path):
+def test_publishing_needs_the_editor_role(
+    client, standin, runner_user, admin_user, db_session, tmp_path
+):
     repo = make_repo(db_session, admin_user, tmp_path)
     cid = new_conversation(client, runner_user)
     turn(client, standin, runner_user, cid, write("w", repo, "tests/login.robot", LOGIN + "x\n"))
     args = {"repo_id": repo.id, "title": "t", "body": "b", "message": "m"}
-    out = results(turn(client, standin, runner_user, cid, act("p", "propose_workspace_publish", **args)))
+    out = results(
+        turn(client, standin, runner_user, cid, act("p", "propose_workspace_publish", **args))
+    )
     assert out["p"].startswith("Error:") and "editor" in out["p"]
     digest = client.get(f"/api/v1/workspaces/{cid}/{repo.id}", headers=auth_header(runner_user))
     r = client.post(
@@ -361,9 +398,7 @@ def test_outbound_calls_honour_the_insecure_tls_switch(
 # --- getting the token out -------------------------------------------------------------
 
 
-def test_the_token_is_stored_encrypted_and_never_returned(
-    client, admin_user, db_session, tmp_path
-):
+def test_the_token_is_stored_encrypted_and_never_returned(client, admin_user, db_session, tmp_path):
     repo = make_repo(db_session, admin_user, tmp_path)
     r = set_token(client, admin_user, repo, STORED, hosting_kind="github")
     assert r.status_code == 200, r.text
@@ -373,11 +408,13 @@ def test_the_token_is_stored_encrypted_and_never_returned(
         r,
         client.get("/api/v1/repos", headers=auth_header(admin_user)),
         client.get(f"/api/v1/repos/{repo.id}", headers=auth_header(admin_user)),
-        client.patch(f"/api/v1/repos/{repo.id}", json={"auto_sync": False}, headers=auth_header(admin_user)),
+        client.patch(
+            f"/api/v1/repos/{repo.id}", json={"auto_sync": False}, headers=auth_header(admin_user)
+        ),
     ]
     for answer in answers:
         assert answer.status_code == 200 and STORED not in answer.text
-        assert "hosting_token\"" not in answer.text
+        assert 'hosting_token"' not in answer.text
     body = answers[2].json()
     assert body["hosting_token_set"] is True and body["hosting_kind"] == "github"
     # Absent keeps it; empty clears it.
@@ -432,7 +469,13 @@ def test_the_assistant_can_neither_read_nor_set_the_token(
 
 
 def test_a_failing_push_reports_gits_reason_masked(
-    client, standin, admin_user, db_session, tmp_path, hosting, audited  # noqa: F811
+    client,
+    standin,
+    admin_user,
+    db_session,
+    tmp_path,
+    hosting,
+    audited,  # noqa: F811
 ):
     repo = make_repo(db_session, admin_user, tmp_path)
     set_token(client, admin_user, repo, STORED)
@@ -451,9 +494,17 @@ def test_a_failing_push_reports_gits_reason_masked(
 
 
 def test_the_audit_entry_of_a_publish_holds_no_token(
-    client, standin, admin_user, db_session, tmp_path, hosting, audited  # noqa: F811
+    client,
+    standin,
+    admin_user,
+    db_session,
+    tmp_path,
+    hosting,
+    audited,  # noqa: F811
 ):
-    repo = make_repo(db_session, admin_user, tmp_path, f"https://bot:{STORED}@github.com/acme/orders.git")
+    repo = make_repo(
+        db_session, admin_user, tmp_path, f"https://bot:{STORED}@github.com/acme/orders.git"
+    )
     hosting.answer("GET", "/repos/acme/orders/pulls", 200, [])
     hosting.answer("POST", "/repos/acme/orders/pulls", 201, {"number": 9})
     _, _, done = write_and_publish(client, standin, admin_user, repo)

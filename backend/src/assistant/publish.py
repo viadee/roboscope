@@ -54,17 +54,16 @@ class Host:
     web: str  # https://host[:port]
     api: str
     path: str  # owner/name, group/sub/name
+    name: str  # the host name, e.g. github.com
 
 
 def remote_branch(conversation_id: int, base: str) -> str:
     return f"roboscope/assistant-c{conversation_id}-{base[:8]}"
 
 
-def host(repo: Repository, remote_url: str | None = None) -> Host | None:
-    """The repository's host, when it is GitHub or GitLab: by name (github.com,
-    gitlab.com) or by the repository's `hosting_kind` (self-hosted). From the
-    clone address in https, ssh:// or scp form (`git@host:owner/name.git`)."""
-    url = repo.git_url or remote_url or ""
+def _where(url: str) -> tuple[str, str, str, str] | None:
+    """(web scheme, host name, host[:port], path) of a remote address in https,
+    ssh:// or scp form (`git@host:owner/name.git`); None for a local path."""
     if "://" in url:
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https", "ssh", "git") or not parts.hostname:
@@ -72,12 +71,21 @@ def host(repo: Repository, remote_url: str | None = None) -> Host | None:
         web = parts.scheme if parts.scheme in ("http", "https") else "https"
         name = parts.hostname.lower()
         netloc = f"{name}:{parts.port}" if parts.port and web == parts.scheme else name
-        path = parts.path
-    elif ":" in url and "/" not in url.split(":", 1)[0]:  # scp form; a local path has none
-        name = netloc = url.split(":", 1)[0].rsplit("@", 1)[-1].lower()
-        web, path = "https", url.split(":", 1)[1]
-    else:
+        return web, name, netloc, parts.path
+    if ":" in url and "/" not in url.split(":", 1)[0]:  # scp form; a local path has none
+        name = url.split(":", 1)[0].rsplit("@", 1)[-1].lower()
+        return "https", name, name, url.split(":", 1)[1]
+    return None
+
+
+def host(repo: Repository, remote_url: str | None = None) -> Host | None:
+    """The host of the remote pushed to (else of the clone address), when it is
+    GitHub or GitLab: by name (github.com, gitlab.com) or by the repository's
+    `hosting_kind` (self-hosted, its API on the same host)."""
+    where = _where(remote_url or "") or _where(repo.git_url or "")
+    if where is None:
         return None
+    web, name, netloc, path = where
     path = path.strip("/").removesuffix(".git")
     kind = repo.hosting_kind or KNOWN.get(name)
     if kind not in KINDS or "/" not in path:
@@ -87,18 +95,21 @@ def host(repo: Repository, remote_url: str | None = None) -> Host | None:
         api = "https://api.github.com"
     else:  # GitHub Enterprise and GitLab (gitlab.com too) serve the API on the host
         api = f"{base}/api/v3" if kind == "github" else f"{base}/api/v4"
-    return Host(kind, base, api, path)
+    return Host(kind, base, api, path, name)
 
 
 def token(repo: Repository) -> str | None:
-    """The stored hosting token, else the password in the clone address."""
+    """The stored hosting token, else the one in the clone address (its
+    password, or its user name when it has no password: `https://<token>@host`)."""
     if repo.hosting_token:
         try:
             return decrypt_value(repo.hosting_token)
         except Exception:
             pass  # SECRET_KEY changed: as if none were stored
     parts = urlsplit(repo.git_url or "")
-    return parts.password if parts.scheme in ("http", "https") and parts.password else None
+    if parts.scheme not in ("http", "https"):
+        return None
+    return parts.password or parts.username or None
 
 
 def remote(repo: Repository):
@@ -155,16 +166,19 @@ def pull_request(h: Host, tok: str, branch: str, base: str, title: str, body: st
         return f"{h.web}/{h.path}/-/merge_requests/{int(found[0]['iid'])}"
 
 
+def _basic(h: Host, tok: str) -> str:
+    return base64.b64encode(f"{PUSH_USER[h.kind]}:{tok}".encode()).decode()
+
+
 def _push_env(h: Host | None, tok: str | None, url: str) -> dict:
-    """git's environment for the push: never a prompt; the token as a header for
-    an HTTPS remote of a known host (in the environment, not the command line)."""
+    """git's environment for the push: never a prompt; the token as a header only
+    for an HTTPS remote on the host itself (in the environment, not the command line)."""
     env = {"GIT_TERMINAL_PROMPT": "0"}
-    if tok and h and url.startswith(("https://", "http://")):
-        basic = base64.b64encode(f"{PUSH_USER[h.kind]}:{tok}".encode()).decode()
+    if tok and h and url.startswith("https://") and urlsplit(url).hostname == h.name:
         env |= {
             "GIT_CONFIG_COUNT": "1",
             "GIT_CONFIG_KEY_0": "http.extraHeader",
-            "GIT_CONFIG_VALUE_0": f"Authorization: Basic {basic}",
+            "GIT_CONFIG_VALUE_0": f"Authorization: Basic {_basic(h, tok)}",
         }
     return env
 
@@ -205,9 +219,15 @@ def publish(
         raise ValueError("The workspace has no change to publish.")
     tok, h = token(repo), host(repo, target.url)
     hide = masker(db)
+    forms = [f for f in (tok, h and tok and _basic(h, tok)) if f]
 
     def mask(s: str) -> str:
-        return hide(s.replace(tok, MASK) if tok else s)
+        for f in forms:
+            s = s.replace(f, MASK)
+        return hide(s)
+
+    if h and not h.web.startswith("https://"):
+        tok = None  # never a token over plain http
 
     work = Repo(Path(home) / "work")
     before = work.head.commit.hexsha
@@ -233,10 +253,10 @@ def publish(
         with work.git.custom_environment(**_push_env(h, tok, target.url)):
             work.git.push(target.name, f"HEAD:refs/heads/{branch}")
     except GitCommandError as e:
-        # The commit stays in the workspace: publishing again retries the push.
         raise ValueError(
             f"Pushing the branch {branch} failed: {mask((e.stderr or str(e)).strip()[:1000])} "
-            "Nothing was pushed."
+            "Nothing was pushed; the commit stays in the workspace with its message, and "
+            "publishing again retries the push."
         ) from None
 
     shared = workspace._git(repo.local_path)
@@ -261,7 +281,7 @@ def publish(
         except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as e:
             why = f" Opening the pull request failed: {mask(str(e))[:300]}."
     else:
-        why = " There is no hosting token, so no pull request was opened."
+        why = " No pull request was opened: there is no hosting token (or the host is not HTTPS)."
     return out | {
         "url": link,
         "pull_request": False,
@@ -284,7 +304,9 @@ def propose_publish(args: dict, ctx: ToolContext) -> str:
     if not text:
         raise ValueError("The workspace has no change to publish.")
     values = {"conversation_id": ctx.conversation.id, "repo_id": repo.id}
-    words = {k: str(args.get(k) or "") for k in ("title", "body", "message")}
+    words = {k: str(args.get(k) or "").strip() for k in ("title", "body", "message")}
+    if not words["title"] or not words["message"]:
+        raise ValueError("A pull request needs a title and a commit message.")
     return propose(ctx, PUBLISH, {**values, "diff_sha256": workspace.digest(text), **words})
 
 
