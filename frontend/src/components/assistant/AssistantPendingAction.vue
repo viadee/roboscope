@@ -99,7 +99,12 @@ watch(
   { immediate: true },
 )
 
-const named = computed(() => NAMES[props.action.action])
+/** A session start names where it runs: the user's own browser is said in the title. */
+const named = computed(() =>
+  NAMES[props.action.action] === 'startSession' && props.action.values.runs_in === 'browser'
+    ? 'startBrowserSession'
+    : NAMES[props.action.action],
+)
 const title = computed(() =>
   named.value
     ? t(`assistant.action.names.${named.value}`)

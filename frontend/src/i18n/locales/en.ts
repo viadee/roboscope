@@ -2262,9 +2262,11 @@ export default {
         replaceTargetMap: 'Replace the target map',
         acceptWorkspace: 'Accept the assistant\'s changes',
         startSession: 'Start a session on the server',
+        startBrowserSession: 'Start a session in your own browser',
       },
       fields: {
         diff_sha256: 'Diff (SHA-256)',
+        runs_in: 'Runs in',
         target: 'Target',
         conversation_id: 'Conversation',
         repository_id: 'Repository (ID)',

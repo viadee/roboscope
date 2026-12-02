@@ -2262,9 +2262,11 @@ export default {
         replaceTargetMap: 'Die Zielkarte ersetzen',
         acceptWorkspace: 'Änderungen des Assistenten übernehmen',
         startSession: 'Sitzung auf dem Server starten',
+        startBrowserSession: 'Sitzung in Ihrem eigenen Browser starten',
       },
       fields: {
         diff_sha256: 'Diff (SHA-256)',
+        runs_in: 'Läuft in',
         target: 'Ziel',
         conversation_id: 'Unterhaltung',
         repository_id: 'Repository (ID)',

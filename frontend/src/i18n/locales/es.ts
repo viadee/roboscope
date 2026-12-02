@@ -2262,9 +2262,11 @@ export default {
         replaceTargetMap: 'Reemplazar el mapa de objetivos',
         acceptWorkspace: 'Aceptar los cambios del asistente',
         startSession: 'Iniciar una sesión en el servidor',
+        startBrowserSession: 'Iniciar una sesión en su propio navegador',
       },
       fields: {
         diff_sha256: 'Diff (SHA-256)',
+        runs_in: 'Se ejecuta en',
         target: 'Objetivo',
         conversation_id: 'Conversación',
         repository_id: 'Repositorio (ID)',

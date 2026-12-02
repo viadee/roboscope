@@ -167,13 +167,23 @@ class SessionStart(BaseModel):
     target: str = Field(
         ..., min_length=1, max_length=200, title="Target", description="A target of targets.toml"
     )
+    runs_in: Literal["server", "browser"] = Field(
+        "server",
+        title="Runs in",
+        description="server: headless on the server; browser: in a tab of the user's own "
+        "browser, attached through the RoboScope extension",
+    )
 
 
 class SessionState(BaseModel):
-    """The conversation's session on the server (`sessions.state`)."""
+    """The conversation's session (`sessions.state`)."""
 
     conversation_id: int
     repo_id: int
     environment_id: int
     target: str
     used_at: float  # seconds since the epoch of the last step or observation
+    runs_in: str = "server"
+    # server: running; browser: waiting (for a tab) or attached
+    status: str = "running"
+    note: str | None = None

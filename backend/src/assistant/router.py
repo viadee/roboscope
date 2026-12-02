@@ -702,7 +702,7 @@ def get_session(
 @session_router.post(
     "/{conversation_id}/{repo_id}",
     response_model=SessionState,
-    summary="Start a session on the server",
+    summary="Start a session on the server or in the user's browser",
     dependencies=[
         Depends(require_test_building),
         Depends(require_effective_role(sessions.REPO_ROLE)),
@@ -716,12 +716,14 @@ def start_session(
     user: User = Depends(get_current_user),
 ) -> dict:
     """Start the conversation's headless session against a target of the
-    repository's target map, on its environment's Python. 409 with the reason
+    repository's target map, on its environment's Python; or, with `runs_in`
+    browser, one that waits for a tab of the user's browser (`browser`). 409 with the reason
     when there is no map, the target is not in it, the conversation has a
     session already, or the instance runs its limit of sessions."""
     _own_conversation(db, user, conversation_id)
     try:
-        return sessions.start(db, conversation_id, db.get(Repository, repo_id), body.target)
+        repo = db.get(Repository, repo_id)
+        return sessions.start(db, conversation_id, repo, body.target, body.runs_in)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
 

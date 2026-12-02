@@ -61,6 +61,17 @@ describe('AssistantPendingAction', () => {
     expect(w.emitted('decline')).toHaveLength(1)
   })
 
+  it('says that a session start runs in the user\'s own browser, and names its target', () => {
+    const start = { ...pending, action: 'POST /sessions/{conversation_id}/{repo_id}' }
+    const values = { conversation_id: 3, repo_id: 1, target: 'shop' }
+    const server = mountCard({ ...start, values }).text()
+    const browser = mountCard({ ...start, values: { ...values, runs_in: 'browser' } }).text()
+    expect(server).toContain('Start a session on the server')
+    expect(browser).toContain('Start a session in your own browser')
+    expect(browser).toContain('Target')
+    expect(browser).toContain('shop')
+  })
+
   it('cannot be decided while the assistant is answering', () => {
     const w = mountCard(pending, true)
     expect(w.findAll('button').every((b) => b.attributes('disabled') !== undefined)).toBe(true)
