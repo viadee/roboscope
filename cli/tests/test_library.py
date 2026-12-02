@@ -3,11 +3,15 @@ a worker thread of a process whose event loop runs (as the server calls it)."""
 
 import asyncio
 import json
+import os
+import sys
 import threading
+import time
 
+import pytest
 import standin_engine
 
-from roboscope import keywords, observe, run, session, targets
+from roboscope import engine, keywords, observe, run, session, targets
 
 PAGE = {
     "title": "Orders for s3cr3t-value",
@@ -85,3 +89,34 @@ def test_targets_keywords_and_dry_run_read_the_given_directory_not_the_cwd(tmp_p
     assert (digest["tests"], digest["failed"]) == (1, 0)
     assert digest["output"] == str(project / ".roboscope" / "run" / "output.xml")
     assert list(elsewhere.iterdir()) == []
+
+
+@pytest.mark.engine
+# The engine and its log relay outlive their Popen objects by design (detached), which
+# Python reports as a ResourceWarning once those objects are collected in this process.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_a_real_engine_session_from_a_worker_thread_while_an_event_loop_runs(tmp_path, monkeypatch):
+    # Slow tier (`pytest -m engine`): rf-mcp's MCP client runs on the worker thread.
+    (tmp_path / "targets.toml").write_text('[site]\ntechnology = "web"\nsecrets = ["PW"]\n')
+    monkeypatch.chdir(tmp_path.parent)
+    env = {**os.environ, "PW": "hunter2-real"}
+    log = tmp_path / ".roboscope" / "sessions" / "t.log"
+
+    def work():
+        session.start("t", engine, root=tmp_path, env=env, python=sys.executable, secrets={"x9z"})
+        try:
+            handle = session.live_handle("t", engine, root=tmp_path, env=env)
+            failed = session.step(engine, handle, "Should Be Equal", ["%{PW}", "x9z"])
+            time.sleep(1)  # the relay writes the engine's output asynchronously
+            return failed, log.read_text()
+        finally:
+            session.close("t", engine, root=tmp_path)
+
+    async def server():
+        return await asyncio.to_thread(work)
+
+    (failed, _), text = asyncio.run(server())
+
+    assert failed == {"status": "FAIL", "error": "hunter2-real != x9z"}  # the caller masks
+    # The engine log masks the target map's secret and the value given explicitly.
+    assert "*** != ***" in text and "hunter2-real" not in text and "x9z" not in text

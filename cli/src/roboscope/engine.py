@@ -37,7 +37,8 @@ def start(name, log_path, *, env, python=sys.executable, cwd=None, secret_values
     """Start an engine with the interpreter `python` (its environment needs rf-mcp) in the
     directory `cwd`, with the environment mapping `env` minus ROBOSCOPE_TOKEN. Its log goes
     to `log_path` through a relay that masks `secret_values` and the secrets `env` holds
-    under the names the target map in `cwd` declares."""
+    under the names the target map in `cwd` declares. `env` is the whole environment of
+    both processes: build it from `os.environ` (PATH, the INSECURE_TLS seam's variables)."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]

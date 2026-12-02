@@ -120,7 +120,8 @@ def local(
     """Run (or with `dry_run`, dry-run) the tests at `path`, relative to the project in
     `root`, and return the failure digest (`failure_digest.build`) with "output", the path
     of output.xml. robot runs on the interpreter `python` in `root`, with the environment
-    mapping `env`; a run, not a dry run, under the whole-run guard (`run_guard`) and the
+    mapping `env` (its whole environment: build it from `os.environ`, for PATH and the
+    INSECURE_TLS seam's variables); a run, not a dry run, under the whole-run guard (`run_guard`) and the
     target map in `root`. The output goes to `<state>/run` (default `root/.roboscope`),
     replacing the last run's. Raises RunError when robot did not run."""
     try:
