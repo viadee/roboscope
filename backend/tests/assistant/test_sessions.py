@@ -279,10 +279,13 @@ def test_another_users_session_is_out_of_reach(
     db_session.add(other)
     db_session.flush()
     cid = start(client, standin, admin_user, repo)
+    turn(client, standin, admin_user, cid, act("o", "observe_session"))
+    shot = f"/api/v1/sessions/{cid}/screenshots/o"
+    assert client.get(shot, headers=auth_header(admin_user)).status_code == 200  # it exists
     h = auth_header(other)
     assert client.get(f"/api/v1/sessions/{cid}", headers=h).status_code == 404
     assert client.delete(f"/api/v1/sessions/{cid}", headers=h).status_code == 404
-    assert client.get(f"/api/v1/sessions/{cid}/screenshots/o", headers=h).status_code == 404
+    assert client.get(shot, headers=h).status_code == 404
     r = client.post(f"/api/v1/sessions/{cid}/{repo.id}", json={"target": "shop"}, headers=h)
     assert r.status_code == 404
     # Its own conversation has no session: its steps reach nobody's.
@@ -462,3 +465,34 @@ def test_secret_values_never_reach_a_result_or_the_conversation(
     assert SECRET not in json.dumps(standin.calls)
     artifact = Path(settings.WORKSPACE_DIR) / sessions.ROOT / f"c{cid}" / "state" / "observe"
     assert SECRET not in (artifact / "chat.json").read_text()
+
+
+def test_the_engine_gets_the_environment_not_roboscopes_own_settings(
+    client, standin, admin_user, building, repo, harness_engine, monkeypatch
+):
+    started = []
+    real = harness_engine.start
+    monkeypatch.setattr(
+        harness_engine, "start", lambda name, log, **o: started.append(o) or real(name, log, **o)
+    )
+    start(client, standin, admin_user, repo)
+    (options,) = started
+    assert options["env"]["API_PASSWORD"] == SECRET and "PATH" in options["env"]
+    assert "SECRET_KEY" not in options["env"] and "DATABASE_URL" not in options["env"]
+    assert options["python"].endswith("/venv/bin/python")
+    assert options["cwd"] == Path(repo.local_path)  # the shared working copy: its targets.toml
+    assert SECRET in options["secret_values"]
+
+
+def test_switched_off_a_session_can_still_be_stopped_and_ends(
+    client, standin, admin_user, building, repo, db_session, monkeypatch
+):
+    h = auth_header(admin_user)
+    first = start(client, standin, admin_user, repo)
+    second = start(client, standin, admin_user, repo)
+    monkeypatch.setenv("ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING", "false")
+    assert client.get(f"/api/v1/sessions/{first}", headers=h).status_code == 403
+    assert client.delete(f"/api/v1/sessions/{first}", headers=h).status_code == 204
+    assert sessions.state(db_session, first) is None
+    sessions.reap_idle()  # the next minute ends the rest
+    assert sessions.state(db_session, second) is None

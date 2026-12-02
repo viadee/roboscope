@@ -223,7 +223,8 @@ def start(db: Session, conversation_id: int, repo: Repository, target: str) -> d
         raise ValueError(
             f"Environment {env_row.id} has no Python at {python}. Check the readiness first."
         )
-    reap_idle()
+    # ponytail: one start at a time on the instance (an engine starts in about a
+    # second); per-conversation locks if starts ever queue up.
     with _starting:
         if _row(db, conversation_id) is not None:
             raise ValueError("This conversation has a session already. Stop it first.")
@@ -253,18 +254,23 @@ def start(db: Session, conversation_id: int, repo: Repository, target: str) -> d
                 f"The session did not start: {e}. Check the environment's readiness."
             ) from None
         handle = json.loads((where / "sessions" / f"{NAME}.json").read_text())
-        db.add(
-            AssistantSession(
-                conversation_id=conversation_id,
-                repo_id=repo.id,
-                environment_id=env_row.id,
-                target=target,
-                engine=engine.__name__,
-                handle=handle,
-                used_at=time.time(),
+        try:
+            db.add(
+                AssistantSession(
+                    conversation_id=conversation_id,
+                    repo_id=repo.id,
+                    environment_id=env_row.id,
+                    target=target,
+                    engine=engine.__name__,
+                    handle=handle,
+                    used_at=time.time(),
+                )
             )
-        )
-        db.commit()
+            db.commit()
+        except BaseException:
+            db.rollback()
+            _end(engine.__name__, handle, conversation_id)  # no engine without its row
+            raise
     return state(db, conversation_id)
 
 
@@ -445,14 +451,18 @@ def _int_setting(db: Session, key: str, default: int) -> int:
 
 
 def reap_idle() -> None:
-    """End every session unused for the idle time (every minute, and before a start)."""
+    """Every minute: end each session unused for the idle time, unless a turn of
+    its conversation runs now (a step's use is stored only with the turn's
+    step); and every session once test building is switched off."""
     with SessionLocal() as db:
+        off = not resolve_flag(db, FLAG).value
         idle = _int_setting(db, IDLE_KEY, 15) * 60
         old = select(AssistantSession.conversation_id).where(
             AssistantSession.used_at < time.time() - idle
         )
-        for cid in db.scalars(old).all():  # all first: each stop commits
-            stop(db, cid)
+        for cid in db.scalars(select(AssistantSession.conversation_id) if off else old).all():
+            if off or not lease.held(cid):  # all listed first: each stop commits
+                stop(db, cid)
 
 
 def stop_all() -> None:
@@ -482,7 +492,7 @@ def remove_conversation(db: Session, conversation_id: int) -> None:
 # --- readiness -------------------------------------------------------------------------
 
 
-def readiness(db: Session, user: User, repo: Repository) -> str:
+def readiness(db: Session, repo: Repository) -> str:
     """What the repository's environment lacks for a session, with the actions
     that install it. Reads the environment's own Python, not the server's."""
     root, lines, ready = Path(repo.local_path), [], True
@@ -495,8 +505,9 @@ def readiness(db: Session, user: User, repo: Repository) -> str:
         if data is None:
             ready = False
             lines.append(
-                "Target map: none (targets.toml). The user adds the targets and addresses "
-                "a session may use to the repository's target map."
+                "Target map: none (targets.toml). Ask the user which targets and addresses "
+                "a session may use; the map is set with the action 'PUT /repos/{repo_id}/targets' "
+                "or in the repository's target map form."
             )
         else:
             listed = "; ".join(
@@ -557,7 +568,7 @@ def readiness(db: Session, user: User, repo: Repository) -> str:
 
 
 def _readiness_tool(args: dict, ctx: ToolContext) -> str:
-    return readiness(ctx.db, ctx.user, _repo(ctx.db, ctx.user, args.get("repo_id"), Role.VIEWER))
+    return readiness(ctx.db, _repo(ctx.db, ctx.user, args.get("repo_id"), Role.VIEWER))
 
 
 def _propose_start(args: dict, ctx: ToolContext) -> str:

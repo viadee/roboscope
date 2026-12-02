@@ -681,10 +681,16 @@ def require_test_building(
         raise HTTPException(status_code=403, detail=why)
 
 
-session_router = APIRouter(dependencies=[*router.dependencies, Depends(require_test_building)])
+# Stopping is outside the test-building gate: a session must be stoppable after
+# the flag was switched off or the role lowered.
+session_router = APIRouter(dependencies=router.dependencies)
 
 
-@session_router.get("/{conversation_id}", response_model=SessionState | None)
+@session_router.get(
+    "/{conversation_id}",
+    response_model=SessionState | None,
+    dependencies=[Depends(require_test_building)],
+)
 def get_session(
     conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> dict | None:
@@ -697,7 +703,10 @@ def get_session(
     "/{conversation_id}/{repo_id}",
     response_model=SessionState,
     summary="Start a session on the server",
-    dependencies=[Depends(require_effective_role(sessions.REPO_ROLE))],
+    dependencies=[
+        Depends(require_test_building),
+        Depends(require_effective_role(sessions.REPO_ROLE)),
+    ],
 )
 def start_session(
     conversation_id: int,
@@ -727,7 +736,9 @@ def stop_session(
     return Response(status_code=204)
 
 
-@session_router.get("/{conversation_id}/screenshots/{call_id}")
+@session_router.get(
+    "/{conversation_id}/screenshots/{call_id}", dependencies=[Depends(require_test_building)]
+)
 def get_screenshot(
     conversation_id: int,
     call_id: str,
