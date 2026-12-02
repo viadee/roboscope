@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def derive_repo_name_from_git_url(git_url: str) -> str:
@@ -37,6 +37,24 @@ def derive_repo_name_from_git_url(git_url: str) -> str:
     return name
 
 
+def check_repo_name(name: str) -> str:
+    """A repository name is one plain path segment: a Git repository is cloned
+    into ``WORKSPACE_DIR/<name>``, so separators, ``.``/``..``, a leading dot
+    (``.branch-runs`` lives there) and control characters are refused."""
+    if (
+        not name.strip()
+        or name != name.strip()
+        or name.startswith(".")
+        or any(c in name for c in '/\\:*?"<>|')  # separators, and what Windows refuses
+        or any(ord(c) < 32 or ord(c) == 127 for c in name)
+    ):
+        raise ValueError(
+            "name must be a plain folder name: no / \\ : * ? \" < > |, control characters, "
+            "leading dot or surrounding spaces"
+        )
+    return name
+
+
 class RepoCreate(BaseModel):
     # `name` is optional for git repos: when omitted we derive it from
     # the git URL basename (e.g. `viadee/roboscope.git` → `roboscope`).
@@ -65,18 +83,22 @@ class RepoCreate(BaseModel):
             self.name = derive_repo_name_from_git_url(self.git_url)
         if not self.name:
             raise ValueError("name is required for local repositories")
-        if len(self.name) < 1:
-            raise ValueError("name must be at least 1 character long")
+        check_repo_name(self.name)
         return self
 
 
 class RepoUpdate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, max_length=255)
     default_branch: str | None = None
     auto_sync: bool | None = None
     sync_interval_minutes: int | None = None
     pre_run_sync: bool | None = None
     environment_id: int | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _plain_name(cls, v: str | None) -> str | None:
+        return None if v is None else check_repo_name(v)
 
 
 class RepoResponse(BaseModel):

@@ -51,6 +51,7 @@ from src.repos.service import (
     remove_project_member,
     update_project_member_role,
     update_repository,
+    workspace_folder_taken,
 )
 from src.task_executor import TaskDispatchError, dispatch_task
 
@@ -110,6 +111,11 @@ def add_repo(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Repository with this name already exists",
+        )
+    if data.repo_type == "git" and workspace_folder_taken(db, data.name):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another repository uses the folder of this name; choose another name",
         )
     repo = create_repository(db, data, current_user.id)
     # Auto-add creator as editor member
