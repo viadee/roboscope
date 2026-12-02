@@ -7,8 +7,8 @@ stand-in engine (`cli/tests/standin_engine.py`, chosen through
 """
 
 import json
-import sys
 import time
+import venv as venv_module
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -88,8 +88,9 @@ def building(harness_engine, db_session, tmp_path, monkeypatch, standin):
 @pytest.fixture
 def repo(db_session, admin_user, tmp_path) -> Repository:
     venv = tmp_path / "venv"
-    (venv / "bin").mkdir(parents=True)
-    (venv / "bin" / "python").symlink_to(sys.executable)  # outside any venv: nothing installed
+    # An empty virtual environment, isolated from whatever the interpreter running the
+    # tests has installed (CI installs the backend, harness included, into the system's).
+    venv_module.create(venv, symlinks=True)
     env = Environment(name="shop-env", venv_path=str(venv), created_by=admin_user.id)
     db_session.add(env)
     db_session.flush()
