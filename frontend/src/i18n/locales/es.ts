@@ -953,6 +953,8 @@ export default {
       execDataDriver: 'Habilita la generación dinámica de pruebas DataDriver desde una fuente de datos CSV.',
       assistant: 'Muestra la entrada del asistente en la página de inicio. Lo que escriben los usuarios se envía al proveedor de IA configurado.',
       assistantRole: 'Rol mínimo que puede usar el asistente: viewer, runner, editor o admin. Por debajo, la entrada está oculta.',
+      assistantWebhooks: 'Permite al asistente proponer crear, cambiar, eliminar y probar webhooks. Un webhook envía datos de ejecución fuera de la instancia; cada cambio necesita su propia aprobación.',
+      assistantWebhooksRole: 'Rol mínimo que puede cambiar webhooks mediante el asistente: viewer, runner, editor o admin (admin por defecto). El rol propio de los endpoints de webhooks sigue aplicándose.',
       assistantTokensPerConversation: 'Presupuesto de tokens de una conversación con el asistente (0 = sin límite).',
       assistantTokensPerUserDay: 'Presupuesto de tokens por usuario y día, contado en UTC (0 = sin límite).',
     },

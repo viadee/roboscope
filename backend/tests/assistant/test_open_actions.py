@@ -186,7 +186,12 @@ AREAS = {
         denied_run,
         ("ROBOSCOPE_FEATURE_EXECUTION_ADVANCED_ARGS", "true"),
     ),
-    "webhooks": ("POST /webhooks/hooks", add_webhook, None),
+    # Switched on for the chat, its own floor (#108) at viewer: the endpoint's shows.
+    "webhooks": (
+        "POST /webhooks/hooks",
+        add_webhook,
+        ("ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS", "true"),
+    ),
     "reports": ("DELETE /reports/{report_id}", delete_report, None),
     "settings": ("POST /audit/retention/run", retention_dry_run, None),
 }
@@ -199,6 +204,13 @@ def test_the_chat_and_the_endpoint_give_the_same_result_and_refusal_for_each_rol
     name, values, flag = AREAS[area]
     if flag:
         monkeypatch.setenv(*flag)
+    if area == "webhooks":
+        from src.settings.models import AppSetting
+
+        db_session.add(
+            AppSetting(key="features.assistantWebhooks.role", value="viewer", category="features")
+        )
+        db_session.flush()
     seen = {}
     for role, user in users.items():
         direct = directly(client, user, name, values(db_session, admin_user, tmp_path))
