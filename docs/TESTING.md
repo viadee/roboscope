@@ -25,6 +25,12 @@ Three opt-in CLI markers: `engine` (a real rf-mcp process; Gate 9 runs it), `dat
 the web-and-database session test; opt-in like the backend's `integration` tier and not run by
 Gate 9).
 
+The assistant's e2e specs use the scripted stand-in model (`e2e/fixtures/scripted-model.ts`). The
+session part of `assistant-building.spec.ts` also needs the harness's stand-in engine in the
+backend (`ROBOSCOPE_ENGINE=standin_engine`, `PYTHONPATH=cli/tests`,
+`STANDIN_PAGE=e2e/fixtures/standin-page.json`) and runs only with `E2E_STANDIN_ENGINE=1`, as
+`e2e.yml` sets it; without it that test is skipped.
+
 Rules of thumb
 
 - A backend test that takes `db_session` / `client` / `*_user` is `db`; otherwise it is `unit`.
