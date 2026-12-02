@@ -72,6 +72,18 @@ describe('AssistantPendingAction', () => {
     expect(browser).toContain('shop')
   })
 
+  it('shows a published change as a link, and only an http(s) one', () => {
+    const PUBLISH = 'POST /workspaces/{conversation_id}/{repo_id}/publish'
+    const published = { ...pending, action: PUBLISH, state: 'executed' as const }
+    const w = mountCard({ ...published, link: 'https://github.com/acme/orders/pull/7' })
+    const a = w.get('[data-testid="assistant-action-link"]')
+    expect(a.attributes('href')).toBe('https://github.com/acme/orders/pull/7')
+    expect(a.attributes('rel')).toBe('noopener noreferrer')
+    expect(w.text()).toContain('Publish the assistant')
+    const bad = mountCard({ ...published, link: 'javascript:alert(1)' })
+    expect(bad.find('[data-testid="assistant-action-link"]').exists()).toBe(false)
+  })
+
   it('cannot be decided while the assistant is answering', () => {
     const w = mountCard(pending, true)
     expect(w.findAll('button').every((b) => b.attributes('disabled') !== undefined)).toBe(true)

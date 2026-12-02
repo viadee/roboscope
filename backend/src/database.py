@@ -296,6 +296,9 @@ _PLAN_COLUMNS = (
     ("assistant_conversations", "lease_holder", "VARCHAR(40)"),
     ("assistant_conversations", "lease_renewed_at", "FLOAT"),
     ("assistant_conversations", "stop_requested", "BOOLEAN"),
+    # (#118) publishing a change: the hosting token and kind of a repository
+    ("repositories", "hosting_token", "TEXT"),
+    ("repositories", "hosting_kind", "VARCHAR(20)"),
 )
 _EXEC_COLUMNS = (
     ("execution_runs", "advanced_config"),

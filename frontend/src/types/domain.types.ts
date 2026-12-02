@@ -44,6 +44,9 @@ export interface Repository {
   sync_error: string | null
   created_by: number
   environment_id: number | null
+  /** Publishing a change: a self-hosted host's kind; whether a token is stored (never the token). */
+  hosting_kind?: 'github' | 'gitlab' | null
+  hosting_token_set?: boolean
   created_at: string
   updated_at: string
 }

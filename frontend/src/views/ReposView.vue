@@ -15,9 +15,12 @@ import { formatTimeAgo } from '@/utils/formatDate'
 import { checkLibraries } from '@/api/explorer.api'
 import { buildDockerImage, installPackage } from '@/api/environments.api'
 import { validateBranch, type BranchValidation } from '@/api/repos.api'
-import type { LibraryCheckItem, LibraryCheckResponse, ProjectMember, User } from '@/types/domain.types'
+import type { LibraryCheckItem, LibraryCheckResponse, ProjectMember, Repository, User } from '@/types/domain.types'
 import type { RepoCreateRequest } from '@/types/api.types'
 import { getUsers } from '@/api/auth.api'
+import RepoHostingDialog from '@/components/repos/RepoHostingDialog.vue'
+
+const hostingRepo = ref<Repository | null>(null)
 
 const repos = useReposStore()
 const auth = useAuthStore()
@@ -718,6 +721,14 @@ async function removeMember(member: ProjectMember) {
           >
             {{ t('repos.members.title') }}
           </BaseButton>
+          <BaseButton
+            v-if="auth.hasMinRole('editor') && repo.repo_type === 'git'"
+            variant="secondary" size="sm"
+            data-testid="repo-hosting"
+            @click="hostingRepo = repo"
+          >
+            {{ t('repos.hosting.button') }}
+          </BaseButton>
           <span
             v-if="auth.hasMinRole('editor') && repo.repo_type === 'git'"
             class="sync-btn-group"
@@ -757,6 +768,7 @@ async function removeMember(member: ProjectMember) {
       </BaseButton>
     </div>
 
+    <RepoHostingDialog :repo="hostingRepo" @close="hostingRepo = null" />
     <TargetMapDialog
       v-if="targetMapRepoId !== null"
       :model-value="true"

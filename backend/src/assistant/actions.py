@@ -261,6 +261,8 @@ CLASSIFICATION = {
     "POST /sessions/{conversation_id}/{repo_id}": CHANGE,
     "DELETE /sessions/{conversation_id}": EXCLUDED,
     "GET /sessions/{conversation_id}/screenshots/{call_id}": EXCLUDED,
+    # Commits, pushes the branch to the remote and opens a pull request (#118).
+    "POST /workspaces/{conversation_id}/{repo_id}/publish": IRREVERSIBLE,
     # Audit log
     "GET /audit": READ,
     "GET /audit/export": EXCLUDED,  # file download
@@ -283,6 +285,8 @@ CLASSIFICATION = {
 WITHHELD = {
     "POST /webhooks/hooks": {"secret"},
     "PATCH /webhooks/hooks/{webhook_id}": {"secret"},
+    # The hosting token, and the kind that decides which API it is sent to (#118).
+    "PATCH /repos/{repo_id}": {"hosting_token", "hosting_kind"},
 }
 
 

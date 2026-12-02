@@ -118,6 +118,7 @@ IRREVERSIBLE_NOT_DELETE = {
     "PATCH /webhooks/hooks/{webhook_id}",  # may point that elsewhere
     "POST /webhooks/hooks/{webhook_id}/test",  # sends outside now
     "POST /audit/retention/run",  # deletes old runs and reports
+    "POST /workspaces/{conversation_id}/{repo_id}/publish",  # pushes, opens a pull request
 }
 
 
