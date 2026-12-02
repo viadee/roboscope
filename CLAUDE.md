@@ -1,6 +1,6 @@
 # RoboScope — Claude Code Project Guide
 
-Web-based Robot Framework test management (Git, GUI execution, reports, environments, container runtime, AI spec/test generation, Chrome recorder). FastAPI backend · Vue 3 + TS frontend · Playwright e2e. Structure, deps, commands, routes and config are discoverable from the repo (`Makefile`, `pyproject.toml`, `package.json`, `backend/src/*/router.py`, `src/config.py`) — this file only holds what you CAN'T read off the code.
+Web-based Robot Framework test management (Git, GUI execution, reports, environments, container runtime, AI assistant chat that builds tests, AI failure analysis, Chrome recorder). FastAPI backend · Vue 3 + TS frontend · Playwright e2e. Structure, deps, commands, routes and config are discoverable from the repo (`Makefile`, `pyproject.toml`, `package.json`, `backend/src/*/router.py`, `src/config.py`) — this file only holds what you CAN'T read off the code.
 
 ## Conventions (non-obvious only)
 

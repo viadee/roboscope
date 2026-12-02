@@ -1,7 +1,6 @@
 """AI module API endpoints."""
 
 import logging
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -15,10 +14,6 @@ from src.ai.schemas import (
     AnalyzeRequest,
     ApplyPatchRequest,
     ApplyPatchResponse,
-    DriftResponse,
-    GenerateRequest,
-    JobAcceptRequest,
-    ReverseRequest,
     RfKeywordResult,
     RfKeywordSearchResponse,
     RfKnowledgeStatusResponse,
@@ -26,14 +21,11 @@ from src.ai.schemas import (
     RfMcpSetupRequest,
     RfRecommendRequest,
     RfRecommendResponse,
-    ValidateSpecRequest,
-    ValidateSpecResponse,
     XrayExportRequest,
     XrayImportRequest,
     XrayImportResponse,
 )
 from src.ai.service import (
-    check_drift,
     create_job,
     create_provider,
     delete_provider,
@@ -42,11 +34,8 @@ from src.ai.service import (
     get_provider,
     list_providers,
     update_provider,
-    update_spec_hash,
-    validate_spec,
-    write_generated_file,
 )
-from src.ai.tasks import run_analyze, run_generate, run_reverse
+from src.ai.tasks import run_analyze
 from src.auth.constants import Role
 from src.auth.dependencies import get_current_user, require_role
 from src.auth.models import User
@@ -123,105 +112,6 @@ def remove_provider(
     """Delete an LLM provider."""
     if not delete_provider(db, provider_id):
         raise HTTPException(status_code=404, detail="Provider not found")
-
-
-# ---------------------------------------------------------------------------
-# Generation (Spec → Robot)
-# ---------------------------------------------------------------------------
-
-
-@router.post("/generate", response_model=AiJobResponse)
-def generate_robot(
-    data: GenerateRequest,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(Role.EDITOR)),
-):
-    """Generate a .robot file from a .roboscope specification."""
-    repo = _get_repo(db, data.repository_id)
-    provider = _resolve_provider(db, data.provider_id)
-
-    # Verify spec file exists
-    spec_file = Path(repo.local_path) / data.spec_path
-    if not spec_file.exists():
-        raise HTTPException(status_code=404, detail="Spec file not found")
-
-    # Read spec to get target_path
-    import yaml
-
-    try:
-        spec = yaml.safe_load(spec_file.read_text(encoding="utf-8"))
-        target_path = spec.get("metadata", {}).get("target_file")
-    except Exception:
-        target_path = None
-
-    # Drift check (unless force)
-    if not data.force and target_path:
-        target_file = Path(repo.local_path) / target_path
-        if target_file.exists():
-            import hashlib
-
-            current_hash = hashlib.sha256(target_file.read_bytes()).hexdigest()
-            gen_hash = spec.get("metadata", {}).get("generation_hash")
-            if gen_hash and current_hash != gen_hash:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Target .robot file has been manually edited since last generation. "
-                    "Set force=true to overwrite.",
-                )
-
-    job = create_job(
-        db, "generate", repo.id, provider.id, data.spec_path, target_path, current_user.id
-    )
-    db.commit()
-
-    try:
-        dispatch_task(run_generate, job.id)
-    except TaskDispatchError as e:
-        job.status = "failed"
-        job.error_message = str(e)
-        db.commit()  # M1: persist terminal state, not just flush (job already committed)
-
-    return _job_to_response(job)
-
-
-# ---------------------------------------------------------------------------
-# Reverse (Robot → Spec)
-# ---------------------------------------------------------------------------
-
-
-@router.post("/reverse", response_model=AiJobResponse)
-def reverse_robot(
-    data: ReverseRequest,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(Role.EDITOR)),
-):
-    """Extract a .roboscope spec from an existing .robot file."""
-    repo = _get_repo(db, data.repository_id)
-    provider = _resolve_provider(db, data.provider_id)
-
-    robot_file = Path(repo.local_path) / data.robot_path
-    if not robot_file.exists():
-        raise HTTPException(status_code=404, detail="Robot file not found")
-
-    output_path = data.output_path
-    if not output_path:
-        # Auto-derive: same dir, same name with .roboscope extension
-        robot_p = Path(data.robot_path)
-        output_path = str(robot_p.with_suffix(".roboscope"))
-
-    job = create_job(
-        db, "reverse", repo.id, provider.id, data.robot_path, output_path, current_user.id
-    )
-    db.commit()
-
-    try:
-        dispatch_task(run_reverse, job.id)
-    except TaskDispatchError as e:
-        job.status = "failed"
-        job.error_message = str(e)
-        db.commit()  # M1: persist terminal state, not just flush (job already committed)
-
-    return _job_to_response(job)
 
 
 # ---------------------------------------------------------------------------
@@ -332,7 +222,7 @@ def apply_patch(
 
 
 # ---------------------------------------------------------------------------
-# Job status & accept
+# Job status
 # ---------------------------------------------------------------------------
 
 
@@ -342,78 +232,11 @@ def job_status(
     db: Session = Depends(get_db),
     _current_user: User = Depends(get_current_user),
 ):
-    """Poll the status of an AI generation/reverse job."""
+    """Poll the status of an AI job."""
     job = get_job(db, job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     return _job_to_response(job)
-
-
-@router.post("/accept", status_code=200)
-def accept_job(
-    data: JobAcceptRequest,
-    db: Session = Depends(get_db),
-    _current_user: User = Depends(require_role(Role.EDITOR)),
-):
-    """Accept a completed job result — writes the generated file to the repo."""
-    job = get_job(db, data.job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    if job.status != "completed":
-        raise HTTPException(status_code=400, detail="Job is not completed")
-    if not job.result_preview:
-        raise HTTPException(status_code=400, detail="Job has no result to accept")
-    if not job.target_path:
-        raise HTTPException(status_code=400, detail="Job has no target path")
-
-    from sqlalchemy import select as sa_select
-
-    repo = db.execute(
-        sa_select(Repository).where(Repository.id == job.repository_id)
-    ).scalar_one_or_none()
-    if not repo:
-        raise HTTPException(status_code=404, detail="Repository not found")
-
-    repo_path = Path(repo.local_path)
-    file_hash = write_generated_file(repo_path, job.target_path, job.result_preview)
-
-    # Update generation_hash in the .roboscope spec (only for generate jobs)
-    if job.job_type == "generate":
-        update_spec_hash(repo_path, job.spec_path, file_hash)
-
-    return {"status": "written", "target_path": job.target_path, "hash": file_hash}
-
-
-# ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
-
-
-@router.post("/validate", response_model=ValidateSpecResponse)
-def validate_spec_endpoint(
-    data: ValidateSpecRequest,
-    _current_user: User = Depends(get_current_user),
-):
-    """Validate .roboscope YAML syntax."""
-    valid, errors, test_count = validate_spec(data.content)
-    return ValidateSpecResponse(valid=valid, errors=errors, test_count=test_count)
-
-
-# ---------------------------------------------------------------------------
-# Drift detection
-# ---------------------------------------------------------------------------
-
-
-@router.get("/drift/{repo_id}", response_model=DriftResponse)
-def drift_check(
-    repo_id: int,
-    db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
-):
-    """Check drift between .roboscope specs and generated .robot files."""
-    repo = _get_repo(db, repo_id)
-    results = check_drift(Path(repo.local_path))
-    return DriftResponse(repository_id=repo_id, results=results)
 
 
 # ---------------------------------------------------------------------------
@@ -667,16 +490,6 @@ def xray_import(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _get_repo(db: Session, repo_id: int) -> Repository:
-    """Get repository or raise 404."""
-    from sqlalchemy import select as sa_select
-
-    repo = db.execute(sa_select(Repository).where(Repository.id == repo_id)).scalar_one_or_none()
-    if not repo:
-        raise HTTPException(status_code=404, detail="Repository not found")
-    return repo
 
 
 def _provider_to_response(provider: AiProvider) -> dict:

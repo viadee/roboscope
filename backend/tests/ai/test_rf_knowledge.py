@@ -404,32 +404,6 @@ class TestSearchKeywords:
             assert result[0]["name"] == "Click Element"
 
 
-class TestGetKeywordDocs:
-    @pytest.mark.asyncio
-    async def test_returns_none_when_unavailable(self):
-        with patch("src.ai.rf_mcp_manager.get_effective_url", return_value=""):
-            result = await rf_knowledge.get_keyword_docs("Click Element")
-            assert result is None
-
-    @pytest.mark.asyncio
-    async def test_returns_doc_string(self):
-        rf_knowledge._session_id = SESSION_ID
-        rf_knowledge._session_url = MCP_URL
-
-        cm, _ = _mock_client_with_responses(
-            _make_tool_response({"doc": "Clicks the element identified by locator."}),
-        )
-
-        with (
-            patch("src.ai.rf_mcp_manager.get_effective_url", return_value=MCP_URL),
-            patch("src.ai.rf_knowledge.settings") as mock_settings,
-            patch("httpx.AsyncClient", return_value=cm),
-        ):
-            mock_settings.RF_MCP_TIMEOUT = 10
-            result = await rf_knowledge.get_keyword_docs("Click Element")
-            assert result == "Clicks the element identified by locator."
-
-
 class TestRecommendLibraries:
     @pytest.mark.asyncio
     async def test_returns_empty_when_unavailable(self):

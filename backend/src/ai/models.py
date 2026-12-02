@@ -31,12 +31,14 @@ class AiProvider(Base, TimestampMixin):
 
 
 class AiJob(Base, TimestampMixin):
-    """Tracks async AI generation/reverse jobs."""
+    """Tracks async AI jobs (failure analysis)."""
 
     __tablename__ = "ai_jobs"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    job_type: Mapped[str] = mapped_column(String(20))  # generate, reverse, analyze
+    job_type: Mapped[str] = mapped_column(
+        String(20)
+    )  # analyze; generate/reverse in rows from before #115
     status: Mapped[str] = mapped_column(String(20), default="pending")
     repository_id: Mapped[int] = mapped_column(ForeignKey("repositories.id"))
     provider_id: Mapped[int] = mapped_column(ForeignKey("ai_providers.id"))

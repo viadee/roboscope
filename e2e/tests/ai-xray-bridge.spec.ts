@@ -113,46 +113,4 @@ test_sets:
     expect(yamlContent).toContain('Open browser');
     expect(yamlContent).toContain('Enter credentials');
   });
-
-  test('validate v2 spec with structured steps', async ({ page }) => {
-    const content = `
-version: "2"
-metadata:
-  title: Bridge Test
-  target_file: test.robot
-  external_id: BT-100
-test_sets:
-  - name: Test Set
-    external_id: BT-50
-    preconditions:
-      - Environment is ready
-    test_cases:
-      - name: Structured Steps Test
-        external_id: BT-101
-        preconditions:
-          - User is authenticated
-        steps:
-          - Simple string step
-          - action: Click button
-            data: button_id=submit
-            expected_result: Form is submitted
-`;
-
-    const response = await page.evaluate(async (yamlContent) => {
-      const token = localStorage.getItem('access_token');
-      const resp = await fetch('/api/v1/ai/validate', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ content: yamlContent }),
-      });
-      return resp.json();
-    }, content);
-
-    expect(response.valid).toBe(true);
-    expect(response.test_count).toBe(1);
-    expect(response.errors).toHaveLength(0);
-  });
 });

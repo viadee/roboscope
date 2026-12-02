@@ -16,7 +16,6 @@ import type { LibraryCheckItem } from '@/types/domain.types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import GenerateModal from '@/components/ai/GenerateModal.vue'
 import SpecEditor from '@/components/ai/SpecEditor.vue'
 import RobotEditor from '@/components/editor/RobotEditor.vue'
 import PublishModal from '@/components/repos/PublishModal.vue'
@@ -84,11 +83,6 @@ const rebuildingDocker = ref(false)
 const editorMissingLibs = ref<LibraryCheckItem[]>([])
 const editorLibCheckLoading = ref(false)
 const editorLibInstalling = ref<Set<string>>(new Set())
-
-// AI Generation
-const showGenerateModal = ref(false)
-const aiMode = ref<'generate' | 'reverse'>('generate')
-const aiFilePath = ref('')
 
 // Breadcrumb
 const breadcrumb = computed(() => {
@@ -806,39 +800,6 @@ function goToExecution() {
   router.push({ path: '/runs', query: runId ? { run: String(runId) } : undefined })
 }
 
-function handleGenerate(node: TreeNode) {
-  if (!selectedRepoId.value) return
-  aiFilePath.value = node.path
-  aiMode.value = 'generate'
-  showGenerateModal.value = true
-}
-
-function handleExtractSpec(node: TreeNode) {
-  if (!selectedRepoId.value) return
-  aiFilePath.value = node.path
-  aiMode.value = 'reverse'
-  showGenerateModal.value = true
-}
-
-function handleGenerateFromEditor() {
-  if (!selectedRepoId.value || !explorer.selectedFile) return
-  aiFilePath.value = explorer.selectedFile.path
-  aiMode.value = isRoboscope.value ? 'generate' : 'reverse'
-  showGenerateModal.value = true
-}
-
-async function onAiAccepted(targetPath: string) {
-  if (!selectedRepoId.value) return
-  ignoreContentUpdates.value = true
-  isDirty.value = false
-  await explorer.fetchTree(selectedRepoId.value)
-  await explorer.openFile(selectedRepoId.value, targetPath)
-  editorContent.value = explorer.selectedFile?.content || ''
-  await nextTick()
-  initEditor()
-  setTimeout(() => { ignoreContentUpdates.value = false }, 0)
-}
-
 async function handleSearch() {
   if (!selectedRepoId.value || !searchQuery.value) return
   await explorer.searchInRepo(selectedRepoId.value, searchQuery.value)
@@ -993,18 +954,6 @@ const flatNodes = computed(() => {
             <!-- Action buttons on hover -->
             <span class="node-actions" @click.stop>
               <button
-                v-if="canEdit && node.type === 'file' && node.extension === '.roboscope'"
-                class="node-action-btn ai"
-                @click="handleGenerate(node)"
-                :title="t('ai.generateRobot')"
-              >⚡</button>
-              <button
-                v-if="canEdit && node.type === 'file' && node.extension === '.robot'"
-                class="node-action-btn ai"
-                @click="handleExtractSpec(node)"
-                :title="t('ai.extractSpec')"
-              >🧠</button>
-              <button
                 v-if="node.type === 'file' && node.extension === '.robot'"
                 class="node-action-btn run"
                 @click="handleRunRobot(node)"
@@ -1089,12 +1038,6 @@ const flatNodes = computed(() => {
               >
                 {{ saving ? t('explorer.saving') : t('common.save') }}
               </BaseButton>
-              <button
-                v-if="canEdit && (isRoboscope || isRobot)"
-                class="action-btn ai-btn"
-                @click="handleGenerateFromEditor"
-                :title="isRoboscope ? t('ai.generateRobot') : t('ai.extractSpec')"
-              >⚡ {{ isRoboscope ? t('ai.generate') : t('ai.extractSpecShort') }}</button>
               <button
                 v-if="isRobot"
                 class="action-btn run-btn"
@@ -1232,17 +1175,6 @@ const flatNodes = computed(() => {
         <BaseButton :loading="settingUpDefaultEnv" @click="setupDefaultFromExplorer">{{ t('execution.envPrompt.setup') }}</BaseButton>
       </template>
     </BaseModal>
-
-    <!-- AI Generate/Reverse Modal -->
-    <GenerateModal
-      v-if="selectedRepoId"
-      v-model="showGenerateModal"
-      :repo-id="selectedRepoId"
-      :file-path="aiFilePath"
-      :mode="aiMode"
-      :existing-content="explorer.selectedFile?.content"
-      @accepted="onAiAccepted"
-    />
 
     <!-- Save Before Run Prompt -->
     <BaseModal v-model="showSaveBeforeRunPrompt" :title="t('explorer.unsaved')" size="sm">
@@ -1529,8 +1461,6 @@ const flatNodes = computed(() => {
 .node-action-btn.danger:hover { background: rgba(220, 53, 69, 0.15); }
 .node-action-btn.run { color: var(--color-primary); }
 .node-action-btn.run:hover { background: rgba(60, 181, 161, 0.15); }
-.node-action-btn.ai { color: #7c3aed; }
-.node-action-btn.ai:hover { background: rgba(124, 58, 237, 0.12); }
 
 .empty-state-sm {
   padding: 24px;
@@ -1641,12 +1571,6 @@ const flatNodes = computed(() => {
 }
 .record-btn:hover { filter: brightness(0.9); }
 .record-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.ai-btn {
-  background: #7c3aed;
-  color: white;
-}
-.ai-btn:hover { filter: brightness(0.9); }
 
 .editor-container {
   flex: 1;

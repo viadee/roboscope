@@ -64,7 +64,7 @@ const i18n = {
     kpiCategories: 'Keyword Analytics / Test Quality / Maintenance',
     aiTitle: 'AI-Powered Failure Analysis',
     aiProviders: '4 Providers: OpenAI, Anthropic, Ollama, OpenRouter',
-    aiGenerate: '.roboscope YAML → .robot Generation',
+    aiAnalysis: 'AI failure analysis with patch suggestions',
     enterprise: 'Enterprise-Ready',
     apiTokens: 'API Tokens for CI/CD Integration',
     webhooks: 'Webhooks + Git Push triggers',
@@ -123,7 +123,7 @@ const i18n = {
     kpiCategories: 'Keyword Analytics / Test Quality / Maintenance',
     aiTitle: 'KI-gestützte Fehleranalyse',
     aiProviders: '4 Anbieter: OpenAI, Anthropic, Ollama, OpenRouter',
-    aiGenerate: '.roboscope YAML → .robot Generierung',
+    aiAnalysis: 'KI-Fehleranalyse mit Patch-Vorschlägen',
     enterprise: 'Enterprise-Ready',
     apiTokens: 'API-Tokens für CI/CD-Integration',
     webhooks: 'Webhooks + Git-Push-Trigger',
@@ -479,7 +479,7 @@ test.describe('Demo Video Recording', () => {
     if (await aiTab.isVisible({ timeout: 3000 }).catch(() => false)) { await aiTab.click(); await wait(page, 1000); }
     bg(page, 'scene-title', t.aiTitle, 5000); await wait(page, 2000);
     bg(page, 'feature-tag', t.aiProviders, 3500); await wait(page, 4000);
-    bg(page, 'feature-tag', t.aiGenerate, 3500); await wait(page, 4000);
+    bg(page, 'feature-tag', t.aiAnalysis, 3500); await wait(page, 4000);
 
     // === SCENE 9 — ENTERPRISE ===
     const tokensTab = page.getByRole('button', { name: t.btnTokens });
