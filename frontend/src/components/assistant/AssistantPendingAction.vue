@@ -26,11 +26,13 @@ const emit = defineEmits<{ approve: []; decline: [] }>()
 const { t, te } = useI18n()
 
 const ACCEPT_WORKSPACE = 'POST /workspaces/{conversation_id}/{repo_id}/accept'
-/** An accept of the assistant's workspace: the diff it takes, loaded fresh,
+const PUBLISH_WORKSPACE = 'POST /workspaces/{conversation_id}/{repo_id}/publish'
+/** An accept or publish of the assistant's workspace: the diff it takes, loaded fresh,
  *  told apart from the one it was proposed for (the server refuses that one). */
 const workspace = computed<{ block: Block; conversationId: number; expect: string } | null>(() => {
   const v = props.action.values
-  return props.action.action === ACCEPT_WORKSPACE && props.action.state === 'pending'
+  return [ACCEPT_WORKSPACE, PUBLISH_WORKSPACE].includes(props.action.action) &&
+    props.action.state === 'pending'
     ? {
         block: { kind: 'workspace', id: Number(v.repo_id) },
         conversationId: Number(v.conversation_id),
@@ -59,7 +61,15 @@ const NAMES: Record<string, string> = {
   'PUT /explorer/{repo_id}/file': 'saveFile',
   'DELETE /explorer/{repo_id}/file': 'deleteFile',
   [ACCEPT_WORKSPACE]: 'acceptWorkspace',
+  [PUBLISH_WORKSPACE]: 'publishWorkspace',
 }
+
+/** The pull request (or compare page) a publish answered with: the server builds it
+ *  from the repository's own host; only an http(s) link is ever rendered. */
+const link = computed(() => {
+  const url = props.action.link
+  return url && /^https?:\/\//i.test(url) ? url : null
+})
 
 /** Values that name an object: shown with its name, loaded with the user's own rights. */
 const LOADERS: Record<string, (id: number) => Promise<{ name: string }>> = {
@@ -278,6 +288,11 @@ async function saveEdit() {
     />
     <!-- Keyed by state: loaded again, with the result, when the operation ends. -->
     <AssistantBlock v-if="operation" :key="`${action.id}-${action.state}`" :block="operation" />
+    <p v-if="link" class="pending-action__state">
+      <a :href="link" target="_blank" rel="noopener noreferrer" data-testid="assistant-action-link">
+        {{ t('assistant.action.openLink') }}: {{ link }}
+      </a>
+    </p>
     <details v-if="action.outcome" class="pending-action__outcome">
       <summary>{{ t('assistant.action.outcome') }}</summary>
       <pre>{{ action.outcome }}</pre>

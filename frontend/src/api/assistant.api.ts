@@ -62,6 +62,8 @@ export interface PendingAction {
   digest?: string
   /** A plan step's values taken from earlier steps that have run, as the server resolved them. */
   resolved?: Record<string, unknown>
+  /** A published change's pull request or compare link, built by the server from the repository's host. */
+  link?: string | null
   created_at: string
   updated_at: string
 }

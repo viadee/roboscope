@@ -17,6 +17,10 @@ import { validateBranch, type BranchValidation } from '@/api/repos.api'
 import type { LibraryCheckItem, LibraryCheckResponse, ProjectMember, User } from '@/types/domain.types'
 import type { RepoCreateRequest } from '@/types/api.types'
 import { getUsers } from '@/api/auth.api'
+import RepoHostingDialog from '@/components/repos/RepoHostingDialog.vue'
+import type { Repository } from '@/types/domain.types'
+
+const hostingRepo = ref<Repository | null>(null)
 
 const repos = useReposStore()
 const auth = useAuthStore()
@@ -707,6 +711,14 @@ async function removeMember(member: ProjectMember) {
           >
             {{ t('repos.members.title') }}
           </BaseButton>
+          <BaseButton
+            v-if="auth.hasMinRole('editor') && repo.repo_type === 'git'"
+            variant="secondary" size="sm"
+            data-testid="repo-hosting"
+            @click="hostingRepo = repo"
+          >
+            {{ t('repos.hosting.button') }}
+          </BaseButton>
           <span
             v-if="auth.hasMinRole('editor') && repo.repo_type === 'git'"
             class="sync-btn-group"
@@ -745,6 +757,8 @@ async function removeMember(member: ProjectMember) {
         {{ t('repos.addFirst') }}
       </BaseButton>
     </div>
+
+    <RepoHostingDialog :repo="hostingRepo" @close="hostingRepo = null" />
 
     <!-- Add Dialog -->
     <BaseModal v-model="showAddDialog" :title="t('repos.addDialog.title')">

@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.config import settings
+from src.encryption import encrypt_value
 from src.repos.models import ProjectMember, Repository
 from src.repos.schemas import RepoCreate, RepoUpdate
 
@@ -109,6 +110,11 @@ def create_repository(db: Session, data: RepoCreate, user_id: int) -> Repository
 def update_repository(db: Session, repo: Repository, data: RepoUpdate) -> Repository:
     """Update repository fields."""
     update_data = data.model_dump(exclude_unset=True)
+    if "hosting_token" in update_data:
+        token = update_data.pop("hosting_token")
+        repo.hosting_token = encrypt_value(token) if token else None
+    if "hosting_kind" in update_data:
+        update_data["hosting_kind"] = update_data["hosting_kind"] or None
     for key, value in update_data.items():
         setattr(repo, key, value)
     db.flush()

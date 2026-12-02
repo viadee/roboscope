@@ -247,6 +247,8 @@ CLASSIFICATION = {
     # folder is written only where it still equals the workspace's base, and the
     # card shows exactly the diff that lands.
     "POST /workspaces/{conversation_id}/{repo_id}/accept": CHANGE,
+    # Commits, pushes the branch to the remote and opens a pull request (#118).
+    "POST /workspaces/{conversation_id}/{repo_id}/publish": IRREVERSIBLE,
     # Audit log
     "GET /audit": READ,
     "GET /audit/export": EXCLUDED,  # file download
@@ -269,6 +271,8 @@ CLASSIFICATION = {
 WITHHELD = {
     "POST /webhooks/hooks": {"secret"},
     "PATCH /webhooks/hooks/{webhook_id}": {"secret"},
+    # The hosting token, and the kind that decides which API it is sent to (#118).
+    "PATCH /repos/{repo_id}": {"hosting_token", "hosting_kind"},
 }
 
 

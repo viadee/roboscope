@@ -94,6 +94,12 @@ class RepoUpdate(BaseModel):
     sync_interval_minutes: int | None = None
     pre_run_sync: bool | None = None
     environment_id: int | None = None
+    # Publishing a change (#118). Set by an editor in the repository's settings,
+    # never by the assistant (`assistant.actions.WITHHELD`). The token is stored
+    # encrypted and never returned; empty or null clears it, absent keeps it.
+    hosting_token: str | None = Field(default=None, max_length=500)
+    # For a self-hosted GitHub or GitLab; empty or null: known by name or none.
+    hosting_kind: Literal["github", "gitlab", ""] | None = None
 
     @field_validator("name")
     @classmethod
@@ -117,6 +123,8 @@ class RepoResponse(BaseModel):
     created_by: int
     environment_id: int | None = None
     team_id: int | None = None
+    hosting_kind: str | None = None
+    hosting_token_set: bool = False  # the token itself is never returned
     created_at: datetime
     updated_at: datetime
 
