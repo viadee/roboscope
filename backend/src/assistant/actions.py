@@ -56,6 +56,8 @@ EXCLUDED_AREAS = {
     "/settings/sso-emergency-bypass": ("the emergency bypass of SSO", "/admin/emergency-bypass"),
     "/ai/providers": ("sets model provider API keys", "/settings"),
     "/assistant": ("the assistant's own conversations", None),
+    # Only the user's extension attaches a tab and answers its commands, never the model.
+    "/browser-sessions": ("the RoboScope extension's side of a session in your browser", None),
 }
 
 # Every endpoint outside the excluded areas: "METHOD /path" below the API prefix.

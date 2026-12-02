@@ -41,6 +41,8 @@ _SKIP_PATTERNS = [
     # The assistant's decisions write their own entry, with the conversation
     # (`assistant.approval`); what an approval executes is audited here as usual.
     re.compile(r"^/api/v1/assistant/conversations/\d+/(actions|plans)/"),
+    # A browser session's step results: steps are not audited on the server either.
+    re.compile(r"^/api/v1/browser-sessions/\d+/results$"),
 ]
 
 # Map path patterns to resource types — order matters; first match wins.

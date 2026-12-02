@@ -2251,11 +2251,13 @@ export default {
         replaceTargetMap: 'Remplacer la carte des cibles',
         acceptWorkspace: 'Accepter les modifications de l\'assistant',
         startSession: 'Démarrer une session sur le serveur',
+        startBrowserSession: 'Démarrer une session dans votre propre navigateur',
         runWorkspace: 'Exécuter les modifications de l\'assistant',
         publishWorkspace: 'Publier les modifications de l\'assistant en pull request',
       },
       fields: {
         diff_sha256: 'Diff (SHA-256)',
+        runs_in: 'S\'exécute dans',
         target: 'Cible',
         conversation_id: 'Conversation',
         repository_id: 'Dépôt (ID)',
