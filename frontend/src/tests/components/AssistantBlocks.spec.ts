@@ -8,7 +8,8 @@ import { createI18n } from 'vue-i18n'
 import en from '@/i18n/locales/en'
 import type { AssistantMessage } from '@/api/assistant.api'
 
-const { getRun, getRunFailures, getRepo, getEnvironment, getWorkspace, discardWorkspace } = vi.hoisted(() => ({
+const { getRun, getRunFailures, getRepo, getEnvironment, getWorkspace, discardWorkspace, getScreenshot } = vi.hoisted(() => ({
+  getScreenshot: vi.fn(),
   getWorkspace: vi.fn(),
   discardWorkspace: vi.fn(),
   getRun: vi.fn(),
@@ -19,7 +20,7 @@ const { getRun, getRunFailures, getRepo, getEnvironment, getWorkspace, discardWo
 vi.mock('@/api/execution.api', () => ({ getRun, getRunFailures }))
 vi.mock('@/api/repos.api', () => ({ getRepo }))
 vi.mock('@/api/environments.api', () => ({ getEnvironment }))
-vi.mock('@/api/assistant.api', () => ({ getWorkspace, discardWorkspace }))
+vi.mock('@/api/assistant.api', () => ({ getWorkspace, discardWorkspace, getScreenshot }))
 vi.mock('@/api/governance.api', () => ({}))
 vi.mock('@/api/ai.api', () => ({}))
 
@@ -240,6 +241,42 @@ describe('the workspace diff block (#112)', () => {
     getWorkspace.mockRejectedValue(httpError(404))
     const w = await show(used('show_workspace_diff', { repo_id: 3 }, DIFF))
     expect(w.find('[data-testid="assistant-block-workspace"]').text()).toContain('no longer exists')
+  })
+})
+
+describe('the screenshot block of a session on the server (#113)', () => {
+  function observed(args: Record<string, unknown>, result = 'page "Shop"  https://shop.test/'): AssistantMessage[] {
+    const id = `o-${nextId}`
+    return [
+      { id: nextId++, role: 'assistant', content: '', tool_calls: [{ id, name: 'observe_session', arguments: args }] },
+      { id: nextId++, role: 'tool', content: result, tool_call_id: id },
+    ]
+  }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(localStorage.getItem).mockReturnValue('tok')
+    URL.createObjectURL = vi.fn(() => 'blob:shot')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  it('an observation of the page shows the stored screenshot; a database or a failed one none', async () => {
+    getScreenshot.mockResolvedValue(new Blob(['png']))
+    const page = observed({})
+    const w = await show([
+      ...page,
+      ...observed({ target: 'orders-db' }, 'database orders-db: 2 tables'),
+      ...observed({}, 'Error: There is no session in this conversation.'),
+    ])
+    const blocks = w.findAll('[data-testid="assistant-block-screenshot"]')
+    expect(blocks).toHaveLength(1)
+    expect(getScreenshot).toHaveBeenCalledWith(1, page[0].tool_calls![0].id)
+    expect(blocks[0].find('img').attributes('src')).toBe('blob:shot')
+  })
+
+  it('a screenshot that is gone says so', async () => {
+    getScreenshot.mockRejectedValue(httpError(404))
+    const w = await show(observed({}))
+    expect(w.find('[data-testid="assistant-block-screenshot"]').text()).toContain('no longer exists')
   })
 })
 

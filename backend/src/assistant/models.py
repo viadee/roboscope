@@ -116,3 +116,28 @@ class UsageDay(Base):
     day: Mapped[date] = mapped_column(Date)
     tokens: Mapped[int] = mapped_column(Integer, default=0)
     estimated: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AssistantSession(Base, TimestampMixin):
+    """A Session (GLOSSARY) of a conversation on the server (#113, `sessions`): at
+    most one per conversation. Stored so that the next start of the application
+    ends what the previous process left running.
+
+    `engine` is the module that runs it (`roboscope.engine`, or a stand-in in the
+    tests); `handle` is what that engine returned, `{"pid", "port", "session_id"}`
+    for rf-mcp. `used_at` (seconds since the epoch) is renewed by every step and
+    observation; a session unused for the idle time ends.
+    """
+
+    __tablename__ = "assistant_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("assistant_conversations.id", ondelete="CASCADE"), unique=True
+    )
+    repo_id: Mapped[int] = mapped_column(Integer)
+    environment_id: Mapped[int] = mapped_column(Integer)
+    target: Mapped[str] = mapped_column(String(200))
+    engine: Mapped[str] = mapped_column(String(200))
+    handle: Mapped[dict] = mapped_column(JSON)
+    used_at: Mapped[float] = mapped_column(Float)

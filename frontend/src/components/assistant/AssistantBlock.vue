@@ -5,14 +5,14 @@
  * moment, not when the assistant asked) and linked into its view. A deleted
  * object, or one the user may no longer see, is said so instead.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import FailureDigest from '@/components/execution/FailureDigest.vue'
 import { getRun, getRunFailures, type FailureDigest as Digest } from '@/api/execution.api'
 import { getRepo } from '@/api/repos.api'
 import { getEnvironment } from '@/api/environments.api'
-import { discardWorkspace, getWorkspace, type WorkspaceState } from '@/api/assistant.api'
+import { discardWorkspace, getScreenshot, getWorkspace, type WorkspaceState } from '@/api/assistant.api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { formatDuration } from '@/utils/formatDuration'
 import { extractErrorStatus } from '@/utils/errors'
@@ -21,7 +21,7 @@ import type { Block } from './blocks'
 
 const props = defineProps<{
   block: Block
-  /** A workspace block: the conversation it belongs to. */
+  /** A workspace or screenshot block: the conversation it belongs to. */
   conversationId?: number
   /** A workspace block on an accept's card: the digest of the diff proposed. */
   expect?: string
@@ -32,6 +32,8 @@ const run = ref<ExecutionRun | null>(null)
 const repo = ref<Repository | null>(null)
 const env = ref<Environment | null>(null)
 const workspace = ref<WorkspaceState | null>(null)
+/** A screenshot block: the image, as an object URL of the loaded file. */
+const image = ref<string | null>(null)
 const digest = ref<Digest | null>(null)
 /** Why the digest of a failed run could not be loaded: 'gone' (no output.xml), 'denied', 'failed'. */
 const digestState = ref<'gone' | 'denied' | 'failed' | null>(null)
@@ -45,11 +47,14 @@ function refusal(e: unknown): 'gone' | 'denied' | 'failed' {
 }
 
 onMounted(async () => {
-  const { kind, id } = props.block
+  const { kind } = props.block
+  const id = Number(props.block.id)
   try {
     if (kind === 'run') run.value = await getRun(id)
     else if (kind === 'repo') repo.value = await getRepo(id)
     else if (kind === 'workspace') workspace.value = await getWorkspace(props.conversationId!, id)
+    else if (kind === 'screenshot')
+      image.value = URL.createObjectURL(await getScreenshot(props.conversationId!, String(props.block.id)))
     else env.value = await getEnvironment(id)
     state.value = 'ok'
   } catch (e) {
@@ -65,6 +70,10 @@ onMounted(async () => {
   }
 })
 
+onUnmounted(() => {
+  if (image.value) URL.revokeObjectURL(image.value)
+})
+
 /** The diff's lines, each marked as added, removed or context: shown as text. */
 const diffLines = computed(() =>
   (workspace.value?.diff ?? '').split('\n').map((text) => ({
@@ -77,7 +86,7 @@ const discarding = ref(false)
 async function discard() {
   discarding.value = true
   try {
-    await discardWorkspace(props.conversationId!, props.block.id)
+    await discardWorkspace(props.conversationId!, Number(props.block.id))
     workspace.value = null
     state.value = 'gone'
   } catch (e) {
@@ -148,6 +157,13 @@ async function discard() {
       </BaseButton>
     </template>
 
+    <template v-else-if="image">
+      <div class="block__head">
+        <span class="block__link">{{ t('assistant.blocks.screenshot') }}</span>
+      </div>
+      <img :src="image" :alt="t('assistant.blocks.screenshotAlt')" class="block__image" data-testid="assistant-screenshot" />
+    </template>
+
     <template v-else-if="env">
       <div class="block__head">
         <router-link :to="{ path: '/environments', query: { env: String(env.id) } }" class="block__link">{{ env.name }}</router-link>
@@ -200,6 +216,13 @@ async function discard() {
 }
 .block__diff-file {
   font-weight: 600;
+}
+.block__image {
+  display: block;
+  margin-top: 8px;
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
 }
 .block__warn {
   color: var(--color-danger, #c0392b);

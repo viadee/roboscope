@@ -45,6 +45,9 @@ FEATURE_FLAGS: dict[str, bool] = {
     # #108: webhook changes through the assistant send run data outside the
     # instance; off until an administrator switches them on. Default OFF.
     "assistantWebhooks": False,
+    # #113: the assistant starts sessions on the server that open a browser or a
+    # connection against mapped targets. Default OFF.
+    "assistantTestBuilding": False,
 }
 
 SETTINGS_CATEGORY = "features"

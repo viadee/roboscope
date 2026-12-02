@@ -60,6 +60,7 @@ const NAMES: Record<string, string> = {
   'DELETE /explorer/{repo_id}/file': 'deleteFile',
   'PUT /repos/{repo_id}/targets': 'replaceTargetMap',
   [ACCEPT_WORKSPACE]: 'acceptWorkspace',
+  'POST /sessions/{conversation_id}/{repo_id}': 'startSession',
 }
 
 /** Values that name an object: shown with its name, loaded with the user's own rights. */

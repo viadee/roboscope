@@ -11,11 +11,12 @@
  */
 import type { AssistantMessage } from '@/api/assistant.api'
 
-export type BlockKind = 'run' | 'repo' | 'environment' | 'workspace'
+export type BlockKind = 'run' | 'repo' | 'environment' | 'workspace' | 'screenshot'
 
 export interface Block {
   kind: BlockKind
-  id: number
+  /** The object's id; for a screenshot the id of the observing call. */
+  id: number | string
 }
 
 /** An action path whose leading segments name one object, e.g. `GET /runs/{run_id}/failures`. */
@@ -29,6 +30,10 @@ const SOURCES: [RegExp, BlockKind, string][] = [
  *  the block of the repository in `repo_id`, in this conversation (a proposed
  *  accept shows it on its card). */
 const WORKSPACE_TOOLS = ['write_workspace_file', 'show_workspace_diff']
+
+/** An observation of the page in a session on the server (#113): the screenshot
+ *  the server stored under the call's id (none for a database target). */
+const SCREENSHOT_TOOL = 'observe_session'
 
 /** The server's words for an action the chat may not do, with the view to open
  *  (`actions.unavailable` and `find_action` in the backend). Only these exact
@@ -71,8 +76,9 @@ export function blocksOf(messages: AssistantMessage[]): Block[][] {
   return messages.map((message) => {
     if (message.role === 'user') seen = []
     const out: Block[] = []
-    const add = (kind: BlockKind, id: number) => {
-      if (Number.isInteger(id) && !seen.some((b) => b.kind === kind && b.id === id)) {
+    const add = (kind: BlockKind, id: number | string) => {
+      const valid = typeof id === 'string' ? id !== '' : Number.isInteger(id)
+      if (valid && !seen.some((b) => b.kind === kind && b.id === id)) {
         seen.push({ kind, id })
         out.push({ kind, id })
       }
@@ -81,6 +87,7 @@ export function blocksOf(messages: AssistantMessage[]): Block[][] {
       const result = messages.find((m) => m.role === 'tool' && m.tool_call_id === call.id)
       if (!result || result.content.startsWith('Error:')) continue
       if (WORKSPACE_TOOLS.includes(call.name)) add('workspace', Number(call.arguments.repo_id))
+      if (call.name === SCREENSHOT_TOOL && !call.arguments.target) add('screenshot', call.id)
       if (call.name !== 'call_action') continue
       const action = String(call.arguments.name ?? '').trim()
       const params = (call.arguments.params ?? {}) as Record<string, unknown>

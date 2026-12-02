@@ -9,7 +9,7 @@ reduction produces; `matches` maps a locator to the item index of every element 
 matches. Optional `regions` maps a region locator to the same `{"items", "matches"}`
 shape for the elements inside it; after a region is reduced, probe indices refer to the
 region's items (-1 stands for a matched element outside it). Without `STANDIN_PAGE` no
-page is open. Returned strings are capped at
+page is open. `Take Screenshot` writes `PNG` to its `filename=` plus `.png`. Returned strings are capped at
 `STANDIN_CAP` characters (default 1000) and report their full length, as rf-mcp does.
 
 DatabaseLibrary's statement keywords run their SQL on the SQLite file named in
@@ -24,6 +24,7 @@ import sqlite3
 from pathlib import Path
 
 STRING_CAP = 1000
+PNG = b"\x89PNG\r\n\x1a\nstand-in screenshot"  # what `Take Screenshot` writes
 
 
 class EngineError(Exception):
@@ -75,6 +76,12 @@ def _step(keyword, args):
         return {"status": "PASS", "output": args[0][:12], "length": 12}
     if keyword == "Evaluate JavaScript":
         return _evaluate(args)
+    if keyword == "Take Screenshot":  # Browser's: `filename=` without extension, as a PNG
+        if "STANDIN_PAGE" not in os.environ:
+            return {"status": "FAIL", "error": "Error: Browser has no open page"}
+        path = Path(dict(a.split("=", 1) for a in args)["filename"] + ".png")
+        path.write_bytes(PNG)
+        return {"status": "PASS", "output": str(path), "length": len(str(path))}
     if keyword == "Replace Variables":  # resolves %{NAME} from the environment, as RF does
         if "${" in args[0]:
             return {"status": "FAIL", "error": "Variable not found."}

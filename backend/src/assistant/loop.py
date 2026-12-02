@@ -75,7 +75,7 @@ def run_turn(
 ) -> Iterator[str]:
     """The turn of the conversation's lease holder `token`: it renews the lease
     with each piece of answer and stops when asked or when the lease is lost."""
-    specs = [t.spec() for t in TOOLS.values()]
+    specs = [t.spec() for t in TOOLS.values() if t.offered(ctx)]
     for _ in range(MAX_MODEL_CALLS):
         if over := budget.reached(db, conv):  # before every model call, not only the first
             yield sse("error", over)
@@ -163,7 +163,7 @@ def _run_tool(call: dict, ctx: ToolContext) -> str:
     result is masked before it is streamed, stored and sent (#96).
     """
     tool = TOOLS.get(call["name"])
-    if tool is None:
+    if tool is None or not tool.offered(ctx):
         return f"Error: there is no tool named '{call['name']}'"
     ctx.call_id = call["id"]
     try:
