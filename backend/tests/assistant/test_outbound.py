@@ -188,7 +188,10 @@ def test_an_executed_outcome_is_masked_where_it_is_stored_shown_and_sent(
     standin.replies = [[{"text": "started"}]]
 
     with client.stream(
-        "POST", f"{URL}/{cid}/actions/{pending['id']}/approve", headers=auth_header(admin_user)
+        "POST",
+        f"{URL}/{cid}/actions/{pending['id']}/approve",
+        json={"digests": {str(pending["id"]): pending["digest"]}},
+        headers=auth_header(admin_user),
     ) as r:
         events = sse_events(r.read().decode())
 
@@ -249,7 +252,7 @@ def test_an_outcome_marked_secret_after_it_was_stored_is_masked_on_the_way_out(
     with client.stream(
         "POST",
         f"{URL}/{cid}/actions/{pending['id']}/approve",
-        json={},
+        json={"digests": {str(pending["id"]): pending["digest"]}},
         headers=auth_header(admin_user),
     ) as r:
         r.read()
@@ -301,7 +304,10 @@ def test_tool_results_and_outcomes_go_only_in_the_tool_result_role(
     [pending] = [d for e, d in say(client, admin_user, cid, "run it") if e == "action"]
     standin.replies = [[{"text": "started"}]]
     with client.stream(
-        "POST", f"{URL}/{cid}/actions/{pending['id']}/approve", headers=auth_header(admin_user)
+        "POST",
+        f"{URL}/{cid}/actions/{pending['id']}/approve",
+        json={"digests": {str(pending["id"]): pending["digest"]}},
+        headers=auth_header(admin_user),
     ) as r:
         r.read()
 

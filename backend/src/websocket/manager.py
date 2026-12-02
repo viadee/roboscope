@@ -22,14 +22,17 @@ class ConnectionManager:
         self._lock = threading.Lock()
         # General notification connections
         self._connections: list[WebSocket] = []
+        # The user each general connection belongs to (`send_to_user`)
+        self._user_of: dict[WebSocket, int | None] = {}
         # Run-specific connections (run_id -> list of websockets)
         self._run_connections: dict[int, list[WebSocket]] = defaultdict(list)
 
-    async def connect(self, websocket: WebSocket) -> None:
-        """Accept a general notification connection."""
+    async def connect(self, websocket: WebSocket, user_id: int | None = None) -> None:
+        """Accept a general notification connection, of `user_id`."""
         await websocket.accept()
         with self._lock:
             self._connections.append(websocket)
+            self._user_of[websocket] = user_id
             count = len(self._connections)
         logger.debug(f"WebSocket connected. Total: {count}")
 
@@ -43,6 +46,7 @@ class ConnectionManager:
     def disconnect(self, websocket: WebSocket) -> None:
         """Remove a general connection."""
         with self._lock:
+            self._user_of.pop(websocket, None)
             if websocket in self._connections:
                 self._connections.remove(websocket)
                 logger.debug(f"WebSocket disconnected. Total: {len(self._connections)}")
@@ -57,11 +61,13 @@ class ConnectionManager:
                 if not conns:
                     del self._run_connections[run_id]
 
-    async def broadcast(self, message: dict) -> None:
-        """Send a message to all general connections."""
+    async def broadcast(self, message: dict, user_id: int | None = None) -> None:
+        """Send a message to all general connections, or to `user_id`'s only."""
         data = json.dumps(message)
         with self._lock:
-            snapshot = list(self._connections)
+            snapshot = [
+                ws for ws in self._connections if user_id is None or self._user_of[ws] == user_id
+            ]
         disconnected: list[WebSocket] = []
         for ws in snapshot:
             try:

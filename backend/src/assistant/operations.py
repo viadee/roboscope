@@ -29,9 +29,8 @@ that moment (for a run its failure digest, never raw output), records it, runs
 the plan's next steps, and runs a turn with it. If the owner lost the chat
 meanwhile, it stops and the conversation says why.
 
-ponytail: in-process, like the task worker and the conversation lease: with
-more than one server process, a task's end reaches only the process that ran
-it. A shared queue if the backend ever runs several.
+In-process, like the task worker: the application is one process (README),
+and a task's end reaches only the process that ran it.
 """
 
 import asyncio
@@ -256,16 +255,17 @@ def reconcile() -> None:
         schedule(conversation_id, key, None)
 
 
-def notify(conversation_id: int, state: str) -> None:
-    """Tell open browsers on the notification socket: `working` or `idle`. Only
-    the id goes out; the owner's browser reloads the conversation."""
+def notify(owner_id: int, conversation_id: int, state: str) -> None:
+    """Tell the owner's open browsers on the notification socket, and nobody
+    else's: `working` or `idle`. Only the id goes out; the browser reloads the
+    conversation."""
     from src.main import _event_loop
     from src.websocket.manager import ws_manager
 
     if _event_loop and _event_loop.is_running():
         message = {"type": "assistant_conversation", "conversation_id": conversation_id}
         asyncio.run_coroutine_threadsafe(
-            ws_manager.broadcast({**message, "state": state}), _event_loop
+            ws_manager.broadcast({**message, "state": state}, user_id=owner_id), _event_loop
         )
 
 
@@ -277,12 +277,14 @@ def continue_after(conversation_id: int, key: str, results: Results) -> None:
     token = router.occupy_or_defer(conversation_id, key, results)
     if token is None:
         return
+    owner = None
     try:
         with SessionLocal() as db:
             try:
                 if conv := db.get(Conversation, conversation_id):  # else deleted meanwhile
                     db.refresh(conv)
-                    _continue(db, conv, key, results)
+                    owner = conv.owner_id
+                    _continue(db, conv, key, results, token)
             except Exception:
                 db.rollback()
                 logger.exception(
@@ -291,7 +293,8 @@ def continue_after(conversation_id: int, key: str, results: Results) -> None:
                 _crashed(db, conversation_id, key)
     finally:
         router._free(conversation_id, token)
-        notify(conversation_id, "idle")
+        if owner is not None:
+            notify(owner, conversation_id, "idle")
 
 
 def _crashed(db, conversation_id: int, key: str) -> None:
@@ -323,7 +326,7 @@ def _crashed(db, conversation_id: int, key: str) -> None:
         logger.exception("Could not end the actions of conversation %s", conversation_id)
 
 
-def _continue(db, conv: Conversation, key: str, results: Results) -> None:
+def _continue(db, conv: Conversation, key: str, results: Results, token: str) -> None:
     from src.assistant import approval, router
     from src.assistant.tools import ToolContext
     from src.auth.models import User
@@ -339,7 +342,7 @@ def _continue(db, conv: Conversation, key: str, results: Results) -> None:
     )
     if not waiting:
         return  # continued already
-    notify(conv.id, "working")
+    notify(conv.owner_id, conv.id, "working")
     user = db.get(User, conv.owner_id)
     db.refresh(user)  # the rights at this moment
     ctx = ToolContext(db=db, user=user, conversation=conv)
@@ -369,7 +372,7 @@ def _continue(db, conv: Conversation, key: str, results: Results) -> None:
     provider = router.chat_provider(db)
     conv.provider_name = provider.name
     db.commit()
-    for event in router._turn(db, user, conv, provider, conv.locale):
+    for event in router._turn(db, user, conv, provider, conv.locale, token):
         if event.startswith("event: error"):
             detail = json.loads(event.split("data: ", 1)[1])["detail"]
             db.add(Message(conversation_id=conv.id, role="assistant", content=detail))

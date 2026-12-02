@@ -567,21 +567,21 @@ def create_app() -> FastAPI:
     # fix, a still-valid JWT for a deactivated account could keep
     # receiving live broadcasts indefinitely (audit finding 2.5 — the SSE
     # recorder endpoint already checked is_active, WS didn't).
-    def _ws_authenticate(token: str | None, db: Session) -> bool:
-        """Return True if the token is a valid, non-expired access JWT
-        for an active user."""
+    def _ws_authenticate(token: str | None, db: Session) -> int | None:
+        """The user's id if the token is a valid, non-expired access JWT
+        for an active user, else None."""
         if not token:
-            return False
+            return None
         try:
             from src.auth.service import decode_token, get_user_by_id
 
             payload = decode_token(token)
             if payload.get("type") != "access":
-                return False
+                return None
             user = get_user_by_id(db, int(payload["sub"]))
-            return user is not None and user.is_active
+            return user.id if user is not None and user.is_active else None
         except (ValueError, KeyError, TypeError):
-            return False
+            return None
 
     # WebSocket auth helper: effective-role gate for a specific run's
     # repository (audit finding 1.2). Mirrors
@@ -624,7 +624,8 @@ def create_app() -> FastAPI:
         token: str = Query(default=""),
         db: Session = Depends(get_db),
     ):
-        if not _ws_authenticate(token, db):
+        user_id = _ws_authenticate(token, db)
+        if not user_id:
             await websocket.close(code=4401, reason="Unauthorized")
             return
         # Release the pooled DB connection BEFORE the (possibly hours-long)
@@ -636,7 +637,7 @@ def create_app() -> FastAPI:
         # connection to the pool; the loop below does no DB work, and get_db's
         # own finalizer still closes the (idle) session on disconnect.
         db.rollback()
-        await ws_manager.connect(websocket)
+        await ws_manager.connect(websocket, user_id)
         try:
             while True:
                 # Keep connection alive, listen for client messages

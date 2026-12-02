@@ -16,7 +16,7 @@ from src.auth.constants import Role
 from src.execution.models import ExecutionRun
 from src.repos.models import Repository
 from tests.assistant.conftest import end_run, new_conversation, say
-from tests.assistant.test_approval import URL, act, actions_of, approve, decline, runs
+from tests.assistant.test_approval import URL, act, actions_of, approve, decline, runs, shown
 from tests.conftest import auth_header
 
 
@@ -81,6 +81,7 @@ def propose_plan(client, standin, user, *steps) -> tuple[int, list[dict]]:
 def approve_plan(client, user, cid, plan_id, **body):
     from tests.assistant.conftest import sse_events
 
+    body.setdefault("digests", shown(client, user, cid))
     with client.stream(
         "POST", f"{URL}/{cid}/plans/{plan_id}/approve", json=body, headers=auth_header(user)
     ) as r:
@@ -532,33 +533,6 @@ def test_a_plan_approval_runs_only_the_values_the_user_saw(client, standin, edit
     standin.replies = [[{"text": "done"}]]
     assert approve_plan(client, editor, cid, steps[0]["plan_id"], digests=fresh)[0] == 200
     assert repos(db_session) == ["other"]
-
-
-def test_a_turn_that_outlasts_any_time_lease_still_holds_its_conversation(
-    client, standin, editor, monkeypatch
-):
-    """Regression (chat-first review): the lease was 15 minutes, a turn can last
-    about 20 (10 model calls of up to 120 s each); after it, a second tab took
-    the conversation. Here every time lease has run out at once."""
-    from src.assistant import router
-
-    monkeypatch.setattr(router, "BUSY_LEASE", 0, raising=False)
-    cid, steps = propose_plan(client, standin, editor, add_repo(), run_of(1))
-    seen = {}
-
-    def meanwhile():
-        h = auth_header(editor)
-        seen["say"] = client.post(
-            f"{URL}/{cid}/messages", json={"content": "hi"}, headers=h
-        ).status_code
-        seen["working"] = client.get(f"{URL}/{cid}", headers=h).json()["working"]
-        seen["delete"] = client.delete(f"{URL}/{cid}", headers=h).status_code
-
-    standin.replies = [[meanwhile, {"text": "still answering"}]]
-    say(client, editor, cid, "what is the plan?")
-
-    assert seen == {"say": 409, "working": True, "delete": 409}
-    assert client.delete(f"{URL}/{cid}", headers=auth_header(editor)).status_code == 204
 
 
 def test_an_action_left_running_by_a_crash_becomes_failed_and_is_never_rerun(

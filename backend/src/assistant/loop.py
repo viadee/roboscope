@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.ai.models import AiProvider
-from src.assistant import budget
+from src.assistant import budget, lease
 from src.assistant.masking import Masker, mask_calls
 from src.assistant.models import Conversation, Message, PendingAction
 from src.assistant.providers import stream_reply
@@ -42,11 +42,6 @@ MAX_MODEL_CALLS = 10
 CONTEXT_CHARS = 200_000
 DROPPED = "[Result dropped to keep the conversation short. Call the tool again if you need it.]"
 STOPPED = "Not run: the user stopped the answer."
-
-# Conversations whose user pressed stop.
-# ponytail: in-process, like the task executor; a shared store if the backend
-# ever runs more than one worker process.
-stop_requested: set[int] = set()
 
 
 def sse(event: str, data: dict) -> str:
@@ -76,8 +71,10 @@ def messages_of(db: Session, conversation_id: int) -> list[Message]:
 
 
 def run_turn(
-    db: Session, conv: Conversation, provider: AiProvider, system: str, ctx: ToolContext
+    db: Session, conv: Conversation, provider: AiProvider, system: str, ctx: ToolContext, token: str
 ) -> Iterator[str]:
+    """The turn of the conversation's lease holder `token`: it renews the lease
+    with each piece of answer and stops when asked or when the lease is lost."""
     specs = [t.spec() for t in TOOLS.values()]
     for _ in range(MAX_MODEL_CALLS):
         if over := budget.reached(db, conv):  # before every model call, not only the first
@@ -90,7 +87,7 @@ def run_turn(
         try:
             with closing(stream_reply(provider, system, history, specs)) as parts:
                 for part in parts:
-                    if conv.id in stop_requested:
+                    if lease.stopped(conv.id, token, renew=True):  # all committed here
                         break
                     if "text" in part:
                         text.append(part["text"])
@@ -108,13 +105,13 @@ def run_turn(
             raise
         if not reported:
             tokens = budget.estimate(system, history, specs, text, calls)
-        stopped = conv.id in stop_requested
+        stopped = lease.stopped(conv.id, token)
         if stopped:
             calls = []  # the calls of a cut-off reply are never run
         results: list[Message] = []
         for call in calls:
             yield sse("tool_call", call)
-            if conv.id in stop_requested:
+            if lease.stopped(conv.id, token):
                 stopped, content = True, STOPPED
             else:
                 content = _run_tool(call, ctx)

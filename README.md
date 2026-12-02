@@ -95,6 +95,10 @@ Once the start script reports it's up, open the app at:
 
 Default login: `admin@roboscope.local` / `admin123`. Override the port via the `PORT` environment variable (e.g. edit the bundled `.env`) — see `scripts/dist-README.md` inside the unpacked archive for the full env-var list.
 
+### Run as one process
+
+RoboScope runs as exactly one server process: start uvicorn without `--workers` (or with `--workers 1`) and run one instance per database. Background work (runs, builds, clones, the assistant's continuations) lives on an in-process task worker, and live notifications go to the sockets of that process. The assistant's conversation lease and stop request are stored in the database; a lease that is not renewed for three minutes frees itself, so a stuck conversation needs no restart.
+
 ## Screenshots
 
 | Dashboard | Test Explorer | Statistics |

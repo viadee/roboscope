@@ -77,7 +77,15 @@ def propose(client, standin, user, repo, **values) -> tuple[int, dict]:
     return cid, pending[0]
 
 
+def shown(client, user, cid) -> dict[str, str]:
+    """The digests of the conversation's actions as `user`'s browser shows them
+    (none: not `user`'s conversation)."""
+    r = client.get(f"{URL}/{cid}", headers=auth_header(user))
+    return {str(a["id"]): a["digest"] for a in r.json().get("actions", [])}
+
+
 def approve(client, user, cid, aid, **body):
+    body.setdefault("digests", shown(client, user, cid))
     with client.stream(
         "POST", f"{URL}/{cid}/actions/{aid}/approve", json=body, headers=auth_header(user)
     ) as r:
