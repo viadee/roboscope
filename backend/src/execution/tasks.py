@@ -23,7 +23,7 @@ from src.environments.models import Environment, EnvironmentPackage
 from src.environments.service import resolve_env_vars
 from src.environments.tasks import _is_browser_package
 from src.environments.venv_utils import check_rfbrowser_initialized, get_python_path
-from src.execution.masking import mask_output_dir, masker, secret_values
+from src.execution.masking import mask_output_dir, secret_values, secrets_masker
 from src.execution.models import ExecutionRun, RunnerType, RunStatus
 from src.execution.runners.subprocess_runner import SubprocessRunner
 
@@ -425,7 +425,7 @@ def execute_test_run(run_id: int) -> dict:
 
         # #107: the secret values of the run's environment leave the run masked.
         secrets = secret_values(session, run.environment_id)
-        mask = masker(secrets)
+        mask = secrets_masker(secrets)
 
         # Get runner
         runner = _get_runner(effective_runner_type, env_config)
@@ -680,6 +680,10 @@ def execute_test_run(run_id: int) -> dict:
                 run.status = RunStatus.ERROR
                 run.error_message = mask(str(e))[:1000]
             run.finished_at = datetime.now(UTC)
+            try:  # whatever the run wrote before it broke is masked too (#107)
+                mask_output_dir(output_dir, secrets)
+            except Exception:
+                logger.exception("Masking the output of run %d failed", run.id)
             session.commit()
             _broadcast_run_status(run_id, run.status, run)
             return {"status": "error", "message": str(e)}

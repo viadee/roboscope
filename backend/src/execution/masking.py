@@ -3,11 +3,12 @@
 Which secrets: the values of the run's environment variables marked secret, from
 four characters on (as in the assistant's masking). Masking happens at rest, once,
 when the run ends (`mask_output_dir`), before the report is parsed, so the
-database only ever stores masked results; and on the way out (`masker` +
+database only ever stores masked results; and on the way out (`run_masker` +
 `mask_json`) for whatever was stored before, or before a variable became secret.
 
-Screenshots and other binary files are not masked: a secret shown in an image
-stays in the image.
+Not masked: screenshots and other binary files (a secret shown in an image stays
+in the image), and the compressed data of a log.html stored before #107 (only
+producing it again reaches that; the way out cannot).
 """
 
 import html
@@ -15,8 +16,8 @@ import logging
 import os
 import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
+from xml.etree import ElementTree as ElementTreeWriter
 from xml.sax.saxutils import escape
 
 from defusedxml import ElementTree
@@ -24,11 +25,9 @@ from roboscope.masking import whole_values
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.assistant.masking import MIN_SECRET_CHARS
+from src.assistant.masking import MIN_SECRET_CHARS, Masker, _decrypted
 
 logger = logging.getLogger("roboscope.execution.masking")
-
-Masker = Callable[[str], str]
 
 
 def secret_values(db: Session, environment_id: int | None) -> list[str]:
@@ -44,11 +43,12 @@ def secret_values(db: Session, environment_id: int | None) -> list[str]:
             EnvironmentVariable.is_secret.is_(True),
         )
     )
-    values = [decrypt_variable_value(v) for v in rows]
+    # A value that does not decrypt (SECRET_KEY changed) is skipped, as in the assistant.
+    values = _decrypted(rows, decrypt_variable_value)
     return [v for v in values if v and len(v) >= MIN_SECRET_CHARS]
 
 
-def masker(values: list[str]) -> Masker:
+def secrets_masker(values: list[str]) -> Masker:
     """Masks the values as printed, JSON-escaped, and XML/HTML-escaped (a stored
     output.xml or log.html holds them escaped)."""
     forms = {f for v in values for f in (v, escape(v), escape(v, {'"': "&quot;"}), html.escape(v))}
@@ -56,7 +56,7 @@ def masker(values: list[str]) -> Masker:
 
 
 def run_masker(db: Session, environment_id: int | None) -> Masker:
-    return masker(secret_values(db, environment_id))
+    return secrets_masker(secret_values(db, environment_id))
 
 
 def mask_json(value, mask: Masker):
@@ -86,17 +86,19 @@ def _replace(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def _mask_output_xml(path: Path, mask: Masker) -> None:
+def _masked_output_xml(data: bytes, mask: Masker) -> bytes:
     # Element by element, so a secret that looks like markup never breaks the XML.
-    tree = ElementTree.parse(path)
-    for el in tree.iter():
+    # An output.xml cut off mid-run does not parse: masked as text, as found.
+    try:
+        root = ElementTree.fromstring(data)
+    except (ElementTree.ParseError, ValueError):
+        return mask_bytes(data, mask)
+    for el in root.iter():
         el.text = el.text and mask(el.text)
         el.tail = el.tail and mask(el.tail)
         for key, value in el.attrib.items():
             el.attrib[key] = mask(value)
-    tmp = path.with_name(f".{path.name}.masking")
-    tree.write(tmp, encoding="UTF-8", xml_declaration=True)
-    os.replace(tmp, path)
+    return ElementTreeWriter.tostring(root, encoding="UTF-8", xml_declaration=True)
 
 
 def mask_output_dir(output_dir: str, values: list[str], python: str = sys.executable) -> None:
@@ -107,21 +109,20 @@ def mask_output_dir(output_dir: str, values: list[str], python: str = sys.execut
     be produced again is removed."""
     if not values:
         return
-    mask = masker(values)
+    mask = secrets_masker(values)
     out = Path(output_dir)
     xml = out / "output.xml"
     pages = [p for p in (out / "log.html", out / "report.html") if p.is_file()]
     for path in [p for p in out.rglob("*") if p.is_file()]:
         try:
-            if path == xml:
-                _mask_output_xml(path, mask)
-            elif path not in pages:
-                data = path.read_bytes()
-                masked = mask_bytes(data, mask)
-                if masked != data:
-                    _replace(path, masked)
+            if path in pages:
+                continue
+            data = path.read_bytes()
+            masked = (_masked_output_xml if path == xml else mask_bytes)(data, mask)
+            if masked != data:
+                _replace(path, masked)
         except Exception:
-            # ponytail: a file that cannot be masked (a container-owned directory) is
+            # ponytail: a file that cannot be rewritten (a container-owned directory) is
             # removed rather than left readable; reports read this directory as is.
             logger.warning("cannot mask %s; removing it", path, exc_info=True)
             path.unlink(missing_ok=True)

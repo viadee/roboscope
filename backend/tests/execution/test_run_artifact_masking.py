@@ -190,7 +190,13 @@ def test_endpoints_mask_what_was_stored_before_masking(
     client, db_session, secret_run, admin_user, tmp_path
 ):
     """A run stored unmasked (before #107, or before the variable was marked secret):
-    the text endpoints mask on the way out."""
+    the text endpoints mask on the way out. A value that no longer decrypts (another
+    SECRET_KEY) is skipped, not an error."""
+    db_session.add(
+        EnvironmentVariable(
+            environment_id=secret_run.environment_id, key="OLD", value="gAAAA-not", is_secret=True
+        )
+    )
     out = tmp_path / "legacy"
     out.mkdir()
     (out / "stdout.log").write_text(f"console:{SECRET}\n")
