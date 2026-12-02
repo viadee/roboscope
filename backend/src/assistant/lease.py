@@ -5,8 +5,11 @@ The holder is a random token; `lease_renewed_at` is renewed while its turn
 makes progress (each piece of the model's answer, `stopped`). A lease not
 renewed for `LEASE_SECONDS` is free: a holder that died, or hangs, gives its
 conversation back without a restart, and stops at its next step if it ever
-goes on (its lease is lost). The fixed time is longer than the longest silence
-of a running turn, the provider's read timeout (120 s).
+goes on (its lease is lost). The fixed time is longer than the provider's read
+timeout (120 s), the longest silence of a streaming answer.
+ponytail: renewed only while the model answers; one tool call or approved
+execution that takes longer than the fixed time loses the lease (long work goes
+to the task worker, so none should). Renew between steps if one ever does.
 
 Each call uses a session of its own, committed at once, so other requests see
 it whichever session they use. The application is one process (README); the
@@ -92,6 +95,12 @@ def stopped(conversation_id: int, token: str, renew: bool = False) -> bool:
     return False
 
 
-def request_stop(conversation_id: int, stop: bool = True) -> None:
-    """Ask the running turn to stop at its next step (False: clear the request)."""
-    _set(conversation_id, stop_requested=stop)
+def request_stop(conversation_id: int) -> None:
+    """Ask the running turn to stop at its next step."""
+    _set(conversation_id, stop_requested=True)
+
+
+def clear_stop(conversation_id: int, token: str) -> None:
+    """Clear the stop request, as the holder of `token` only: a turn that lost
+    its lease leaves its successor's alone."""
+    _set(conversation_id, Conversation.lease_holder == token, stop_requested=False)

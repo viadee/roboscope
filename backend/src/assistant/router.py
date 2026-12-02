@@ -129,13 +129,15 @@ _busy_lock = threading.Lock()
 _deferred: dict[int, list[tuple]] = {}
 # The lease this process took last, by conversation: a continuation defers
 # behind it without writing to the database.
-_held: dict[int, str] = {}
+# ponytail: a holder here that never frees (hangs) keeps its continuations
+# deferred past the stored lease's expiry, until a request takes the lease over.
+_taken_here: dict[int, str] = {}
 
 
 def _take(conversation_id: int) -> str | None:
-    """`lease.take`, remembered in `_held`. Call under `_busy_lock`."""
+    """`lease.take`, remembered in `_taken_here`. Call under `_busy_lock`."""
     if token := lease.take(conversation_id):
-        _held[conversation_id] = token
+        _taken_here[conversation_id] = token
     return token
 
 
@@ -153,6 +155,7 @@ def _occupy(db: Session, conv: Conversation) -> str:
     try:
         approval.recover(db, conv)  # nothing runs now: an action still executing was a crash's
     except BaseException:
+        db.rollback()  # no uncommitted write may block the lease's own session
         _free(conv.id, token)
         raise
     return token
@@ -166,8 +169,8 @@ def _free(conversation_id: int, token: str) -> None:
     with _busy_lock:
         if not lease.free(conversation_id, token):
             return
-        if _held.get(conversation_id) == token:
-            del _held[conversation_id]
+        if _taken_here.get(conversation_id) == token:
+            del _taken_here[conversation_id]
         waiting = _deferred.pop(conversation_id, [])
     for args in waiting:
         operations.schedule(conversation_id, *args)
@@ -179,7 +182,7 @@ def occupy_or_defer(conversation_id: int, *args) -> str | None:
     with `args` and scheduled again when the turn frees it, so a waiting
     continuation holds no thread of the shared pool."""
     with _busy_lock:
-        token = None if conversation_id in _held else _take(conversation_id)
+        token = None if conversation_id in _taken_here else _take(conversation_id)
         if token is None:
             _deferred.setdefault(conversation_id, []).append(args)
     return token
@@ -204,6 +207,9 @@ def _occupied(db: Session, conv: Conversation) -> Iterator[None]:
     token = _occupy(db, conv)
     try:
         yield
+    except BaseException:
+        db.rollback()  # no uncommitted write may block the lease's own session
+        raise
     finally:
         _free(conv.id, token)
 
@@ -334,6 +340,7 @@ def post_message(
         conv.updated_at = func.now()
         db.commit()
     except BaseException:
+        db.rollback()
         _free(conv.id, token)
         raise
     turn = _turn(db, user, conv, provider, body.locale, token)
@@ -382,7 +389,7 @@ def _turn(
 ) -> Iterator[str]:
     """The turn of the lease holder `token`; it stops when the stored stop
     request is set or the lease is lost (`lease.stopped`)."""
-    lease.request_stop(conv.id, False)
+    lease.clear_stop(conv.id, token)
     ctx = ToolContext(db=db, user=user, conversation=conv)
     try:
         yield from run_turn(db, conv, provider, _system_prompt(locale), ctx, token)
@@ -397,7 +404,7 @@ def _turn(
         db.rollback()
         raise
     finally:
-        lease.request_stop(conv.id, False)
+        lease.clear_stop(conv.id, token)
 
 
 @router.post("/conversations/{conversation_id}/actions/{action_id}/approve")
@@ -479,6 +486,7 @@ def _decided(db, user, conv, body: DecisionIn, decide) -> StreamingResponse:
                 db.commit()
                 tail = _turn(db, user, conv, provider, body.locale, token)
     except BaseException:
+        db.rollback()
         _free(conv.id, token)
         raise
     return _stream(_while_occupied(conv.id, token, chain(head, tail)))
