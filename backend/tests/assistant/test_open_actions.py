@@ -45,7 +45,12 @@ def editor_user(db_session):
 
 @pytest.fixture
 def users(viewer_user, runner_user, editor_user, admin_user) -> dict[str, User]:
-    return {"viewer": viewer_user, "runner": runner_user, "editor": editor_user, "admin": admin_user}
+    return {
+        "viewer": viewer_user,
+        "runner": runner_user,
+        "editor": editor_user,
+        "admin": admin_user,
+    }
 
 
 def proposed(client, standin, user, name: str, params: dict) -> tuple[int, dict]:

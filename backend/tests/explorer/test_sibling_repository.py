@@ -51,9 +51,7 @@ def _call(client, user, repo, op):
     return client.get(f"{base}/file", params={"path": other}, headers=h)
 
 
-@pytest.mark.parametrize(
-    "op", ["create", "save", "rename-from", "rename-into", "delete", "read"]
-)
+@pytest.mark.parametrize("op", ["create", "save", "rename-from", "rename-into", "delete", "read"])
 def test_a_sibling_repository_with_a_longer_name_is_out_of_reach(
     client, viewer_user, repos, tmp_path, op
 ):

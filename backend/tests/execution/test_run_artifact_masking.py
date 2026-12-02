@@ -153,7 +153,9 @@ def test_a_run_printing_a_secret_leaves_it_nowhere(client, db_session, secret_ru
 
     report = db_session.query(Report).filter_by(execution_run_id=secret_run.id).one()
     assert report.log_html_path and report.report_html_path  # produced again, not dropped
-    stored = [r.error_message for r in db_session.query(StoredResult).filter_by(report_id=report.id)]
+    stored = [
+        r.error_message for r in db_session.query(StoredResult).filter_by(report_id=report.id)
+    ]
     assert stored == ["buyer:*** != guess"]
 
     run_urls = [

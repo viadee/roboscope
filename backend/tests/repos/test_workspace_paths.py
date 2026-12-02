@@ -28,7 +28,22 @@ def workspace(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "name",
-    ["/srv/roboscope/data", "../x", "..", ".", "a/b", "a\\b", ".branch-runs", "x\x00y", " ", "a*b", "a?b", "a<b", "a|b", "a\"b"],
+    [
+        "/srv/roboscope/data",
+        "../x",
+        "..",
+        ".",
+        "a/b",
+        "a\\b",
+        ".branch-runs",
+        "x\x00y",
+        " ",
+        "a*b",
+        "a?b",
+        "a<b",
+        "a|b",
+        'a"b',
+    ],
 )
 @patch("src.repos.router.dispatch_task")
 def test_a_git_repository_name_must_be_one_plain_path_segment(
@@ -56,7 +71,9 @@ def test_a_plain_name_lands_inside_the_workspace(dispatch, client, admin_user, w
 
 def test_renaming_to_a_path_is_refused(client, admin_user, db_session, workspace):
     repo = Repository(
-        name="orders", git_url="https://h/x.git", local_path=str(workspace / "orders"),
+        name="orders",
+        git_url="https://h/x.git",
+        local_path=str(workspace / "orders"),
         created_by=admin_user.id,
     )
     db_session.add(repo)
@@ -74,7 +91,9 @@ def test_deleting_a_git_repository_never_removes_a_folder_outside_the_workspace(
     victim.mkdir()
     (victim / "keep.txt").write_text("x")
     repo = Repository(
-        name="legacy", git_url="https://h/x.git", local_path=str(victim),
+        name="legacy",
+        git_url="https://h/x.git",
+        local_path=str(victim),
         created_by=admin_user.id,
     )
     db_session.add(repo)

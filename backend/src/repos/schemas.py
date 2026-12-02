@@ -56,7 +56,7 @@ def check_repo_name(name: str) -> str:
         or any(ord(c) < 32 or ord(c) == 127 for c in name)
     ):
         raise ValueError(
-            "name must be a plain folder name: no / \\ : * ? \" < > |, control characters, "
+            'name must be a plain folder name: no / \\ : * ? " < > |, control characters, '
             "leading dot or surrounding spaces"
         )
     return name
