@@ -57,3 +57,15 @@ _Avoid_: Workflow, script, proposal
 **Approval**:
 The user's recorded consent to a changing action or to a whole plan, without which the server does not execute it.
 _Avoid_: Confirmation dialog, permission
+
+**Workspace**:
+The assistant's own copy of a repository for one conversation, apart from the shared working copy, whose changes reach the project only as an accepted diff.
+_Avoid_: Sandbox, draft branch, scratch
+
+**Repair**:
+The assistant's proposal to change a failing test so that it passes again, always a diff a person accepts or merges.
+_Avoid_: Auto-fix, heal (the runtime self-healing is a different thing)
+
+**Envelope**:
+The fixed set of things an unattended repair may do without a person.
+_Avoid_: Permissions, policy, allow list
