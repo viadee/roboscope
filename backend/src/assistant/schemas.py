@@ -79,6 +79,8 @@ class ActionResponse(BaseModel):
     # A plan step's values taken from earlier steps that have run, by name: what
     # the card shows instead of the pointer (`approval.resolved`).
     resolved: dict = Field(default_factory=dict)
+    result_fields: dict | None = Field(default=None, exclude=True)
+    link: str | None = None
 
     @field_validator("operation")
     @classmethod
@@ -88,9 +90,16 @@ class ActionResponse(BaseModel):
     @model_validator(mode="after")
     def _labelled(self):
         from src.assistant.actions import labels
+        from src.assistant.publish import PUBLISH
 
         self.summary, self.labels = labels(self.action)
         self.digest = digest(self.values)
+        # A published change's pull request or compare link (#118): only from the
+        # endpoint's answer (never the model's words), built there from the
+        # repository's own host, and only an http(s) link.
+        url = (self.result_fields or {}).get("url") if self.action == PUBLISH else None
+        if isinstance(url, str) and url.startswith(("https://", "http://")):
+            self.link = url
         return self
 
 
@@ -184,3 +193,12 @@ class SessionState(BaseModel):
     environment_id: int
     target: str
     used_at: float  # seconds since the epoch of the last step or observation
+
+
+class WorkspacePublish(BaseModel):
+    diff_sha256: str = Field(
+        ..., title="Diff (SHA-256)", description="The digest of the diff being published"
+    )
+    title: str = Field(..., min_length=1, max_length=250, title="Pull request title")
+    body: str = Field("", max_length=3000, title="Pull request description")
+    message: str = Field(..., min_length=1, max_length=1000, title="Commit message")

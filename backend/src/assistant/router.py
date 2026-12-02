@@ -25,6 +25,7 @@ from src.assistant import (
     approval,
     budget,
     lease,
+    publish,
     sessions,
     workspace,
     workspace_runs,
@@ -53,6 +54,7 @@ from src.assistant.schemas import (
     SessionState,
     UsageRow,
     WorkspaceAccept,
+    WorkspacePublish,
     WorkspaceRun,
     WorkspaceState,
 )
@@ -793,4 +795,29 @@ def run_workspace(
     with _refused():
         return workspace_runs.start_run(
             db, user, conversation_id, repo_id, body.path, body.diff_sha256
+        )
+
+
+@workspaces.post(
+    "/{conversation_id}/{repo_id}/publish",
+    summary="Publish the assistant's workspace as a pull request",
+    dependencies=[Depends(require_effective_role(Role.EDITOR))],
+)
+def publish_workspace(
+    conversation_id: int,
+    repo_id: int,
+    body: WorkspacePublish,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Commit the workspace's diff on its branch as the user, push the branch to the
+    repository's remote and open a pull request (GitHub) or merge request (GitLab)
+    against the working copy's branch; without a hosting token, a link to open one.
+    The workspace stays. 409 when the diff is not the one named, there is no
+    remote, or git refuses."""
+    conv = _own_conversation(db, user, conversation_id)
+    repo = db.get(Repository, repo_id)
+    with _refused():
+        return publish.publish(
+            db, repo, conv.id, user, body.title, body.body, body.message, body.diff_sha256
         )

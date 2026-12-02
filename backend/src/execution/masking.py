@@ -25,26 +25,27 @@ from roboscope.masking import whole_values
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.assistant.masking import MIN_SECRET_CHARS, Masker, _decrypted
+from src.assistant.masking import MIN_SECRET_CHARS, Masker, _decrypted, hosting_tokens
 
 logger = logging.getLogger("roboscope.execution.masking")
 
 
 def secret_values(db: Session, environment_id: int | None) -> list[str]:
-    """Plaintext values of the environment's `is_secret` variables, long enough to mask."""
-    if environment_id is None:
-        return []
+    """Plaintext values of the environment's `is_secret` variables, and every
+    repository's hosting token (#118), long enough to mask."""
     from src.environments.models import EnvironmentVariable
     from src.environments.service import decrypt_variable_value
 
-    rows = db.scalars(
-        select(EnvironmentVariable).where(
-            EnvironmentVariable.environment_id == environment_id,
-            EnvironmentVariable.is_secret.is_(True),
+    values = hosting_tokens(db)
+    if environment_id is not None:
+        rows = db.scalars(
+            select(EnvironmentVariable).where(
+                EnvironmentVariable.environment_id == environment_id,
+                EnvironmentVariable.is_secret.is_(True),
+            )
         )
-    )
-    # A value that does not decrypt (SECRET_KEY changed) is skipped, as in the assistant.
-    values = _decrypted(rows, decrypt_variable_value)
+        # A value that does not decrypt (SECRET_KEY changed) is skipped, as in the assistant.
+        values += _decrypted(rows, decrypt_variable_value)
     return [v for v in values if v and len(v) >= MIN_SECRET_CHARS]
 
 

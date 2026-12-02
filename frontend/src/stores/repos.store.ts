@@ -29,7 +29,10 @@ export const useReposStore = defineStore('repos', () => {
     return await reposApi.syncRepo(id)
   }
 
-  async function updateRepo(id: number, data: Partial<Repository>): Promise<Repository> {
+  async function updateRepo(
+    id: number,
+    data: Partial<Repository> & { hosting_token?: string | null },
+  ): Promise<Repository> {
     const updated = await reposApi.updateRepo(id, data)
     const idx = repos.value.findIndex((r) => r.id === id)
     if (idx >= 0) repos.value[idx] = updated

@@ -238,10 +238,14 @@ def _accept_git(
     who = {"GIT_AUTHOR_NAME": user.username, "GIT_AUTHOR_EMAIL": user.email}
     who |= {"GIT_COMMITTER_NAME": user.username, "GIT_COMMITTER_EMAIL": user.email}
     message = f"Accept the assistant's workspace of conversation {conversation_id}"
+    # A published workspace (`publish`) holds its commits already: only what
+    # came after them is committed here, and a refusal goes back to them.
+    before = work.head.commit.hexsha
     try:
         with work.git.custom_environment(**who):
             work.git.add("-A")
-            work.git.commit("-m", message)
+            if work.index.diff("HEAD"):
+                work.git.commit("-m", message)
     except GitCommandError as e:  # a commit hook of the repository refused, say
         raise ValueError(
             f"Committing in the workspace failed: {(e.stderr or '').strip()[:500]} "
@@ -250,14 +254,14 @@ def _accept_git(
     # What was committed is what was approved: nothing wrote in between.
     committed = work.git.diff("--no-color", "--no-ext-diff", base, "HEAD")
     if digest(committed) != expected:
-        work.git.reset("--soft", base)
+        work.git.reset("--soft", before)
         raise ValueError("The workspace changed while it was accepted. Nothing was changed.")
     try:
         # A fast-forward of an unmoved HEAD: git refuses, changing nothing, when
         # local changes or untracked files of the working copy would be overwritten.
         git.git.merge("--ff-only", name)
     except GitCommandError as e:
-        work.git.reset("--soft", base)  # the workspace as it was
+        work.git.reset("--soft", before)  # the workspace as it was
         raise ValueError(
             f"The working copy has local changes the workspace's change would overwrite: "
             f"{(e.stderr or '').strip()[:500]} Nothing was changed."
