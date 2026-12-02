@@ -149,7 +149,8 @@ Frontend (Stryker, 21 min for the configured list, 60.7 % overall):
 | Workflow | Tiers |
 |----------|-------|
 | `build.yml` (push to main) | backend `unit` + `db` + `slow`, frontend all |
-| `phase4-gates.yml` (PRs) | Gate 2 boot invariant, Gate 3 auth/teams/audit (`db`), Gate 5 full backend + frontend, Gate 4 axe E2E, Gates 6/7 install smoke, Gate 9 CLI wheel in a clean env + `cli/tests` |
+| `phase4-gates.yml` (PRs) | Gate 2 boot invariant, Gate 3 auth/teams/audit (`db`), Gate 5 full backend + frontend, Gate 4 axe E2E, Gates 6/7 install smoke, Gate 9 CLI wheel in a clean env + `cli/tests` (steps in `cli-gate.yml`) |
+| `cli-publish.yml` (tag `cli-v*`) | tag equals CLI version, Gate 9, build + `twine check`, publish to PyPI |
 | `e2e.yml` (push + PRs) | E2E |
 
 Mutation testing is a local / on-demand tool, not a gate.

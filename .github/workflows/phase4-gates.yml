@@ -252,33 +252,6 @@ jobs:
         run: cd frontend && npm run test:unit -- --run locale-parity ZhLocaleParity language-and-docs-consistency
 
   cli-package:
-    name: Gate 9 — CLI package installs and runs in a clean environment
-    runs-on: ubuntu-latest
-    # The `roboscope` CLI (package robotframework-roboscope, cli/) is installed
-    # into a test project's own environment, without the RoboScope server.
-    # Build the wheel, install it into a fresh venv on the minimum Python, and
-    # run the command-level tests against that installation.
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - name: Lint
-        run: uvx ruff check cli && uvx ruff format --check cli
-      - name: Build wheel
-        run: uv build --wheel cli --out-dir cli-dist
-      - name: Install into a clean environment at the minimum versions (Python 3.11, Robot Framework 7.1)
-        run: |
-          uv venv cli-venv --python 3.11
-          uv pip install --python cli-venv cli-dist/*.whl "robotframework==7.1" "pytest>=8"
-      - name: Assert the server is not in that environment
-        run: |
-          if cli-venv/bin/python -c "import fastapi" 2>/dev/null; then
-            echo "fastapi is installed: the CLI pulled in the server"; exit 1
-          fi
-      - name: Run the command
-        run: |
-          cli-venv/bin/roboscope --version
-          cli-venv/bin/roboscope --help
-      - name: Command-level tests against the installed wheel
-        run: PATH="$PWD/cli-venv/bin:$PATH" cli-venv/bin/python -m pytest cli/tests -v
-      - name: Real session through the rf-mcp engine
-        run: PATH="$PWD/cli-venv/bin:$PATH" cli-venv/bin/python -m pytest cli/tests -v -m engine
+    name: Gate 9 — CLI package
+    # Lives in cli-gate.yml so the PyPI publish workflow (cli-publish.yml) runs the same gate.
+    uses: ./.github/workflows/cli-gate.yml
