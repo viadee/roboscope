@@ -12,6 +12,27 @@ from src.repos.models import ProjectMember, Repository
 from src.repos.schemas import RepoCreate, RepoUpdate
 
 
+def in_workspace(local_path: str) -> bool:
+    """True when ``local_path`` lies strictly inside ``WORKSPACE_DIR`` (resolved).
+
+    The only places RoboScope deletes a repository folder (clone, delete) ask
+    this first: a name that slipped past the schema, a legacy row or a hand
+    edit must never let them remove a folder RoboScope did not create.
+    """
+    ws = Path(settings.WORKSPACE_DIR).resolve()
+    path = Path(local_path).resolve()
+    return path != ws and path.is_relative_to(ws)
+
+
+def workspace_folder_taken(db: Session, name: str) -> bool:
+    """True when a repository already uses the workspace folder a Git repository
+    named `name` would be cloned into (a renamed one keeps its folder). Compared
+    case-insensitively: one folder on macOS and Windows."""
+    target = str(Path(settings.WORKSPACE_DIR) / name).lower()
+    paths = db.scalars(select(Repository.local_path))
+    return any(str(Path(p)).lower() == target for p in paths if p)
+
+
 def list_repositories(
     db: Session, user_id: int | None = None, is_admin: bool = False
 ) -> list[Repository]:
@@ -140,10 +161,9 @@ def delete_repository(db: Session, repo: Repository) -> None:
             else:
                 db.execute(delete(table).where(where))
 
-    if repo.repo_type == "git":
-        local_path = Path(repo.local_path)
-        if local_path.exists():
-            shutil.rmtree(local_path, ignore_errors=True)
+    # A local-folder repository points at the user's own folder: never removed.
+    if repo.repo_type == "git" and in_workspace(repo.local_path):
+        shutil.rmtree(repo.local_path, ignore_errors=True)
     db.delete(repo)
     db.flush()
 
@@ -177,6 +197,8 @@ def clone_repository(git_url: str, local_path: str, branch: str = "main"):
     """Clone a git repository (synchronous, for background tasks)."""
     from git import Repo
 
+    if not in_workspace(local_path):
+        raise ValueError(f"refusing to clone outside the workspace: {local_path}")
     path = Path(local_path)
     if path.exists():
         shutil.rmtree(path)
