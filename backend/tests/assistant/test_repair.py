@@ -190,6 +190,9 @@ def scheduled_run_fails(db_session, repo, user) -> ExecutionRun:
     """A nightly run executes for real and fails: its end is the trigger."""
     run = failed_run(db_session, repo, user, status="pending")
     execute_test_run(run.id)
+    # The repair it started runs on another thread, on this same session: let it end
+    # before this thread touches the session again (a Session is not thread-safe).
+    settle()
     db_session.refresh(run)
     assert run.status == "failed"
     return run
