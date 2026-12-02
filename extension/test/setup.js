@@ -16,6 +16,7 @@ function copyProps(src, target) {
 }
 
 global.window = window;
+global.testDom = jsdom; // tests that need a page address: testDom.reconfigure({ url })
 global.document = window.document;
 global.navigator = {
   userAgent: 'node.js'

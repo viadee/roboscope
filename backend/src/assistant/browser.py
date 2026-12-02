@@ -715,10 +715,15 @@ def attach(
 
 
 @router.get("/{conversation_id}/commands", dependencies=[Depends(require_test_building)])
-async def commands(request: Request, own=Depends(_own_tab)) -> StreamingResponse:
+async def commands(
+    request: Request, db: Session = Depends(get_db), own=Depends(_own_tab)
+) -> StreamingResponse:
     """The attached extension's command stream (server-sent events): `command` for
     each step, `end` when the session ends. One stream per session."""
     row, tab_id, tab = own
+    # The request's session lives as long as the stream: what it wrote (an API
+    # token's last use) is committed now, or SQLite stays locked for every writer.
+    db.commit()
     conversation_id = row.conversation_id
     queue: asyncio.Queue = asyncio.Queue()
     with _lock:

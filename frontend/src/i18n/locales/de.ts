@@ -2315,6 +2315,14 @@ export default {
     },
     connecting: 'Verbinde…',
     continuing: 'Der Assistent macht weiter…',
+    browserSession: {
+      title: 'Browser-Sitzung',
+      state: { waiting: 'wartet auf einen Tab', attached: 'verbunden' },
+      waiting:
+        'Ihre Browser-Sitzung für das Ziel {target} wartet auf einen Tab: Öffnen Sie die RoboScope-Erweiterung in Chrome, öffnen Sie das Ziel in einem Tab und verbinden Sie diesen Tab in der Erweiterung.',
+      attached:
+        'Ihre Browser-Sitzung für das Ziel {target} läuft in dem Tab, den Sie verbunden haben. Sie können ihn jederzeit in der RoboScope-Erweiterung trennen.',
+    },
     failed: 'Der Assistent konnte nicht antworten.',
     you: 'Sie',
     recent: 'Letzte Unterhaltungen',

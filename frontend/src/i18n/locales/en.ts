@@ -2315,6 +2315,14 @@ export default {
     },
     connecting: 'Connecting…',
     continuing: 'The assistant continues…',
+    browserSession: {
+      title: 'Browser session',
+      state: { waiting: 'waiting for a tab', attached: 'attached' },
+      waiting:
+        'Your browser session for target {target} waits for a tab: open the RoboScope extension in Chrome, open the target in a tab and attach that tab in the extension.',
+      attached:
+        'Your browser session for target {target} runs in the tab you attached. You can detach it in the RoboScope extension at any time.',
+    },
     failed: 'The assistant could not answer.',
     you: 'You',
     recent: 'Recent conversations',

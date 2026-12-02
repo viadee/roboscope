@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RoboScope Recorder",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "homepage_url": "https://github.com/viadee/roboscope",
   "description": "Record browser interactions and generate Robot Framework test scripts — with optional RoboScope integration",
   "content_security_policy": {

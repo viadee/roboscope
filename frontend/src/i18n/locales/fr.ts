@@ -2315,6 +2315,14 @@ export default {
     },
     connecting: 'Connexion…',
     continuing: 'L’assistant continue…',
+    browserSession: {
+      title: 'Session du navigateur',
+      state: { waiting: 'en attente d’un onglet', attached: 'attachée' },
+      waiting:
+        'Votre session du navigateur pour la cible {target} attend un onglet : ouvrez l’extension RoboScope dans Chrome, ouvrez la cible dans un onglet et attachez cet onglet dans l’extension.',
+      attached:
+        'Votre session du navigateur pour la cible {target} s’exécute dans l’onglet que vous avez attaché. Vous pouvez le détacher à tout moment dans l’extension RoboScope.',
+    },
     failed: 'L\'assistant n\'a pas pu répondre.',
     you: 'Vous',
     recent: 'Conversations récentes',

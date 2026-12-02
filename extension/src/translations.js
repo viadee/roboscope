@@ -82,7 +82,29 @@ const translations = {
     deleteThisLine: 'Delete this line',
     // Popup specific
     addLine: 'Add line',
-    addLineTitle: 'Add new line'
+    addLineTitle: 'Add new line',
+    // RoboScope browser sessions
+    sessionsTitle: 'RoboScope sessions',
+    sessionsHint: 'A session the assistant runs in your browser waits here for a tab. Open the target in a tab, '
+      + 'then attach it.',
+    sessionsNone: 'No session waits for a tab. Approve a session in your browser in the RoboScope chat first.',
+    sessionsRefresh: 'Refresh',
+    sessionAttach: 'Attach this tab',
+    sessionDetach: 'Detach',
+    sessionWaiting: 'waiting for a tab',
+    sessionConnecting: 'connecting…',
+    sessionAttachedHere: 'attached: the assistant works in this tab',
+    sessionAttachedOtherTab: 'attached to another tab of this browser',
+    sessionAttachedElsewhere: 'attached in another browser',
+    sessionTabOutsideReason: 'This tab ({address}) is not an address of target {target}. '
+      + 'Open one of these in this tab: {addresses}',
+    sessionNotConfigured: 'Connect RoboScope in the settings first (server address and API token).',
+    sessionAlreadyAttached: 'A tab is attached already: detach it first.',
+    sessionNotWaiting: 'This session no longer waits for a tab.',
+    sessionTabOutside: 'The tab\'s address is outside the target\'s addresses.',
+    sessionAttachedTitle: 'RoboScope: this tab is attached to a conversation',
+    sessionMark: 'RoboScope · attached to a conversation',
+    sessionNotVisible: 'The attached tab is not the visible tab of its window: bring it to the front for a screenshot.'
   },
   de: {
     // Buttons
@@ -167,7 +189,31 @@ const translations = {
     actionsListPlaceholder: 'Aktionen werden hier angezeigt',
     // Popup specific
     addLine: 'Zeile hinzufügen',
-    addLineTitle: 'Neue Zeile hinzufügen'
+    addLineTitle: 'Neue Zeile hinzufügen',
+    // RoboScope-Browser-Sitzungen
+    sessionsTitle: 'RoboScope-Sitzungen',
+    sessionsHint: 'Eine Sitzung, die der Assistent in Ihrem Browser ausführt, wartet hier auf einen Tab. Öffnen '
+      + 'Sie das Ziel in einem Tab und verbinden Sie ihn.',
+    sessionsNone: 'Keine Sitzung wartet auf einen Tab. Genehmigen Sie zuerst im RoboScope-Chat eine Sitzung in '
+      + 'Ihrem Browser.',
+    sessionsRefresh: 'Aktualisieren',
+    sessionAttach: 'Diesen Tab verbinden',
+    sessionDetach: 'Trennen',
+    sessionWaiting: 'wartet auf einen Tab',
+    sessionConnecting: 'verbindet…',
+    sessionAttachedHere: 'verbunden: Der Assistent arbeitet in diesem Tab',
+    sessionAttachedOtherTab: 'mit einem anderen Tab dieses Browsers verbunden',
+    sessionAttachedElsewhere: 'in einem anderen Browser verbunden',
+    sessionTabOutsideReason: 'Dieser Tab ({address}) ist keine Adresse des Ziels {target}. '
+      + 'Öffnen Sie eine dieser Adressen in diesem Tab: {addresses}',
+    sessionNotConfigured: 'Verbinden Sie RoboScope zuerst in den Einstellungen (Serveradresse und API-Token).',
+    sessionAlreadyAttached: 'Es ist bereits ein Tab verbunden: Trennen Sie ihn zuerst.',
+    sessionNotWaiting: 'Diese Sitzung wartet nicht mehr auf einen Tab.',
+    sessionTabOutside: 'Die Adresse des Tabs liegt außerhalb der Adressen des Ziels.',
+    sessionAttachedTitle: 'RoboScope: Dieser Tab ist mit einer Unterhaltung verbunden',
+    sessionMark: 'RoboScope · mit einer Unterhaltung verbunden',
+    sessionNotVisible: 'Der verbundene Tab ist nicht der sichtbare Tab seines Fensters: Holen Sie ihn für einen '
+      + 'Screenshot in den Vordergrund.'
   }
 };
 
