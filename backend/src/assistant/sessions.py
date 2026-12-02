@@ -448,16 +448,17 @@ def reap_idle() -> None:
     """End every session unused for the idle time (every minute, and before a start)."""
     with SessionLocal() as db:
         idle = _int_setting(db, IDLE_KEY, 15) * 60
-        for row in db.scalars(
-            select(AssistantSession).where(AssistantSession.used_at < time.time() - idle)
-        ):
-            stop(db, row.conversation_id)
+        old = select(AssistantSession.conversation_id).where(
+            AssistantSession.used_at < time.time() - idle
+        )
+        for cid in db.scalars(old).all():  # all first: each stop commits
+            stop(db, cid)
 
 
 def stop_all() -> None:
     """At shutdown: no session outlives the application."""
     with SessionLocal() as db:
-        for cid in db.scalars(select(AssistantSession.conversation_id)):
+        for cid in db.scalars(select(AssistantSession.conversation_id)).all():
             stop(db, cid)
 
 
