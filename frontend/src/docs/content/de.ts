@@ -2501,7 +2501,7 @@ Login Works
   <li><strong>Langsame Generierung</strong> &mdash; Lokale Modelle sind langsamer als Cloud-APIs,
       besonders ohne GPU (30&ndash;120 Sekunden).</li>
 </ul>`,
-        tip: 'Für beste Ergebnisse bei der Code-Generierung verwende Modelle mit mindestens 7B Parametern (z.B. mistral, llama3.1).'
+        tip: 'Für beste Ergebnisse verwende Modelle mit mindestens 7B Parametern (z.B. mistral, llama3.1).'
       },
       {
         id: 'ai-tests-in-chat',

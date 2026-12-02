@@ -67,11 +67,6 @@ export async function getJobStatus(jobId: number): Promise<AiJob> {
 
 // --- rf-mcp knowledge ---
 
-export interface RfKnowledgeStatus {
-  available: boolean
-  url: string
-}
-
 export interface RfKeywordResult {
   name: string
   library: string
@@ -86,11 +81,6 @@ export interface RfKeywordSearchResponse {
 
 export interface RfRecommendResponse {
   libraries: string[]
-}
-
-export async function getRfKnowledgeStatus(): Promise<RfKnowledgeStatus> {
-  const response = await apiClient.get<RfKnowledgeStatus>('/ai/rf-knowledge/status')
-  return response.data
 }
 
 export async function searchKeywords(query: string, repoId?: number): Promise<RfKeywordSearchResponse> {

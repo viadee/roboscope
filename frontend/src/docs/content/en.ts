@@ -2624,7 +2624,7 @@ Login Works
       especially on machines without a GPU. Generation can take 30&ndash;120 seconds
       for complex specifications.</li>
 </ul>`,
-        tip: 'For best results with code generation, use models with at least 7B parameters (e.g., mistral, llama3.1). Smaller models may produce incomplete or incorrect Robot Framework syntax.'
+        tip: 'For best results, use models with at least 7B parameters (e.g., mistral, llama3.1). Smaller models may produce incomplete or incorrect Robot Framework syntax.'
       },
       {
         id: 'ai-tests-in-chat',

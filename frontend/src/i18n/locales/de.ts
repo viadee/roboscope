@@ -1297,7 +1297,6 @@ export default {
     addProvider: 'Anbieter hinzufügen',
     editProvider: 'Anbieter bearbeiten',
     noProviders: 'Noch keine LLM-Anbieter konfiguriert. Fügen Sie einen Anbieter hinzu, um die KI-Funktionen zu aktivieren.',
-    noProvidersHint: 'Keine Anbieter konfiguriert. Gehen Sie zu Einstellungen > KI & Generierung.',
     providerType: 'Anbietertyp',
     model: 'Modell',
     apiKey: 'API-Schlüssel',
@@ -1344,8 +1343,6 @@ export default {
       stopped: 'rf-mcp Server gestoppt',
       stopFailed: 'rf-mcp Server konnte nicht gestoppt werden',
     },
-    rawOutput: 'Ausgabe',
-    diffView: 'Diff',
     tests: 'Tests',
     optional: 'optional',
     specEditor: {

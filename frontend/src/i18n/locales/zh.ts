@@ -1181,7 +1181,6 @@ const overrides: Dict = {
     addProvider: '添加提供商',
     editProvider: '编辑提供商',
     noProviders: '尚未配置 LLM 提供商。添加一个提供商以启用 AI 功能。',
-    noProvidersHint: '未配置提供商。前往“设置 > AI 与生成”添加一个。',
     providerType: '提供商类型',
     model: '模型',
     apiKey: 'API 密钥',
@@ -1225,8 +1224,6 @@ const overrides: Dict = {
       stopped: 'rf-mcp 服务器已停止',
       stopFailed: '停止 rf-mcp 服务器失败',
     },
-    rawOutput: '输出',
-    diffView: '差异',
     tests: '测试',
     optional: '可选',
     specEditor: {

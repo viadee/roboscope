@@ -1297,7 +1297,6 @@ export default {
     addProvider: 'Add Provider',
     editProvider: 'Edit Provider',
     noProviders: 'No LLM providers configured yet. Add a provider to enable the AI features.',
-    noProvidersHint: 'No providers configured. Go to Settings > AI & Generation to add one.',
     providerType: 'Provider Type',
     model: 'Model',
     apiKey: 'API Key',
@@ -1344,8 +1343,6 @@ export default {
       stopped: 'rf-mcp server stopped',
       stopFailed: 'Failed to stop rf-mcp server',
     },
-    rawOutput: 'Output',
-    diffView: 'Diff',
     tests: 'tests',
     optional: 'optional',
     specEditor: {

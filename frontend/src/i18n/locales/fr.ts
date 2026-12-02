@@ -1297,7 +1297,6 @@ export default {
     addProvider: 'Ajouter un fournisseur',
     editProvider: 'Modifier le fournisseur',
     noProviders: 'Aucun fournisseur LLM configuré. Ajoutez un fournisseur pour activer les fonctionnalités IA.',
-    noProvidersHint: 'Aucun fournisseur configuré. Allez dans Paramètres > IA & Génération.',
     providerType: 'Type de fournisseur',
     model: 'Modèle',
     apiKey: 'Clé API',
@@ -1344,8 +1343,6 @@ export default {
       stopped: 'Serveur rf-mcp arrêté',
       stopFailed: "Impossible d'arrêter le serveur rf-mcp",
     },
-    rawOutput: 'Sortie',
-    diffView: 'Diff',
     tests: 'tests',
     optional: 'optionnel',
     specEditor: {

@@ -477,7 +477,8 @@ export interface LibraryCheckResponse {
 
 export type AiProviderType = 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'litellm'
 export type AiJobStatus = 'pending' | 'running' | 'completed' | 'failed'
-export type AiJobType = 'analyze'
+// 'generate' | 'reverse': rows of the removed generation (#115) that old databases still hold
+export type AiJobType = 'analyze' | 'generate' | 'reverse'
 
 export interface AiProvider {
   id: number

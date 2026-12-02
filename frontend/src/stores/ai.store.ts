@@ -8,11 +8,9 @@ import type { AiProviderCreateRequest, AiProviderUpdateRequest } from '@/types/a
 export const useAiStore = defineStore('ai', () => {
   const providers = ref<AiProvider[]>([])
   const analysisJob = ref<AiJob | null>(null)
-  const loading = ref(false)
   const analysisPollInterval = ref<ReturnType<typeof setInterval> | null>(null)
 
   // rf-mcp state
-  const rfMcpAvailable = ref(false)
   const rfMcpUrl = ref('')
 
   // rf-mcp server management state
@@ -26,7 +24,6 @@ export const useAiStore = defineStore('ai', () => {
   const rfMcpInstalledVersion = ref<string | null>(null)
   const rfMcpPolling = ref<ReturnType<typeof setInterval> | null>(null)
 
-  const defaultProvider = computed(() => providers.value.find((p) => p.is_default) || null)
   const hasProviders = computed(() => providers.value.length > 0)
 
   // --- Providers ---
@@ -71,20 +68,15 @@ export const useAiStore = defineStore('ai', () => {
     language?: string,
     verbosity?: string,
   ) {
-    loading.value = true
-    try {
-      const job = await aiApi.analyzeFailures({
-        report_id: reportId,
-        provider_id: providerId,
-        language,
-        verbosity,
-      })
-      analysisJob.value = job
-      startAnalysisPolling(job.id)
-      return job
-    } finally {
-      loading.value = false
-    }
+    const job = await aiApi.analyzeFailures({
+      report_id: reportId,
+      provider_id: providerId,
+      language,
+      verbosity,
+    })
+    analysisJob.value = job
+    startAnalysisPolling(job.id)
+    return job
   }
 
   // --- Polling ---
@@ -130,17 +122,6 @@ export const useAiStore = defineStore('ai', () => {
 
   // --- rf-mcp knowledge ---
 
-  async function fetchRfKnowledgeStatus() {
-    try {
-      const status = await aiApi.getRfKnowledgeStatus()
-      rfMcpAvailable.value = status.available
-      rfMcpUrl.value = status.url
-    } catch {
-      rfMcpAvailable.value = false
-      rfMcpUrl.value = ''
-    }
-  }
-
   async function searchKeywords(query: string) {
     return await aiApi.searchKeywords(query)
   }
@@ -163,7 +144,6 @@ export const useAiStore = defineStore('ai', () => {
       rfMcpEnvName.value = status.environment_name
       rfMcpError.value = status.error_message
       rfMcpInstalledVersion.value = status.installed_version
-      rfMcpAvailable.value = status.running
     } catch {
       rfMcpStatus.value = 'stopped'
       rfMcpRunning.value = false
@@ -232,10 +212,7 @@ export const useAiStore = defineStore('ai', () => {
   return {
     providers,
     analysisJob,
-    loading,
-    defaultProvider,
     hasProviders,
-    rfMcpAvailable,
     rfMcpUrl,
     rfMcpStatus,
     rfMcpRunning,
@@ -254,7 +231,6 @@ export const useAiStore = defineStore('ai', () => {
     stopAnalysisPolling,
     clearAnalysis,
     applyPatch,
-    fetchRfKnowledgeStatus,
     fetchRfMcpStatus,
     setupRfMcpServer,
     stopRfMcpServer,
