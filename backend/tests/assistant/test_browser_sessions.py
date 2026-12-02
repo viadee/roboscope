@@ -596,3 +596,28 @@ def test_switched_off_the_extension_is_refused_but_can_detach(
     assert client.get(URL, headers=ext.headers).status_code == 403
     assert ext.post(cid, {"id": "x", "status": "PASS"}).status_code == 403
     assert ext.detach(cid).status_code == 204
+
+
+# --- the chat offers the user's browser (#117) ---------------------------------------------
+
+
+@pytest.mark.parametrize("display", ["false", "true"])
+def test_the_model_is_told_whether_the_server_can_show_a_browser(
+    client, standin, admin_user, building, display, monkeypatch
+):
+    monkeypatch.setenv("ROBOSCOPE_HEADED_BROWSER", display)
+    cid = new_conversation(client, admin_user)
+    turn(client, standin, admin_user, cid, act("x", "list_workspace_files"))
+    system = standin.calls[0]["system"]
+    assert "attaches a tab in the RoboScope extension" in system
+    offered = "This server cannot show a browser window: for a web target, offer" in system
+    assert offered == (display == "false")
+
+
+def test_without_test_building_the_browser_is_not_mentioned(
+    client, standin, admin_user, monkeypatch
+):
+    monkeypatch.setenv("ROBOSCOPE_HEADED_BROWSER", "false")
+    cid = new_conversation(client, admin_user)
+    turn(client, standin, admin_user, cid, act("x", "list_workspace_files"))
+    assert "RoboScope extension" not in standin.calls[0]["system"]

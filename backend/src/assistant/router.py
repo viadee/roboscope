@@ -83,11 +83,28 @@ NO_PROVIDER = (
 )
 # The interface locales; the assistant is told to answer in the user's.
 LANGUAGES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "zh": "Chinese"}
+# Sessions in the user's browser (#117, ADR-0009); the second sentence is a fact of
+# this server (`GET /recordings/sessions/capabilities`).
+BROWSER = (
+    "A session with runs_in 'browser' runs in a tab of the user's own browser: after the user "
+    "approves it, nothing happens until the user attaches a tab in the RoboScope extension "
+    "(open the extension, open the target in a tab, click 'Attach this tab'); tell the user "
+    "so. Propose it when the user asks for their browser."
+)
+NO_DISPLAY = (
+    "This server cannot show a browser window: for a web target, offer the user a session in "
+    "their own browser (runs_in 'browser') and say why."
+)
 
 
 def _system_prompt(locale: str | None, building: bool = False) -> str:
     """`building`: the test-building tools are offered, with their instructions."""
-    prompt = f"{SYSTEM_PROMPT} {workspace_runs.INSTRUCTIONS}" if building else SYSTEM_PROMPT
+    prompt = SYSTEM_PROMPT
+    if building:
+        from src.recording.router import _web_playwright_viable
+
+        display = "" if _web_playwright_viable() else f" {NO_DISPLAY}"
+        prompt = f"{SYSTEM_PROMPT} {workspace_runs.INSTRUCTIONS} {BROWSER}{display}"
     language = LANGUAGES.get(locale or "")
     return f"{prompt} Answer in {language}." if language else prompt
 

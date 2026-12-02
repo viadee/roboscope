@@ -141,6 +141,18 @@ export async function discardWorkspace(conversationId: number, repoId: number): 
   await apiClient.delete(`/workspaces/${conversationId}/${repoId}`)
 }
 
+/** The conversation's session (`GET /sessions/{id}`); a browser session waits for a tab
+ *  or is attached (#117). */
+export interface SessionState {
+  target: string
+  runs_in: 'server' | 'browser'
+  status: 'running' | 'waiting' | 'attached'
+}
+
+export async function getSession(conversationId: number): Promise<SessionState | null> {
+  return (await apiClient.get<SessionState | null>(`/sessions/${conversationId}`)).data
+}
+
 /** The screenshot an observation in the conversation's session took (#113), as an image. */
 export async function getScreenshot(conversationId: number, callId: string): Promise<Blob> {
   const url = `/sessions/${conversationId}/screenshots/${encodeURIComponent(callId)}`

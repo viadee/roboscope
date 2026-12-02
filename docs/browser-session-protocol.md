@@ -122,13 +122,21 @@ data: {"reason": "stopped"}
   the tab.
 
 If the stream breaks (network, browser closed, the extension reloaded), the server
-ends the session and tells the conversation: there is no reconnect. Keep the
-stream in a context that lives as long as the attachment (a Chrome service
-worker may be stopped while idle; an offscreen document or the side panel is not).
+ends the session and tells the conversation: there is no reconnect. The extension
+reads the stream in its service worker (`extension/src/browser-session.js`). Chrome
+stops an idle service worker after 30 seconds, but every extension API call resets
+that timer (Chrome 110 and later), so while a tab is attached the worker calls one
+every 20 seconds and stays alive. The side panel was not chosen because closing it
+would end the session; an offscreen document would need a new permission and still
+send every tab and scripting call through the worker.
 
 Before executing any command: if the tab's address is not within `allowed`, do not
 act; post `FAIL` with the error `tab outside the target` and the tab's address. For
-`Go To`, check the destination too.
+`Go To`, check the destination too. The extension also requires the address to be
+within the `addresses` it was given when it attached, and the executor in the page
+checks its own address once more before it acts. A keyword not in the tables below
+is a `FAIL` (`Unknown keyword: <name>`); a command that arrives after the tab was
+detached is dropped.
 
 ## Results
 
@@ -173,7 +181,17 @@ Select Options By are lower case.
 
 Actions wait up to 10 seconds for their element to be attached, visible and enabled,
 as the Browser library does, then `FAIL`. A selector that matches several elements
-is a `FAIL` (strict mode), except with `>> nth=<i>`.
+is a `FAIL` (strict mode), except with `>> nth=<i>`. Get Text and Get Attribute wait
+for the element to be attached; Wait For Elements State is strict too, except for
+`detached`.
+
+The extension acts with DOM events, not with the browser's input: a click is
+pointer and mouse events with the button asked for, typing is key events plus the
+value set as the key would set it. Default actions it adds: a printable key and
+Backspace change an editable element's value, Enter adds a line in a text area and
+submits the form of an input. Other keys (Tab, arrows) only send their events. After
+an action, a navigation it started within 200 ms is waited for until the new
+document's DOM is loaded, before the result is sent; Go To always waits for it.
 
 ### Selectors
 
@@ -186,7 +204,14 @@ testers write it:
 - `id=<id>`, `data-testid=<value>` (also `data-test-id`, `data-qa`, `data-test`)
 - `role=<role>[name="<name>"]` (ARIA role, accessible name exact)
 - chaining with ` >> ` (the right part inside the left match; a shadow host's
-  open shadow root is entered), and `>> nth=<i>` (zero-based)
+  open shadow root is entered), and `>> nth=<i>` (zero-based; negative counts from
+  the end)
+
+CSS, `text=`, `id=`, `data-testid=` and `role=` also find elements inside open shadow
+roots, as Playwright's engines do; XPath does not. Anything else is a `FAIL` that
+names it: frames (`>>>`), closed shadow roots, other engines (`internal:…`,
+`visible=…`, Playwright's `getByRole(…)` text). The executor runs only in the tab's
+top frame.
 
 ## Observation commands
 
@@ -197,7 +222,7 @@ as for a server session from them (`cli/src/roboscope/observe.py`).
 |---|---|---|
 | `Observe Page` | `{}` or `{"region": "<selector>"}` | JSON string, below |
 | `Count Matches` | `{"selector": "<selector>", "item": <i>}` | JSON string `{"total", "visible", "actionable", "hits"}` |
-| `Take Screenshot` | `{}` | null; the PNG in `screenshot` |
+| `Take Screenshot` | `{}` | null; the PNG in `screenshot` (`FAIL` when the tab is not the visible one of its window) |
 
 `Observe Page` reduces the page (or the elements inside every match of `region`,
 and those matches themselves if interactive) to its distinct visible interactive

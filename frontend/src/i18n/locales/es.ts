@@ -2330,6 +2330,14 @@ export default {
     },
     connecting: 'Conectando…',
     continuing: 'El asistente continúa…',
+    browserSession: {
+      title: 'Sesión del navegador',
+      state: { waiting: 'esperando una pestaña', attached: 'adjuntada' },
+      waiting:
+        'Su sesión del navegador para el destino {target} espera una pestaña: abra la extensión RoboScope en Chrome, abra el destino en una pestaña y adjunte esa pestaña en la extensión.',
+      attached:
+        'Su sesión del navegador para el destino {target} se ejecuta en la pestaña que adjuntó. Puede separarla en cualquier momento en la extensión RoboScope.',
+    },
     failed: 'El asistente no pudo responder.',
     you: 'Usted',
     recent: 'Conversaciones recientes',

@@ -9,6 +9,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAssistant } from '@/composables/useAssistant'
 import type { AssistantMessage, PendingAction } from '@/api/assistant.api'
 import AssistantBlock from './AssistantBlock.vue'
+import AssistantBrowserSession from './AssistantBrowserSession.vue'
 import AssistantPendingAction from './AssistantPendingAction.vue'
 import AssistantPlan from './AssistantPlan.vue'
 import { blocksOf, viewsOf } from './blocks'
@@ -54,6 +55,17 @@ watch(
     return [messages.length, messages[messages.length - 1]?.content, current.value?.actions?.length]
   },
   () => atEnd && toEnd(),
+)
+
+/** The latest approved start of a session in the user's browser: its hint follows it. */
+const browserStart = computed(
+  () =>
+    (current.value?.actions ?? []).findLast(
+      (a) =>
+        a.action === 'POST /sessions/{conversation_id}/{repo_id}' &&
+        a.values.runs_in === 'browser' &&
+        a.state === 'executed',
+    )?.id ?? 0,
 )
 
 const actionsOf = (callId: string) =>
@@ -160,6 +172,11 @@ function onKeydown(e: KeyboardEvent) {
         </div>
       </template>
     </div>
+    <AssistantBrowserSession
+      v-if="page && current && browserStart"
+      :conversation-id="current.id"
+      :started="browserStart"
+    />
     <p v-if="current?.tokens_used" class="text-muted text-sm" data-testid="assistant-usage">
       {{
         t(current.tokens_estimated ? 'assistant.tokensEstimated' : 'assistant.tokensUsed', {
