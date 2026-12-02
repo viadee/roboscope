@@ -33,6 +33,15 @@ See [NOTICE](./NOTICE) for full attribution details.
 - Stream recorded events to RoboScope backend in real-time (`POST /recordings/{id}/event`)
 - Connection status indicator in popup (green = connected, grey = disconnected)
 - Dual mode: works standalone (local .robot generation) or connected to RoboScope
+- **Browser sessions** (RoboScope assistant, `docs/browser-session-protocol.md`): when the
+  assistant runs a session in your own browser, the side panel's "RoboScope sessions" lists
+  it. Open the target in a tab and click *Attach this tab* (offered only when the tab shows
+  one of the target's addresses). The attached tab shows an orange frame and label and an
+  `RS` badge on the extension icon; the assistant's steps (Go To, Click, Fill Text, Type Text,
+  Press Keys, Select Options By, Check Checkbox, Hover, Get Text, Get Attribute, Wait For
+  Elements State) and observations run in it. Click *Detach*, close the tab, or end the
+  session in the chat to stop. The extension acts only on that tab, only within the target's
+  addresses, only on commands from the configured server, and never runs code it receives.
 - *Planned:* AI-enhanced keyword selection using rf-mcp keyword knowledge
 - *Planned:* Save generated `.robot` files directly into RoboScope project repositories
 
@@ -74,6 +83,9 @@ extension/
 │   ├── keyword-spec.js        # Structured keyword parameter definitions
 │   ├── popup.html/js          # Side panel UI (recording, preview, settings)
 │   ├── roboscope-client.js     # RoboScope API client (connection, recordings, events)
+│   ├── browser-session.js     # Browser sessions: attach, command stream, results (service worker)
+│   ├── session-executor.js    # Browser sessions: the keywords and observation in the page
+│   ├── sessions-panel.js      # Browser sessions: the side panel's list, attach and detach
 │   ├── options.html/js        # Settings page (locators + RoboScope connection)
 │   ├── actions-view.html/js   # Recorded actions viewer/editor
 │   ├── locator/               # Locator generation engine

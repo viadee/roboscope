@@ -60,7 +60,7 @@ watch(
 /** The latest approved start of a session in the user's browser: its hint follows it. */
 const browserStart = computed(
   () =>
-    (current.value?.actions ?? []).findLast(
+    [...(current.value?.actions ?? [])].reverse().find(
       (a) =>
         a.action === 'POST /sessions/{conversation_id}/{repo_id}' &&
         a.values.runs_in === 'browser' &&

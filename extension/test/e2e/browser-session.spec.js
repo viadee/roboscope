@@ -132,7 +132,6 @@ test('a session in the user browser: attach, steps, the address check, detach', 
     );
     await api(admin, 'POST', `/assistant/conversations/${conv.id}/messages`, { content: 'test the shop in my browser', locale: 'en' });
     const pending = (await api(admin, 'GET', `/assistant/conversations/${conv.id}`)).actions[0];
-    scripted.queue.push({ text: 'Attach a tab in the extension.' });
     const digests = { [pending.id]: pending.digest };
     await api(admin, 'POST', `/assistant/conversations/${conv.id}/actions/${pending.id}/approve`, { digests });
     expect(await api(admin, 'GET', `/sessions/${conv.id}`)).toMatchObject({ runs_in: 'browser', status: 'waiting' });
