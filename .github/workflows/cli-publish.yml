@@ -15,10 +15,18 @@ permissions:
 
 jobs:
   version:
-    name: Tag equals the package version
+    name: Tag equals the package version and is on main
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::tag $GITHUB_REF_NAME points at a commit that is not on main"
+            exit 1
+          fi
       - name: Compare tag and cli/pyproject.toml
         run: |
           tag="${GITHUB_REF_NAME#cli-v}"

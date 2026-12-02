@@ -252,6 +252,6 @@ jobs:
         run: cd frontend && npm run test:unit -- --run locale-parity ZhLocaleParity language-and-docs-consistency
 
   cli-package:
-    name: Gate 9
+    name: Gate 9 — CLI package
     # Lives in cli-gate.yml so the PyPI publish workflow (cli-publish.yml) runs the same gate.
     uses: ./.github/workflows/cli-gate.yml

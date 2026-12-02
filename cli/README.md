@@ -4,8 +4,8 @@
 [Robot Framework](https://robotframework.org) tests with a coding agent such as
 Claude Code, GitHub Copilot, Cursor or Codex. The agent does the reasoning; `roboscope`
 gives it sessions against the system under test, short digests of pages and failures,
-and guard rails. It makes no model calls and no network calls of its own, so it also
-works in closed networks.
+and guard rails. It makes no model calls; it contacts only the targets you allow and,
+in server mode, your RoboScope server, so it also works in closed networks.
 
 It is the harness of [RoboScope](https://github.com/viadee/roboscope), a web
 application for Robot Framework test management, but it installs into a test
@@ -44,9 +44,9 @@ From then on, ask your agent to build or repair a test.
 | `roboscope facts` | OS, Python, Robot Framework, installed libraries, reachability of the map's addresses. |
 | `roboscope session start` / `list` / `close` | Manage a session in which single keywords run. |
 | `roboscope step KEYWORD ARG ...` | Run one Robot Framework keyword in the session: `PASS output` or `FAIL message`. |
-| `roboscope observe` | Digest of the current web page: one line per interactive element with a locator verified unique on the live page, shadow DOM included. With `--target`, the tables and columns of a database target. |
+| `roboscope observe` | Digest of the current web page: one line per interactive element with a locator verified unique on the live page, open shadow roots included. With `--target`, the tables and columns of a database target. |
 | `roboscope keywords TERM` | Find keywords, project keywords first; `--doc NAME` shows the full documentation. |
-| `roboscope run tests` | Run tests (`--dryrun` first). Green prints one line; red prints the failure digest. |
+| `roboscope run PATH` | Run the tests in a file or directory (`--dryrun` first). Green prints one line; red prints the failure digest. |
 | `roboscope failures OUTPUT_XML` | Failure digest of any `output.xml`, grouped by cause, with self-healing suggestions for tests that use RoboScopeHeal's `Heal *` keywords. |
 
 ## Guard rails
@@ -64,7 +64,7 @@ From then on, ask your agent to build or repair a test.
 With `ROBOSCOPE_URL` and `ROBOSCOPE_TOKEN` (a RoboScope API token) set, the team's
 RoboScope server answers: `roboscope keywords TERM --env ID` searches a team
 environment, `roboscope failures --run ID` digests a team run, and
-`roboscope run tests --branch B` runs branch `B` as pushed to Git.
+`roboscope run PATH --branch B` runs branch `B` as pushed to Git.
 
 ## License
 

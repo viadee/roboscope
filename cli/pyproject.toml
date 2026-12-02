@@ -34,7 +34,6 @@ dependencies = [
 Homepage = "https://github.com/viadee/roboscope"
 Source = "https://github.com/viadee/roboscope/tree/main/cli"
 Issues = "https://github.com/viadee/roboscope/issues"
-Changelog = "https://github.com/viadee/roboscope/blob/main/CHANGELOG.md"
 
 [project.scripts]
 roboscope = "roboscope.cli:main"
