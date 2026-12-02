@@ -44,6 +44,7 @@ const NAMES: Record<string, string> = {
   'POST /explorer/{repo_id}/file': 'createFile',
   'PUT /explorer/{repo_id}/file': 'saveFile',
   'DELETE /explorer/{repo_id}/file': 'deleteFile',
+  'PUT /repos/{repo_id}/targets': 'replaceTargetMap',
 }
 
 /** Values that name an object: shown with its name, loaded with the user's own rights. */
