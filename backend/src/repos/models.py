@@ -34,6 +34,16 @@ class Repository(Base, TimestampMixin):
     team_id: Mapped[int | None] = mapped_column(
         ForeignKey("teams.id", ondelete="SET NULL"), nullable=True, default=None, index=True
     )
+    # Publishing a change (#118): a token for the host's API (pull requests) and
+    # its pushes, Fernet-encrypted (`src.encryption`), never returned; and which
+    # kind of host a self-hosted remote is ("github", "gitlab"; github.com and
+    # gitlab.com are known by name). `src.assistant.publish`.
+    hosting_token: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    hosting_kind: Mapped[str | None] = mapped_column(String(20), nullable=True, default=None)
+
+    @property
+    def hosting_token_set(self) -> bool:
+        return bool(self.hosting_token)
 
 
 class ProjectMember(Base, TimestampMixin):

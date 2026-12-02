@@ -3,7 +3,8 @@
 Which secrets: one response can involve several environments or none (a list of
 repositories, of environments), so the mask is not "the run's environment" but
 every secret the instance holds: the values of every environment variable marked
-secret, in every environment; webhook signing secrets; model provider API keys.
+secret, in every environment; webhook signing secrets; model provider API keys;
+repositories' hosting tokens.
 Plus credentials embedded in URLs (`https://user:token@host`, as in a
 repository's `git_url` or an environment's `index_url`), masked by shape, since
 no table lists them. The token is the shared core's `***`, as in the CLI.
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from src.ai.encryption import decrypt_api_key
 from src.ai.models import AiProvider
+from src.encryption import decrypt_value
 from src.environments.models import EnvironmentVariable
 from src.environments.service import decrypt_variable_value
 from src.webhooks.models import Webhook
@@ -65,7 +67,16 @@ def secret_values(db: Session) -> list[str]:
         ),
         decrypt_api_key,
     )
+    values += hosting_tokens(db)
     return [v for v in values if v and len(v) >= MIN_SECRET_CHARS]
+
+
+def hosting_tokens(db: Session) -> list[str]:
+    """Plaintext of every repository's hosting token (#118)."""
+    from src.repos.models import Repository
+
+    rows = db.scalars(select(Repository.hosting_token).where(Repository.hosting_token.is_not(None)))
+    return _decrypted(rows, decrypt_value)
 
 
 def mask_urls(text: str) -> str:
