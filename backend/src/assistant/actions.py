@@ -304,10 +304,9 @@ UNAVAILABLE = "not available in the chat"
 # endpoint's own floor applies underneath. Checked when proposed and again when
 # approved: the flag or the role may change in between.
 WEBHOOK_WRITES = {
-    "POST /webhooks/hooks",
-    "PATCH /webhooks/hooks/{webhook_id}",
-    "DELETE /webhooks/hooks/{webhook_id}",
-    "POST /webhooks/hooks/{webhook_id}/test",
+    name
+    for name, kind in CLASSIFICATION.items()
+    if kind in (CHANGE, IRREVERSIBLE) and name.split(" ", 1)[1].startswith("/webhooks/hooks")
 }
 WEBHOOK_FLAG = "assistantWebhooks"
 WEBHOOK_ROLE_KEY = "features.assistantWebhooks.role"
