@@ -284,7 +284,7 @@ def test_a_viewer_sees_through_the_chat_what_the_endpoint_shows_them(
         "POST /environments/{env_id}/variables",
         "PATCH /environments/{env_id}/variables/{var_id}",
         "PUT /repos/{repo_id}/team",
-        "POST /ai/generate",
+        "POST /ai/analyze",
         "POST /debug/sessions",
         "POST /recordings/sessions",
         "POST /auth/users",

@@ -2508,14 +2508,9 @@ Login Works
   impulsadas por IA en el desarrollo de tests Robot Framework:
 </p>
 <ul>
-  <li><strong>Generaci\u00F3n Spec-a-Robot</strong> &mdash; Escribe una especificaci\u00F3n YAML
-      <code>.roboscope</code> y deja que el LLM genere un archivo <code>.robot</code> completo.</li>
-  <li><strong>Extracci\u00F3n Robot-a-Spec</strong> &mdash; Ingenier\u00EDa inversa de una especificaci\u00F3n
-      <code>.roboscope</code> a partir de un archivo <code>.robot</code> existente.</li>
+  <li><strong>Construir tests en el chat</strong> &mdash; Describe el test al <strong>Asistente</strong>; consulta <em>Construir tests en el chat</em> m\u00E1s abajo.</li>
   <li><strong>An\u00E1lisis de fallos IA</strong> &mdash; An\u00E1lisis autom\u00E1tico de fallos de tests
       con identificaci\u00F3n de causas y sugerencias de correcciones.</li>
-  <li><strong>Detecci\u00F3n de deriva</strong> &mdash; Detecci\u00F3n de modificaciones manuales
-      en archivos <code>.robot</code> generados.</li>
 </ul>
 <p>
   Todas las funciones de IA requieren al menos un <strong>proveedor LLM</strong>
@@ -2579,27 +2574,12 @@ Login Works
         tip: 'Para mejores resultados, usa modelos de al menos 7B par\u00E1metros (ej. mistral, llama3.1).'
       },
       {
-        id: 'ai-spec-generation',
-        title: 'Generar tests desde especificaciones',
+        id: 'ai-tests-in-chat',
+        title: 'Construir tests en el chat',
         content: `
-<ol>
-  <li>En el <strong>Explorador</strong>, crea o abre un archivo <code>.roboscope</code>.</li>
-  <li>Haz clic en <strong>Generar</strong> en la barra de herramientas.</li>
-  <li>Selecciona un proveedor LLM y haz clic en <strong>Generar</strong>.</li>
-  <li>Revisa el c\u00F3digo en la <strong>vista previa de diferencias</strong>.</li>
-  <li><strong>Aceptar y escribir archivo</strong> o <strong>Descartar</strong>.</li>
-</ol>`
-      },
-      {
-        id: 'ai-reverse-extract',
-        title: 'Extraer especificaciones de archivos Robot',
-        content: `
-<ol>
-  <li>Abre un archivo <code>.robot</code> en el Explorador.</li>
-  <li>Haz clic en <strong>Extraer Spec</strong>.</li>
-  <li>El LLM genera una especificaci\u00F3n <code>.roboscope</code> YAML.</li>
-  <li>Revisa y acepta el resultado.</li>
-</ol>`
+<p>
+  Los tests se construyen en una conversaci\u00F3n con el <strong>Asistente</strong>, que inicias desde el panel: describe qu\u00E9 probar y revisa cada cambio antes de que se escriba. Los antiguos di\u00E1logos <strong>Generar</strong> y <strong>Extraer spec</strong> se han eliminado; las especificaciones <code>.roboscope</code> se pueden seguir editando en el explorador e intercambiar con Xray.
+</p>`
       }
     ]
   },

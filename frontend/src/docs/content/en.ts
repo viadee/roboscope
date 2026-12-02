@@ -2526,14 +2526,9 @@ Login Works
   AI-powered features for Robot Framework test development:
 </p>
 <ul>
-  <li><strong>Spec-to-Robot Generation</strong> &mdash; Write a <code>.roboscope</code> YAML specification
-      and let the LLM generate a complete <code>.robot</code> test file from it.</li>
-  <li><strong>Robot-to-Spec Extraction</strong> &mdash; Reverse-engineer a <code>.roboscope</code>
-      specification from an existing <code>.robot</code> file.</li>
+  <li><strong>Building tests in the chat</strong> &mdash; Describe the test to the <strong>Assistant</strong>; see <em>Building Tests in the Chat</em> below.</li>
   <li><strong>AI Failure Analysis</strong> &mdash; Automatically analyze test failures in reports
       to identify root causes and suggest fixes.</li>
-  <li><strong>Drift Detection</strong> &mdash; Detect when a <code>.robot</code> file has been
-      manually modified after generation, so you can re-generate from the updated spec.</li>
 </ul>
 <p>
   All AI features require at least one <strong>LLM provider</strong> to be configured in
@@ -2632,48 +2627,11 @@ Login Works
         tip: 'For best results with code generation, use models with at least 7B parameters (e.g., mistral, llama3.1). Smaller models may produce incomplete or incorrect Robot Framework syntax.'
       },
       {
-        id: 'ai-spec-generation',
-        title: 'Generating Tests from Specifications',
+        id: 'ai-tests-in-chat',
+        title: 'Building Tests in the Chat',
         content: `
 <p>
-  The <code>.roboscope</code> format is a YAML-based test specification that describes
-  tests in natural language. The LLM translates these into executable
-  <code>.robot</code> files.
-</p>
-<h4>Workflow</h4>
-<ol>
-  <li>In the <strong>Explorer</strong>, create or open a <code>.roboscope</code> file.
-      Use the <strong>Visual Editor</strong> tab to fill in metadata, libraries,
-      test sets, and test cases, or edit the YAML directly.</li>
-  <li>Click <strong>Generate</strong> in the toolbar.</li>
-  <li>Select an LLM provider (or use the default) and click <strong>Generate</strong>.</li>
-  <li>Review the generated <code>.robot</code> code in the <strong>Diff Preview</strong>.</li>
-  <li>Click <strong>Accept &amp; Write File</strong> to save, or <strong>Discard</strong>
-      to reject the result.</li>
-</ol>
-<p>
-  After accepting, RoboScope stores a generation hash for drift detection.
-  If you later edit the <code>.robot</code> file manually, the drift indicator
-  warns you that it has diverged from the specification.
-</p>`
-      },
-      {
-        id: 'ai-reverse-extract',
-        title: 'Extracting Specifications from Robot Files',
-        content: `
-<p>
-  For existing <code>.robot</code> files that don&rsquo;t have a specification yet,
-  use <strong>Extract Spec</strong>:
-</p>
-<ol>
-  <li>Open a <code>.robot</code> file in the Explorer.</li>
-  <li>Click <strong>Extract Spec</strong> in the toolbar.</li>
-  <li>The LLM reverse-engineers a <code>.roboscope</code> YAML specification.</li>
-  <li>Review and accept the result.</li>
-</ol>
-<p>
-  This is useful for bringing existing test suites under specification-driven
-  management, or for generating documentation from code.
+  Tests are built in a conversation with the <strong>Assistant</strong>, which you start from the Dashboard: describe what to test and review each change before it is written. The former <strong>Generate</strong> and <strong>Extract Spec</strong> dialogs have been removed; <code>.roboscope</code> specifications can still be edited in the Explorer and exchanged with Xray.
 </p>`
       }
     ]

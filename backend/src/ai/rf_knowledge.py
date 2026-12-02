@@ -589,22 +589,6 @@ async def search_keywords(query: str, repo_id: int | None = None) -> list[dict]:
     return results
 
 
-async def get_keyword_docs(keyword_name: str) -> str | None:
-    """Get documentation for a specific keyword.
-
-    Returns the documentation string or None.
-    """
-    if not is_available():
-        return None
-
-    result = await _call_mcp_tool("get_keyword_info", {"keyword_name": keyword_name})
-    if isinstance(result, str):
-        return result
-    if isinstance(result, dict) and "doc" in result:
-        return result["doc"]
-    return None
-
-
 async def recommend_libraries(description: str) -> list[str]:
     """Suggest RF libraries based on test description.
 

@@ -278,7 +278,7 @@ def _install(db, admin, tmp) -> tuple[str, dict]:
         "POST /settings/sso-emergency-bypass",
         "PUT /repos/{repo_id}/team",
         "POST /repos/{repo_id}/members",
-        "POST /ai/generate",
+        "POST /ai/analyze",
         "POST /ai/providers",
         "POST /assistant/conversations/{conversation_id}/actions/{action_id}/approve",
         "POST /reports/upload",

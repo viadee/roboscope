@@ -190,16 +190,10 @@ CLASSIFICATION = {
     "PATCH /settings": EXCLUDED,
     "GET /settings/docker-status": READ,
     "GET /config/features": READ,
-    # AI generation: the frozen single-prompt generation (ADR-0001), which calls a
-    # model of its own; the assistant replaces it (C3).
-    "POST /ai/generate": EXCLUDED,
-    "POST /ai/reverse": EXCLUDED,
+    # AI failure analysis, which calls a model of its own.
     "POST /ai/analyze": EXCLUDED,
-    "POST /ai/apply-patch": EXCLUDED,  # applies a patch the generation suggested
+    "POST /ai/apply-patch": EXCLUDED,  # applies a patch the analysis suggested
     "GET /ai/status/{job_id}": READ,
-    "POST /ai/accept": EXCLUDED,  # writes a generated file into the repository
-    "POST /ai/validate": READ,  # checks a spec text, changes nothing
-    "GET /ai/drift/{repo_id}": READ,
     "GET /ai/rf-knowledge/status": READ,
     "GET /ai/rf-knowledge/keywords": READ,
     "POST /ai/rf-knowledge/keywords/invalidate": CHANGE,
@@ -319,8 +313,6 @@ EXCLUDED_VIEWS = {
     "PATCH /environments/{env_id}/variables/{var_id}": "/environments",
     "PATCH /settings": "/settings",
     "GET /audit/export": "/settings",
-    "POST /ai/generate": "/explorer",
-    "POST /ai/reverse": "/explorer",
     "POST /recordings": "/recordings/new",
     "POST /recordings/sessions": "/recordings/new",
     "POST /debug/sessions": "/explorer",

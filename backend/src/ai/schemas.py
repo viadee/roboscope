@@ -61,24 +61,6 @@ class AiProviderResponse(BaseModel):
 # --- Job schemas ---
 
 
-class GenerateRequest(BaseModel):
-    """Request to generate .robot from .roboscope spec."""
-
-    repository_id: int
-    spec_path: str = Field(..., min_length=1)
-    provider_id: int | None = None  # None = use default provider
-    force: bool = False  # skip drift warning
-
-
-class ReverseRequest(BaseModel):
-    """Request to extract .roboscope spec from .robot file."""
-
-    repository_id: int
-    robot_path: str = Field(..., min_length=1)
-    provider_id: int | None = None
-    output_path: str | None = None  # where to save .roboscope; auto-derived if None
-
-
 class AnalyzeRequest(BaseModel):
     """Request to analyze test failures in a report."""
 
@@ -102,18 +84,6 @@ class ApplyPatchResponse(BaseModel):
     status: str  # "applied"
     file_path: str
     line_count: int
-
-
-class JobAcceptRequest(BaseModel):
-    """Accept a completed job's result (writes file)."""
-
-    job_id: int
-
-
-class ValidateSpecRequest(BaseModel):
-    """Request to validate .roboscope YAML syntax."""
-
-    content: str
 
 
 class SuggestedPatch(BaseModel):
@@ -146,35 +116,6 @@ class AiJobResponse(BaseModel):
     completed_at: datetime | None = None
     created_at: datetime
     suggested_patches: list[SuggestedPatch] = []
-
-
-# --- Drift schemas ---
-
-
-class DriftResult(BaseModel):
-    """Drift detection result for a single .roboscope file."""
-
-    spec_file: str
-    target_file: str
-    status: str  # in_sync, drifted, missing
-
-
-class DriftResponse(BaseModel):
-    """Drift check response for a repository."""
-
-    repository_id: int
-    results: list[DriftResult]
-
-
-# --- Spec validation ---
-
-
-class ValidateSpecResponse(BaseModel):
-    """Validation result."""
-
-    valid: bool
-    errors: list[str] = []
-    test_count: int = 0
 
 
 # --- rf-mcp knowledge schemas ---
