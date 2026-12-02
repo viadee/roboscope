@@ -581,7 +581,15 @@ def test_the_change_check_lets_a_plain_repair_through(
 
 @pytest.mark.parametrize(
     "kind",
-    ["manual", "workspace", "passed", "repair_branch", "assistant_branch", "webhook"],
+    [
+        "manual",
+        "workspace",
+        "passed",
+        "repair_branch",
+        "assistant_branch",
+        "webhook_retried",
+        "webhook",
+    ],
 )
 def test_only_a_failed_scheduled_or_webhook_run_off_a_repair_branch_starts_a_repair(
     client, standin, editor, repairing, db_session, tmp_path, kind
@@ -599,6 +607,7 @@ def test_only_a_failed_scheduled_or_webhook_run_off_a_repair_branch_starts_a_rep
             "passed": {"status": "passed"},
             "repair_branch": {"branch": "roboscope/assistant-c3-0123abcd"},
             "assistant_branch": {"branch": "assistant/c3"},
+            "webhook_retried": {"run_type": "webhook", "retry_count": 1},  # a person's retry
             "webhook": {"run_type": "webhook"},
         }[kind],
     )
@@ -780,14 +789,18 @@ def test_switched_off_while_it_runs_a_repair_ends_and_its_session_stops(
     assert remote_heads(tmp_path).keys() == {"main"}
 
 
-def test_demoted_while_it_runs_a_repair_ends(
-    client, standin, editor, repairing, db_session, tmp_path
+@pytest.mark.parametrize(
+    ("lose", "why"),
+    [("role", "no longer editor"), ("is_active", "inactive")],
+)
+def test_demoted_or_deactivated_while_it_runs_a_repair_ends(
+    client, standin, editor, repairing, db_session, tmp_path, lose, why
 ):
     repo = make_repo(db_session, editor, tmp_path)
     switch_on(client, editor, repo)
 
     def demote():
-        editor.role = Role.RUNNER
+        setattr(editor, lose, Role.RUNNER if lose == "role" else False)
 
     standin.replies = [[demote, write("w", repo, PASSING)], [conclude()]]
     run = failed_run(db_session, repo, editor)
@@ -795,7 +808,10 @@ def test_demoted_while_it_runs_a_repair_ends(
     repair.trigger(run.id)
     conv = repaired(db_session, run.id)
 
-    assert "no longer editor" in messages(client, editor, conv.id)[-1]["content"]
+    from src.assistant.models import Message  # an inactive user cannot read it now
+
+    last = db_session.scalars(select(Message).where(Message.conversation_id == conv.id)).all()[-1]
+    assert why in last.content
     assert remote_heads(tmp_path).keys() == {"main"}
 
 
@@ -844,6 +860,60 @@ def test_a_conversation_with_a_person_is_untouched_by_the_envelope(
     offered = {t["name"] for t in standin.calls[0]["tools"]}
     assert "propose_plan" in offered and not offered & {"conclude_repair", "run_repair_workspace"}
     assert client.get(URL, headers=auth_header(admin_user)).json()[0]["repair_run_id"] is None
+
+
+def test_without_results_of_the_failed_run_a_passing_run_elsewhere_proves_nothing(
+    client, standin, editor, repairing, db_session, tmp_path
+):
+    repo = make_repo(db_session, editor, tmp_path)
+    switch_on(client, editor, repo)
+    standin.replies = [
+        [write("w", repo, PASSING, "other/x.robot"), run_it(path="other"), conclude()],
+        [{"text": "ok"}],
+    ]
+    run = failed_run(db_session, repo, editor)  # ended failed with no report
+
+    repair.trigger(run.id)
+    conv = repaired(db_session, run.id)
+
+    assert "did not run tests" in messages(client, editor, conv.id)[-1]["content"]
+    assert remote_heads(tmp_path).keys() == {"main"}
+
+
+def test_a_session_step_that_would_run_code_is_refused(
+    client, standin, editor, repairing, db_session, tmp_path
+):
+    """The step guard checks addresses only: the envelope checks the keyword too."""
+    repo = make_repo(db_session, editor, tmp_path)
+    switch_on(client, editor, repo)
+    marker = tmp_path / "ran"
+    code = f"open(r'{marker}', 'w')"
+    standin.replies = [
+        [
+            act("s", "start_repair_session", target="shop"),
+            act("a", "session_step", keyword="Evaluate", args=[code]),
+            act("b", "session_step", keyword="BuiltIn.Run Keyword", args=["Evaluate", code]),
+            act("c", "session_step", keyword="Log", args=["${{" + code + "}}"]),
+            act("d", "session_step", keyword="Run Process", args=["id"]),
+            act("e", "session_step", keyword="Run Keyword", args=["${kw}"]),
+            act("f", "session_step", keyword="Should Be True", args=[code]),
+        ],
+        [conclude("cannot_repair")],
+        [{"text": "ok"}],
+    ]
+    run = failed_run(db_session, repo, editor)
+
+    repair.trigger(run.id)
+    conv = repaired(db_session, run.id)
+
+    out = {
+        m["tool_call_id"]: m["content"]
+        for m in messages(client, editor, conv.id)
+        if m["role"] == "tool"
+    }  # noqa: E501
+    for key in "abcdef":
+        assert "may not run" in out[key] and "in a session" in out[key], out[key]
+    assert not marker.exists()
 
 
 def test_a_suite_file_the_change_check_cannot_read_is_not_run(

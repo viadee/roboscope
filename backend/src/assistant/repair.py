@@ -42,10 +42,11 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path, PurePosixPath
+from typing import ClassVar
 
 import anyio
 import anyio.to_thread
@@ -195,8 +196,9 @@ def started_by(run: ExecutionRun) -> str | None:
     """ "schedule" or "webhook" for a run that may start a repair, else None."""
     if run.run_type == RunType.SCHEDULED and run.schedule_id is not None:
         return "schedule"  # POST /runs cannot set a schedule
-    if run.run_type == RunType.WEBHOOK:
-        return "webhook"  # POST /runs cannot choose this type
+    if run.run_type == RunType.WEBHOOK and not run.retry_count:
+        # POST /runs cannot choose this type; a retry (it keeps the type) is a person's
+        return "webhook"
     return None
 
 
@@ -291,11 +293,10 @@ class Envelope:
     run_id: int  # the failed run
     deadline: float  # time.monotonic(); the minutes setting, 0: no limit
     tokens: int  # 0: no limit
-    tools: frozenset = ENVELOPE
     verdict: dict | None = None
     last_run: tuple[int, str] | None = None  # the last workspace run, the diff digest it ran
     ended: str | None = None  # why the repair ends early
-    _repo: Repository | None = field(default=None, repr=False)
+    tools: ClassVar[frozenset] = ENVELOPE  # what the loop offers: the allow-list, never another
 
     def over(self, ctx: ToolContext) -> dict | None:
         """The limit reached, the rights lost or the flag switched off: the repair ends."""
@@ -318,10 +319,14 @@ class Envelope:
         why = None
         if self.over(ctx):
             why = f"the repair has ended: {self.ended}"
-        elif name not in ENVELOPE:
+        elif name not in self.tools:
             why = f"{name} is outside the envelope of an unattended repair"
         elif "repo_id" in args and args["repo_id"] != self.repo_id:
             why = f"an unattended repair works only in repository {self.repo_id}"
+        elif name == "session_step" and (
+            risk := step_refusal(args.get("keyword"), args.get("args"))
+        ):
+            why = f"an unattended repair may not run {risk} in a session"
         shown = ctx.mask(json.dumps(args, ensure_ascii=False, default=str))[:500]
         action = "blocked" if why else "repair_call"
         _audit(
@@ -431,6 +436,32 @@ def _plain_expression(text: str) -> bool:
     return True
 
 
+def _token_risks(tokens: list[str], bad: frozenset[str]) -> set[str]:
+    """Why these cells of one statement (or one session step) may not run
+    unattended: a denied keyword anywhere in them (also as an argument of a
+    keyword that runs keywords), a keyword name chosen at run time, inline Python."""
+    found = set()
+    for i, token in enumerate(tokens):
+        name = _norm(token)
+        if name in bad:
+            found.add(f"the keyword {token.strip()}")
+        at = _RUNS_BY_NAME.get(name)
+        rest = tokens[i + 1 :]
+        named = rest if at == "all" else rest[at : at + 1] if at is not None else []
+        if any(_VARIABLE.search(t) for t in named):
+            found.add(f"{token.strip()} with a keyword chosen at run time")
+        if "${{" in token:
+            found.add("inline Python")
+    return found
+
+
+def step_refusal(keyword, args) -> str | None:
+    """Why a session step may not run unattended: the same rules as a change.
+    The harness's step guard checks addresses only, so `Evaluate` would pass it."""
+    tokens = [str(keyword), *(map(str, args) if isinstance(args, list) else [])]
+    return next(iter(sorted(_token_risks(tokens, denied()))), None)
+
+
 def _risks(text: str) -> set[tuple[str, tuple]]:
     """The statements of a test or resource file that an unattended change may
     not add, with the reason: (reason, (type, tokens))."""
@@ -445,15 +476,7 @@ def _risks(text: str) -> set[tuple[str, tuple]]:
             key = (node.type, tuple(tokens))
             if node.type in ("LIBRARY", "RESOURCE", "VARIABLES"):
                 found.add((f"a {node.type.title()} import", key))
-            for i, token in enumerate(tokens):
-                name = _norm(token)
-                if name in bad:
-                    found.add((f"the keyword {token.strip()}", key))
-                at = _RUNS_BY_NAME.get(name)
-                rest = tokens[i + 1 :]
-                named = rest if at == "all" else rest[at : at + 1] if at is not None else []
-                if any(_VARIABLE.search(t) for t in named):
-                    found.add((f"{token.strip()} with a keyword chosen at run time", key))
+            found.update((reason, key) for reason in _token_risks(tokens, bad))
             conditions = [node.condition] if getattr(node, "condition", None) else []
             if node.type == "FOR" and getattr(node, "flavor", "") == "IN RANGE":
                 conditions += list(node.values)
@@ -721,7 +744,12 @@ def _not_proposable(ctx: ToolContext, env: Envelope, home: Path) -> str | None:
     ctx.db.refresh(run)
     if run.status != RunStatus.PASSED:
         return f"its last run #{run_id} ended {run.status}"
-    missing = _tests(ctx.db, env.run_id, "FAIL") - _tests(ctx.db, run_id, "PASS")
+    failing = _tests(ctx.db, env.run_id, "FAIL")
+    if not failing:  # no results (the suite broke): it must have run what the failed run ran
+        wanted = PurePosixPath(ctx.db.get(ExecutionRun, env.run_id).target_path)
+        if run.target_path not in (".", "") and not wanted.is_relative_to(run.target_path):
+            return f"its last run #{run_id} did not run {wanted}, what the failed run ran"
+    missing = failing - _tests(ctx.db, run_id, "PASS")
     if missing:
         names = ", ".join(sorted(f"{s}: {t}" for s, t in missing))[:500]
         return f"its last run #{run_id} did not pass the failing tests ({names})"
