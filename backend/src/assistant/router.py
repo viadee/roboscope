@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from itertools import chain
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from git import GitCommandError
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
@@ -25,6 +25,7 @@ from src.assistant import (
     approval,
     budget,
     lease,
+    sessions,
     workspace,
 )
 from src.assistant.loop import (
@@ -47,6 +48,8 @@ from src.assistant.schemas import (
     MessageIn,
     MessageResponse,
     ProviderInUse,
+    SessionStart,
+    SessionState,
     UsageRow,
     WorkspaceAccept,
     WorkspaceState,
@@ -314,6 +317,7 @@ def delete_conversation(
     """409 while a turn or an execution runs in it, like any other change."""
     conv = _own_conversation(db, user, conversation_id)
     with _occupied(db, conv):
+        sessions.remove_conversation(db, conv.id)  # first: the row goes with the conversation
         # Explicit: SQLite enforces ON DELETE CASCADE only with the foreign_keys pragma.
         db.execute(delete(Message).where(Message.conversation_id == conv.id))
         db.execute(delete(PendingAction).where(PendingAction.conversation_id == conv.id))
@@ -396,7 +400,7 @@ def _turn(
     """The turn of the lease holder `token`; it stops when the stored stop
     request is set or the lease is lost (`lease.stopped`)."""
     lease.clear_stop(conv.id, token)
-    ctx = ToolContext(db=db, user=user, conversation=conv)
+    ctx = ToolContext(db=db, user=user, conversation=conv, token=token)
     try:
         yield from run_turn(db, conv, provider, _system_prompt(locale), ctx, token)
     except (RuntimeError, ValueError) as e:
@@ -659,3 +663,80 @@ def accept_workspace(
     repo = db.get(Repository, repo_id)
     with _refused():
         return {"detail": workspace.accept(db, repo, conv.id, user, body.diff_sha256)}
+
+
+# --- sessions on the server (`sessions`) ----------------------------------------------
+# Outside `/assistant` like the workspaces: starting is an Action, changing, that
+# the assistant proposes with `propose_session_start` and the user approves.
+
+
+def require_test_building(
+    request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> None:
+    """403 while test building is off or the user is below its role floor; a
+    refused change is audited here (the middleware skips error responses)."""
+    if why := sessions.refusal(db, user):
+        if request.method != "GET":
+            _audit_block(db, request, user, f"assistant_test_building:{user.role}", "assistant")
+        raise HTTPException(status_code=403, detail=why)
+
+
+session_router = APIRouter(dependencies=[*router.dependencies, Depends(require_test_building)])
+
+
+@session_router.get("/{conversation_id}", response_model=SessionState | None)
+def get_session(
+    conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict | None:
+    """The conversation's session on the server, or null."""
+    _own_conversation(db, user, conversation_id)
+    return sessions.state(db, conversation_id)
+
+
+@session_router.post(
+    "/{conversation_id}/{repo_id}",
+    response_model=SessionState,
+    summary="Start a session on the server",
+    dependencies=[Depends(require_effective_role(sessions.REPO_ROLE))],
+)
+def start_session(
+    conversation_id: int,
+    repo_id: int,
+    body: SessionStart,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Start the conversation's headless session against a target of the
+    repository's target map, on its environment's Python. 409 with the reason
+    when there is no map, the target is not in it, the conversation has a
+    session already, or the instance runs its limit of sessions."""
+    _own_conversation(db, user, conversation_id)
+    try:
+        return sessions.start(db, conversation_id, db.get(Repository, repo_id), body.target)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+
+
+@session_router.delete("/{conversation_id}", status_code=204)
+def stop_session(
+    conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> Response:
+    """End the conversation's session (no approval: it only stops)."""
+    _own_conversation(db, user, conversation_id)
+    sessions.stop(db, conversation_id)
+    return Response(status_code=204)
+
+
+@session_router.get("/{conversation_id}/screenshots/{call_id}")
+def get_screenshot(
+    conversation_id: int,
+    call_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> FileResponse:
+    """The screenshot an observation took, for the conversation's owner only."""
+    _own_conversation(db, user, conversation_id)
+    path = sessions.screenshot(conversation_id, call_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="No screenshot")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private"})

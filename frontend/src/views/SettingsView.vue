@@ -64,6 +64,10 @@ const SETTING_DESC_IDS: Record<string, string> = {
   'features.assistant.role': 'assistantRole',
   'features.assistantWebhooks': 'assistantWebhooks',
   'features.assistantWebhooks.role': 'assistantWebhooksRole',
+  'features.assistantTestBuilding': 'assistantTestBuilding',
+  'features.assistantTestBuilding.role': 'assistantTestBuildingRole',
+  assistant_sessions_max: 'assistantSessionsMax',
+  assistant_session_idle_minutes: 'assistantSessionIdleMinutes',
   assistant_tokens_per_conversation: 'assistantTokensPerConversation',
   assistant_tokens_per_user_day: 'assistantTokensPerUserDay',
 }

@@ -161,3 +161,19 @@ class WorkspaceAccept(BaseModel):
     diff_sha256: str = Field(
         ..., title="Diff (SHA-256)", description="The digest of the diff being accepted"
     )
+
+
+class SessionStart(BaseModel):
+    target: str = Field(
+        ..., min_length=1, max_length=200, title="Target", description="A target of targets.toml"
+    )
+
+
+class SessionState(BaseModel):
+    """The conversation's session on the server (`sessions.state`)."""
+
+    conversation_id: int
+    repo_id: int
+    environment_id: int
+    target: str
+    used_at: float  # seconds since the epoch of the last step or observation

@@ -62,6 +62,20 @@ _SHIPPED_VENDOR_PACKAGES: dict[str, str] = {
 }
 
 
+def _harness_source() -> Path | None:
+    """The harness `robotframework-roboscope` (top-level `cli/`, ADR-0004) RoboScope
+    runs with, for a session's environment (#113); it is not on PyPI until its
+    owner registers it. Tried in this order: the wheel a bundle ships in
+    `wheels/` beside `src/`; the source tree beside the backend (development,
+    and Docker's `/cli`); else None, and the install asks the index by name."""
+    base = Path(__file__).resolve().parents[2]  # backend/, or a bundle's root
+    wheels = sorted(base.glob("wheels/robotframework_roboscope-*.whl"))
+    if wheels:
+        return wheels[-1]
+    cli = base.parent / "cli"
+    return cli if (cli / "pyproject.toml").is_file() else None
+
+
 def _shipped_vendor_path(package_name: str) -> Path | None:
     """Return the vendored source path for a shipped package, or
     None when the package isn't shipped with RoboScope OR the
@@ -71,6 +85,8 @@ def _shipped_vendor_path(package_name: str) -> Path | None:
     Normalised to lowercase to match `pip`'s case-insensitive
     distribution-name handling.
     """
+    if package_name.lower() == "robotframework-roboscope":
+        return _harness_source()
     vendor_dir = _SHIPPED_VENDOR_PACKAGES.get(package_name.lower())
     if vendor_dir is None:
         return None

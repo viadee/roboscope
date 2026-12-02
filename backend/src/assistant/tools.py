@@ -1,7 +1,7 @@
 """The tools the assistant's model may call.
 
 A tool registers itself with `TOOLS[tool.name] = tool`. The loop offers every
-registered tool to the model and runs a call through `Tool.run`, which gets
+registered tool it `offered` to the model and runs a call through `Tool.run`, which gets
 the parsed arguments and the turn's context and returns the text fed back to
 the model (anything else is sent as JSON). An exception becomes an error result
 the model sees; it does not end the turn.
@@ -26,6 +26,7 @@ class ToolContext:
     user: User
     conversation: Conversation
     call_id: str = ""  # the tool call being run
+    token: str = ""  # the turn's lease (`lease`), for a tool that blocks long
     # Changing actions proposed in this turn (`approval.propose`): the turn ends
     # after the step that proposed one.
     proposed: list = field(default_factory=list)
@@ -45,6 +46,9 @@ class Tool:
     description: str
     parameters: dict  # JSON Schema of the arguments object
     run: Callable[[dict, ToolContext], Any]
+    # Whether the tool exists for this user now (a feature flag, a role floor):
+    # a tool not offered is neither shown to the model nor run.
+    offered: Callable[[ToolContext], bool] = lambda ctx: True
 
     def spec(self) -> dict:
         """What the model is told about this tool, in neither wire format."""

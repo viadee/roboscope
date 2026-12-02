@@ -59,6 +59,7 @@ const NAMES: Record<string, string> = {
   'PUT /explorer/{repo_id}/file': 'saveFile',
   'DELETE /explorer/{repo_id}/file': 'deleteFile',
   [ACCEPT_WORKSPACE]: 'acceptWorkspace',
+  'POST /sessions/{conversation_id}/{repo_id}': 'startSession',
 }
 
 /** Values that name an object: shown with its name, loaded with the user's own rights. */

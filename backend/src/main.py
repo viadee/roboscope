@@ -295,6 +295,12 @@ async def lifespan(app: FastAPI):
             clean_leftovers(session)  # workspaces of conversations deleted meanwhile
     except Exception:
         logger.warning("startup cleanup of assistant workspaces failed", exc_info=True)
+    try:
+        from src.assistant.sessions import clean_leftovers as end_sessions
+
+        end_sessions()  # sessions the previous process left running
+    except Exception:
+        logger.warning("startup cleanup of assistant sessions failed", exc_info=True)
 
     # Discover and load plugins
     from src.plugins.registry import plugin_registry
@@ -398,6 +404,16 @@ async def lifespan(app: FastAPI):
         coalesce=True,
         misfire_grace_time=60,
     )
+    from src.assistant.sessions import reap_idle
+
+    _scheduler.add_job(
+        reap_idle,
+        trigger=IntervalTrigger(minutes=1),
+        id="assistant_session_idle",
+        name="Assistant sessions: end idle ones (every 1 min)",
+        replace_existing=True,
+        coalesce=True,
+    )
     _scheduler.start()
     logger.info(
         "Scheduler started: retention (every 24h), OIDC discovery refresh "
@@ -451,6 +467,13 @@ async def lifespan(app: FastAPI):
 
     # Shut down retention scheduler
     _scheduler.shutdown(wait=False)
+
+    try:
+        from src.assistant.sessions import stop_all
+
+        stop_all()  # no assistant session outlives the application
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to end assistant sessions")
 
     # Stop rf-mcp server if running
     from src.ai import rf_mcp_manager

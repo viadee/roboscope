@@ -134,6 +134,12 @@ export async function discardWorkspace(conversationId: number, repoId: number): 
   await apiClient.delete(`/workspaces/${conversationId}/${repoId}`)
 }
 
+/** The screenshot an observation in the conversation's session took (#113), as an image. */
+export async function getScreenshot(conversationId: number, callId: string): Promise<Blob> {
+  const url = `/sessions/${conversationId}/screenshots/${encodeURIComponent(callId)}`
+  return (await apiClient.get<Blob>(url, { responseType: 'blob' })).data
+}
+
 export async function deleteConversation(id: number): Promise<void> {
   await apiClient.delete(`/assistant/conversations/${id}`)
 }

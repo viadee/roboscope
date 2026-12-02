@@ -247,6 +247,13 @@ CLASSIFICATION = {
     # folder is written only where it still equals the workspace's base, and the
     # card shows exactly the diff that lands.
     "POST /workspaces/{conversation_id}/{repo_id}/accept": CHANGE,
+    # The conversation's session on the server (`sessions`): starting opens a
+    # browser or a connection to a target of the map, so it waits for approval;
+    # stopping is the tool stop_session's, without one; a screenshot is an image.
+    "GET /sessions/{conversation_id}": READ,
+    "POST /sessions/{conversation_id}/{repo_id}": CHANGE,
+    "DELETE /sessions/{conversation_id}": EXCLUDED,
+    "GET /sessions/{conversation_id}/screenshots/{call_id}": EXCLUDED,
     # Audit log
     "GET /audit": READ,
     "GET /audit/export": EXCLUDED,  # file download
