@@ -75,9 +75,13 @@ async function init(): Promise<void> {
   }
 }
 
+let opening = 0
 async function open(id: number): Promise<void> {
   if (!hasToken()) return
-  current.value = await getConversation(id)
+  const ticket = ++opening
+  const conv = await getConversation(id)
+  if (ticket !== opening) return // a later open (back, forward) won
+  current.value = conv
   streamState.value = 'idle'
   error.value = ''
 }

@@ -188,10 +188,12 @@ test('pending actions survive a reload and can still be approved and declined', 
     /Waiting for your approval/,
   ]);
 
-  // The page has the window's height, not a fixed box.
+  // The page has the window's height, not a fixed box: the chat ends at the
+  // bottom of the window, the prompt in view.
   const view = page.viewportSize()!;
   const chatBox = (await page.getByTestId('assistant-chat').boundingBox())!;
-  expect(chatBox.y + chatBox.height).toBeGreaterThan(view.height - 40);
+  expect(chatBox.y + chatBox.height).toBeGreaterThan(view.height - 80);
+  expect(chatBox.y + chatBox.height).toBeLessThanOrEqual(view.height);
   expect(await log(page).evaluate((el) => getComputedStyle(el).maxHeight)).toBe('none');
 
   // Reload, back and forward keep the conversation: its id is in the address.

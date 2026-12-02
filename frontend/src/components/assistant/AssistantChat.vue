@@ -13,7 +13,7 @@ import AssistantPendingAction from './AssistantPendingAction.vue'
 import AssistantPlan from './AssistantPlan.vue'
 import { blocksOf, viewsOf } from './blocks'
 
-defineProps<{ page?: boolean }>()
+const props = defineProps<{ page?: boolean }>()
 const { t } = useI18n()
 const {
   current,
@@ -24,6 +24,7 @@ const {
   error,
   draft,
   send,
+  startNew,
   stop,
   approve,
   approveWholePlan,
@@ -74,6 +75,9 @@ async function submit() {
   const text = draft.value.trim()
   if (!text || busy.value || continuing.value) return
   draft.value = ''
+  // The start page always begins a new conversation, even when an answer of the
+  // previous one ended while the user was back there.
+  if (!props.page) startNew()
   await send(text)
 }
 

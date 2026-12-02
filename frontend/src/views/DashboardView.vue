@@ -34,8 +34,8 @@ onMounted(initAssistant)
 if (!busy.value) startNew()
 watch(
   () => current.value?.id,
-  (id, before) => {
-    if (id && !before) router.push({ name: 'assistant-conversation', params: { id } })
+  (id) => {
+    if (id) router.push({ name: 'assistant-conversation', params: { id } })
   },
 )
 

@@ -6,13 +6,14 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AssistantChat from '@/components/assistant/AssistantChat.vue'
 import { useAssistant } from '@/composables/useAssistant'
 
 const { t } = useI18n()
 const route = useRoute()
-const { current, init, open } = useAssistant()
+const router = useRouter()
+const { current, busy, init, open } = useAssistant()
 const id = computed(() => Number(route.params.id))
 const missing = ref(false)
 
@@ -22,6 +23,12 @@ watch(
   id,
   async (n) => {
     if (!Number.isInteger(n)) return // leaving the page
+    // ponytail: while an answer streams, the page stays on its conversation (the
+    // recent list is disabled then too); a second stream needs per-conversation state.
+    if (busy.value && current.value && current.value.id !== n) {
+      router.replace({ name: 'assistant-conversation', params: { id: current.value.id } })
+      return
+    }
     missing.value = false
     // Arriving from the start page mid-answer: the stream goes on, no reload.
     if (current.value?.id !== n) {
@@ -59,7 +66,9 @@ watch(
 .conversation-page {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - var(--header-height));
+  /* ponytail: 41px is the layout's one-line footer, so the prompt stays in view;
+     a footer that wraps (narrow screens) scrolls the page by its extra lines. */
+  height: calc(100dvh - var(--header-height) - 41px);
 }
 .conversation-page .page-header {
   margin-bottom: 16px;

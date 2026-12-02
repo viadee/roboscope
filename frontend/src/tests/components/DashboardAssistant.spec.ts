@@ -229,6 +229,46 @@ describe('the assistant chat during and after a turn', () => {
     expect(w.find('h1').text()).toBe('Hi there')
   })
 
+  it('back on the start page during an answer, the next message still begins a new conversation', async () => {
+    api.createConversation.mockResolvedValueOnce({ id: 7, title: '' }).mockResolvedValueOnce({ id: 8, title: '' })
+    let finish = () => {}
+    api.streamMessage.mockImplementation((_id: number, _c: string, h: { onOpen: () => void; onDone: (d: object) => void }) => {
+      h.onOpen()
+      return new Promise<void>((resolve) => (finish = () => (h.onDone({ tokens_used: 1 }), resolve())))
+    })
+    api.getConversation.mockImplementation(async (id: number) => ({ id, title: 'T', messages: [] }))
+    const w = await mountDashboard()
+    await w.find('#assistant-input').setValue('First')
+    await w.find('form.assistant__prompt').trigger('submit')
+    await flushPromises()
+    await w.router.push('/dashboard')
+    await flushPromises()
+    finish()
+    await flushPromises()
+
+    await w.find('#assistant-input').setValue('Second')
+    await w.find('form.assistant__prompt').trigger('submit')
+    await flushPromises()
+    expect(api.createConversation).toHaveBeenCalledTimes(2)
+    expect(api.streamMessage).toHaveBeenLastCalledWith(8, 'Second', expect.anything())
+    expect(w.router.currentRoute.value.fullPath).toBe('/assistant/8')
+  })
+
+  it('quick back and forward shows the conversation of the address, whichever answer comes last', async () => {
+    let late = (_: unknown) => {}
+    api.getConversation.mockImplementation((id: number) =>
+      id === 3
+        ? new Promise((resolve) => (late = resolve))
+        : Promise.resolve({ id, title: 'Newer', messages: [] }),
+    )
+    const w = await mountAt('/assistant/3')
+    await w.router.push('/assistant/4')
+    await flushPromises()
+    late({ id: 3, title: 'Older', messages: [] })
+    await flushPromises()
+    expect(w.find('h1').text()).toBe('Newer')
+  })
+
   it('a reload of the conversation page shows the stored conversation', async () => {
     api.getConversation.mockResolvedValue({
       id: 3,
