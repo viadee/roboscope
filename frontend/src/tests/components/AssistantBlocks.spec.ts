@@ -54,6 +54,7 @@ async function show(messages: AssistantMessage[]) {
     messages: [{ role: 'user', content: 'Why did it fail?' }, ...messages],
   }
   const w = mount(AssistantChat, {
+    props: { page: true },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })],
       stubs: { RouterLink: RouterLinkStub },

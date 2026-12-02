@@ -19,6 +19,8 @@ const props = defineProps<{
   content: string
   filePath: string
   repoId?: number
+  /** #104 — viewer/runner on this repo: inputs disabled, code view not editable. */
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -668,6 +670,8 @@ function initYamlEditor() {
       keymap.of([...defaultKeymap, ...historyKeymap]),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       new LanguageSupport(yamlLanguage()),
+      EditorState.readOnly.of(!!props.readOnly),
+      EditorView.editable.of(!props.readOnly),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           const content = update.state.doc.toString()
@@ -690,6 +694,9 @@ function initYamlEditor() {
     parent: yamlEditorContainer.value,
   })
 }
+
+// Role can resolve after the YAML view exists (#104): rebuild with the new read-only state.
+watch(() => props.readOnly, () => { if (yamlEditorView.value) initYamlEditor() })
 
 function destroyYamlEditor() {
   if (yamlEditorView.value) {
@@ -972,6 +979,7 @@ watch(() => props.content, (newContent) => {
 
     <!-- Visual Tab -->
     <div v-show="activeTab === 'visual'" class="visual-editor">
+      <fieldset :disabled="readOnly" class="ro-fieldset">
       <!-- Metadata Section -->
       <div class="editor-section">
         <div class="section-header" @click="metadataCollapsed = !metadataCollapsed">
@@ -1343,6 +1351,7 @@ watch(() => props.content, (newContent) => {
           </div>
         </div>
       </div>
+      </fieldset>
     </div>
 
     <!-- YAML Tab -->
@@ -1992,4 +2001,5 @@ watch(() => props.content, (newContent) => {
 .yaml-editor :deep(.cm-editor) {
   height: 100%;
 }
+.ro-fieldset { display: contents; }
 </style>
