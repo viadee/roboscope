@@ -2279,6 +2279,7 @@ export default {
     recent: 'Conversations récentes',
     newConversation: 'Nouvelle conversation',
     untitled: 'Conversation sans titre',
+    missing: 'Cette conversation n’existe pas ou ne vous appartient pas.',
     examples: 'Par exemple',
     tiles: {
       lastRunFailed: 'Pourquoi la dernière exécution a-t-elle échoué ?',
