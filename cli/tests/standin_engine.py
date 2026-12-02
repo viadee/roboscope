@@ -30,7 +30,7 @@ class EngineError(Exception):
     pass
 
 
-def start(name, log_path):
+def start(name, log_path, **options):  # options: env, python, cwd, secret_values
     if name == "broken":
         raise EngineError(f"engine exited with code 1, see {log_path}")
     return {"alive": True}

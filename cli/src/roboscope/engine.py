@@ -4,6 +4,10 @@ One rf-mcp 0.36 server per session, started detached with this environment's Pyt
 reached over MCP streamable HTTP on 127.0.0.1. rf-mcp 0.36 has no tool to end a session,
 so closing a session ends its process, which releases every connection it held.
 
+Every call blocks its own thread only: `_call` runs the MCP client on a fresh event loop
+(`asyncio.run`), so it works from any thread that is not itself running a loop, also while
+loops run in other threads of the process (a server calls it from a worker thread).
+
 A handle is `{"pid", "port", "session_id"}`. The rf-mcp session id carries a random
 suffix, so asking the server on that port for it proves the server is still ours.
 """
@@ -18,6 +22,8 @@ import subprocess
 import sys
 import time
 
+from roboscope import masking
+
 START_TIMEOUT = 60  # seconds; the server listens after about one second
 ALIVE_TIMEOUT = 5  # seconds an engine may take to confirm its session before it counts as stale
 STRING_CAP = 1000  # characters of a returned string rf-mcp 0.36 passes on; `step` reports the rest
@@ -27,7 +33,11 @@ class EngineError(Exception):
     pass
 
 
-def start(name, log_path):
+def start(name, log_path, *, env, python=sys.executable, cwd=None, secret_values=()):
+    """Start an engine with the interpreter `python` (its environment needs rf-mcp) in the
+    directory `cwd`, with the environment mapping `env` minus ROBOSCOPE_TOKEN. Its log goes
+    to `log_path` through a relay that masks `secret_values` and the secrets `env` holds
+    under the names the target map in `cwd` declares."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -35,17 +45,21 @@ def start(name, log_path):
     # then fails with the log path and a retry picks another port.
     # The engine logs resolved values; a relay masks secrets before they reach the log file.
     relay = subprocess.Popen(
-        [sys.executable, "-m", "roboscope.masking", str(log_path)],
+        # The harness's own Python; the log path absolute, as the relay runs in `cwd`.
+        [sys.executable, "-m", "roboscope.masking", os.path.abspath(log_path)],
+        env={**env, masking.RELAY_VALUES: json.dumps(sorted(secret_values))},
+        cwd=cwd,
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         **_detached(),
     )
     proc = subprocess.Popen(
-        [sys.executable, "-m", "robotmcp.server", "--transport", "http"]
+        [python, "-m", "robotmcp.server", "--transport", "http"]
         + ["--host", "127.0.0.1", "--port", str(port)],
         # A step could print the server API token as %{ROBOSCOPE_TOKEN}; the engine never needs it.
-        env={k: v for k, v in os.environ.items() if k != "ROBOSCOPE_TOKEN"},
+        env={k: v for k, v in env.items() if k != "ROBOSCOPE_TOKEN"},
+        cwd=cwd,
         stdin=subprocess.DEVNULL,
         stdout=relay.stdin,
         stderr=relay.stdin,

@@ -1,8 +1,16 @@
 """`roboscope session start|list|close` and `roboscope step`.
 
-Each session is one engine process; its handle lives in `.roboscope/sessions/<name>.json`
-in the working directory, so separate CLI calls find it again. What a handle contains
-is the engine's business (`roboscope.engine`).
+Each session is one engine process; its handle lives in `<state>/sessions/<name>.json`,
+so separate CLI calls find it again. `state` is the harness's state directory,
+`<root>/.roboscope` unless given; `root` is the project directory (the target map, the
+engine's working directory). The CLI passes its own directory and `os.environ`; the
+library functions (`start`, `close`, `list_sessions`, `live_handle`, `step`, `execute`,
+`probe`) read neither. What a handle contains is the engine's business
+(`roboscope.engine`).
+
+The functions return data unmasked, as `(data, text)` where they answer a command: the
+caller masks what it shows (the CLI through `masking.install`). Files they write (observer
+artifacts, the engine log) are masked with the session's secret values.
 """
 
 import argparse
@@ -16,7 +24,7 @@ from pathlib import Path
 from roboscope import database, masking, targets
 
 BUDGET = 300  # characters of a return value or error message that reach the agent
-STATE_DIR = Path(".roboscope") / "sessions"
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
 def register(commands):
@@ -54,7 +62,7 @@ def register(commands):
 
 
 def session_name(value):
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value):
+    if not _NAME.fullmatch(value):
         raise argparse.ArgumentTypeError(f"invalid session name {value!r}")
     return value
 
@@ -68,70 +76,124 @@ class Refused(Exception):
     pass
 
 
-def _record(name):
-    path = STATE_DIR / f"{name}.json"
+# --- commands: the CLI's defaults are its own directory and environment ------------
+
+
+def _start(args, engine):
+    return start(args.name, engine, root=Path(), env=os.environ)
+
+
+def _close(args, engine):
+    return close(args.name, engine, root=Path())
+
+
+def _list(args, engine):
+    return list_sessions(engine, root=Path())
+
+
+def _step(args, engine):
+    handle = live_handle(args.session, engine, root=Path(), env=os.environ)
+    return step(engine, handle, args.keyword, args.args)
+
+
+# --- library -----------------------------------------------------------------------
+
+
+def _sessions(root, state):
+    return (Path(root) / ".roboscope" if state is None else Path(state)) / "sessions"
+
+
+def _path(name, sessions):
+    if not _NAME.fullmatch(name):  # a name becomes a file name
+        raise Refused(f"invalid session name {name!r}")
+    return sessions / f"{name}.json"
+
+
+def _record(name, sessions):
+    path = _path(name, sessions)
     if not path.exists():
         raise Refused(f"no session '{name}'. Run: roboscope session start {name}")
     return json.loads(path.read_text())
 
 
-def _start(args, engine):
-    path = STATE_DIR / f"{args.name}.json"
-    old = _record(args.name) if path.exists() else None
+def start(name, engine, *, root, env, python=sys.executable, state=None, secrets=None):
+    """Start session `name` for the project in `root`, or replace its engine if that has
+    gone stale; `(data, text)`. The engine runs on the interpreter `python` in `root`, with
+    the environment mapping `env`. `secrets` are the values its log masks; by default the
+    values `env` holds under the names the target map declares (`masking.values`)."""
+    sessions = _sessions(root, state)
+    path = _path(name, sessions)
+    old = _record(name, sessions) if path.exists() else None
     if old and engine.alive(old):
-        return {"session": args.name, "status": "running"}, f"{args.name} running"
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    (STATE_DIR.parent / ".gitignore").write_text("*\n")  # all of .roboscope/ stays out of git
-    handle = engine.start(args.name, STATE_DIR / f"{args.name}.log")
+        return {"session": name, "status": "running"}, f"{name} running"
+    sessions.mkdir(parents=True, exist_ok=True)
+    (sessions.parent / ".gitignore").write_text("*\n")  # all of .roboscope/ stays out of git
+    if secrets is None:
+        secrets = masking.values(root, env)
+    handle = engine.start(
+        name, sessions / f"{name}.log", env=env, python=python, cwd=root, secret_values=secrets
+    )
     # The engine resolves %{NAME} from this environment; steps must be able to mask it.
-    path.write_text(json.dumps({**handle, "secrets": masking.available()}))
+    path.write_text(json.dumps({**handle, "secrets": masking.available(root, env)}))
     if old:
-        text = f"{args.name} restarted (stale engine replaced)"
-        return {"session": args.name, "status": "restarted"}, text
-    return {"session": args.name, "status": "started"}, f"{args.name} started"
+        text = f"{name} restarted (stale engine replaced)"
+        return {"session": name, "status": "restarted"}, text
+    return {"session": name, "status": "started"}, f"{name} started"
 
 
-def _close(args, engine):
-    handle = _record(args.name)
+def close(name, engine, *, root, state=None):
+    """Close session `name` and release its connections; `(data, text)`."""
+    sessions = _sessions(root, state)
+    handle = _record(name, sessions)
     if engine.alive(handle):
         engine.stop(handle)
-    (STATE_DIR / f"{args.name}.json").unlink()
-    (STATE_DIR / f"{args.name}.log").unlink(missing_ok=True)
-    return {"session": args.name, "status": "closed"}, f"{args.name} closed"
+    (sessions / f"{name}.json").unlink()
+    (sessions / f"{name}.log").unlink(missing_ok=True)
+    return {"session": name, "status": "closed"}, f"{name} closed"
 
 
-def _list(args, engine):
+def list_sessions(engine, *, root, state=None):
+    """Every session with its status, running or stale; `(rows, text)`."""
     rows = [
         {
             "session": p.stem,
             "status": "running" if engine.alive(json.loads(p.read_text())) else "stale",
         }
-        for p in sorted(STATE_DIR.glob("*.json"))
+        for p in sorted(_sessions(root, state).glob("*.json"))
     ]
     text = "\n".join(f"{r['session']}  {r['status']}" for r in rows) or "no sessions"
     return rows, text
 
 
-def live_handle(name, engine):
-    handle = _record(name)
+def live_handle(name, engine, *, root, env, state=None, secrets=None):
+    """The handle of running session `name`, for `step`, `execute`, `probe` and the
+    observers. `env` is the environment the caller would start the session with now: a
+    secret the session started with must still be set in it. `secrets` are the values
+    the observers mask in the files they write; by default as in `start`."""
+    sessions = _sessions(root, state)
+    handle = _record(name, sessions)
     if not engine.alive(handle):
         raise Refused(
             f"session '{name}' is stale (its engine is not running). "
             f"Run: roboscope session start {name}"
         )
-    if missing := sorted(set(handle.get("secrets", [])) - set(masking.available())):
+    if missing := sorted(set(handle.get("secrets", [])) - set(masking.available(root, env))):
         raise Refused(
             f"secret {', '.join(missing)} was set when session '{name}' started but "
             "is not declared and set here, so its value cannot be masked"
         )
-    return {**handle, "session": name}
+    if secrets is None:
+        secrets = masking.values(root, env)
+    where = {"root": Path(root), "state": sessions.parent, "secret_values": frozenset(secrets)}
+    return {**handle, "session": name, **where}
 
 
-def _step(args, engine):
-    handle = live_handle(args.session, engine)
-    if database.is_query(args.keyword):
-        return database.query_step(engine, handle, args.keyword, args.args)
-    result = execute(engine, handle, args.keyword, args.args)
+def step(engine, handle, keyword, args):
+    """`roboscope step`: one keyword in the session behind the guard rails, its result
+    shortened to the budget; `(data, text)`, data["status"] PASS or FAIL."""
+    if database.is_query(keyword):
+        return database.query_step(engine, handle, keyword, args)
+    result = execute(engine, handle, keyword, args)
     if result["status"] == "PASS":
         out = result["output"]
         if out is None:
@@ -173,8 +235,8 @@ def _guarded(engine, handle, keyword, args, checked, assign=None):
             )
         return r["output"]
 
-    targets.check_step(keyword, checked, resolve)
-    connection = database.check_step(keyword, checked, resolve, handle)
+    targets.check_step(keyword, checked, resolve, handle["root"])
+    connection = database.check_step(keyword, checked, resolve, handle, handle["root"])
     result = engine.step(handle, keyword, args, assign)
     if connection and result["status"] == "PASS":
         _remember(handle, "databases", {**handle.get("databases", {}), **connection})
@@ -184,7 +246,7 @@ def _guarded(engine, handle, keyword, args, checked, assign=None):
 def _remember(handle, key, value):
     """Keep `value` in the session's record for as long as its engine lives."""
     handle[key] = value
-    path = STATE_DIR / f"{handle['session']}.json"
+    path = _path(handle["session"], handle["state"] / "sessions")
     path.write_text(json.dumps({**json.loads(path.read_text()), key: value}))
 
 
