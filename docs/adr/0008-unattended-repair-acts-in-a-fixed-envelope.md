@@ -15,4 +15,6 @@ We chose this because the alternative ways to act without a person each open a h
 
 ## Consequences
 
-A repair cannot install a package, change an environment or touch another repository, even when that would fix the test; it reports instead. Repair needs a target map. Losing the editor role switches a user's repairs off silently, so the switch shows who it acts as. Limits (tokens per repair, repairs per repository and day, no repair of a repair) are settings, the envelope is not.
+A repair cannot install a package, change an environment or touch another repository, even when that would fix the test; it reports instead. Repair needs a target map. When the enabling user loses the editor role or is deactivated, repairs for that repository are refused at the trigger and the refusal is audited, while the switch stays on, so the switch shows who it acts as. The envelope, the change check, and the rule that a repair's own run never starts another repair are fixed in code. Only the limits are settings: tokens per repair, minutes per repair, repairs per repository and day.
+
+The change check is static. It cannot see a keyword name that is assembled at run time and handed to a user keyword that already existed, so the envelope leans on the whole-run guard and on the pull request being read by a person.
