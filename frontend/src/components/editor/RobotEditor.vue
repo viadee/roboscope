@@ -56,6 +56,8 @@ const props = defineProps<{
   content: string
   filePath: string
   repoId?: number
+  /** #104 — viewer/runner on this repo: inputs disabled, code view not editable. */
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -364,6 +366,8 @@ function initCodeEditor() {
       syntaxHighlighting(robotHighlightStyle, { fallback: true }),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       new LanguageSupport(robotLanguage()),
+      EditorState.readOnly.of(!!props.readOnly),
+      EditorView.editable.of(!props.readOnly),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           const content = update.state.doc.toString()
@@ -383,6 +387,9 @@ function initCodeEditor() {
 
   codeEditorView.value = new EditorView({ state, parent: codeEditorContainer.value })
 }
+
+// Role can resolve after the code view exists (#104): rebuild with the new read-only state.
+watch(() => props.readOnly, () => { if (codeEditorView.value) initCodeEditor() })
 
 function destroyCodeEditor() {
   if (codeEditorView.value) { codeEditorView.value.destroy(); codeEditorView.value = null }
@@ -726,7 +733,8 @@ function cancelLibraryInstall(): void {
  * the install dialog asking whether to pip-install it.
  */
 async function onLibrariesChanged(addedLibrary?: string): Promise<void> {
-  if (props.repoId == null) return
+  // #104 — never offer a package install to a viewer/runner.
+  if (props.repoId == null || props.readOnly) return
   try {
     await _explorerStore.refreshKeywords(props.repoId)
   } catch {
@@ -1568,7 +1576,7 @@ watch(() => props.content, (newContent) => {
         <!-- Story HEAL-2: suite-level Self-Healing toggle. Only shown
              when the file has Browser keywords that can be healed. -->
         <button
-          v-if="healSuiteState !== 'hidden'"
+          v-if="healSuiteState !== 'hidden' && !readOnly"
           class="heal-toggle-btn"
           :class="{ 'heal-toggle-btn--on': healSuiteState === 'on' }"
           data-testid="suite-heal-toggle"
@@ -1594,6 +1602,7 @@ watch(() => props.content, (newContent) => {
 
     <!-- Visual Tab -->
     <div v-show="activeTab === 'visual'" ref="visualEditorRef" class="visual-editor">
+      <fieldset :disabled="readOnly" class="ro-fieldset">
 
       <!-- *** Settings *** -->
       <div class="editor-section section-settings">
@@ -2430,6 +2439,7 @@ watch(() => props.content, (newContent) => {
           </div>
         </div>
       </div>
+      </fieldset>
     </div>
 
     <!-- Flow Tab -->
@@ -2909,4 +2919,5 @@ watch(() => props.content, (newContent) => {
   color: #c0392b;
   font-size: 0.85rem;
 }
+.ro-fieldset { display: contents; }
 </style>
