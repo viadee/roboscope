@@ -160,7 +160,12 @@ def test_a_long_file_is_written_apart_and_shown_as_a_diff(client, standin, admin
         "lib.py",
         "tests/run.sh",
         "tests/.hidden.robot",
-        "targets.toml",  # the target map changes through its own form
+        # Read, never written: the target map, and Robot Framework's own options,
+        # which can load code (pythonpath, listeners).
+        "targets.toml",
+        "Targets.TOML",
+        "robot.toml",
+        "suites/pyproject.toml",
     ],
 )
 def test_file_tools_refuse_outside_git_folder_and_code(client, standin, admin_user, repo, path):
@@ -168,7 +173,7 @@ def test_file_tools_refuse_outside_git_folder_and_code(client, standin, admin_us
     cid = new_conversation(client, admin_user)
     out = results(turn(client, standin, admin_user, cid, write("w", repo, path, "x")))
     assert out["w"].startswith("Error:"), out
-    if path != "targets.toml":
+    if not path.lower().endswith(".toml"):
         out = results(
             turn(
                 client,
@@ -398,6 +403,36 @@ def test_git_accept_refuses_conflicting_local_changes(
     standin.replies = [[{"text": "ok"}]]
     _, events = approve(client, admin_user, cid, pending["id"])
     assert next(d for e, d in events if e == "action")["state"] == "executed"
+
+
+def test_git_refuses_an_ignored_file_and_a_working_copy_without_branch(
+    client, standin, admin_user, db_session, tmp_path
+):
+    repo = make_repo(db_session, admin_user, tmp_path / "shared", "git")
+    top = Path(repo.local_path)
+    (top / ".gitignore").write_text("results/\n")
+    Repo(top).index.add([".gitignore"])
+    Repo(top).index.commit("ignore results")
+    cid = new_conversation(client, admin_user)
+    out = results(
+        turn(
+            client,
+            standin,
+            admin_user,
+            cid,
+            write("i", repo, "results/x.robot", LOGIN),  # would never land
+            write("w", repo, "tests/new.robot", LOGIN),
+        )
+    )
+    assert out["i"].startswith("Error:") and "ignored" in out["i"]
+    pending = propose_accept(client, standin, admin_user, cid, repo)
+    Repo(top).git.checkout("--detach")
+    before = snapshot(repo)
+    standin.replies = [[{"text": "ok"}]]
+    _, events = approve(client, admin_user, cid, pending["id"])
+    done = next(d for e, d in events if e == "action")
+    assert done["state"] == "failed" and "no branch" in done["outcome"], done
+    assert snapshot(repo) == before
 
 
 # --- the security property of #89 ---------------------------------------------------

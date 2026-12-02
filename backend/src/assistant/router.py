@@ -15,6 +15,7 @@ from itertools import chain
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
+from git import GitCommandError
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
 
@@ -599,6 +600,8 @@ def _refused() -> Iterator[None]:
         raise HTTPException(status_code=404, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
+    except GitCommandError as e:  # e.g. the repository's folder was cloned again under it
+        raise HTTPException(status_code=409, detail=f"git failed: {e.stderr.strip()}") from None
 
 
 @workspaces.get(

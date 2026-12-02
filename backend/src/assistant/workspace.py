@@ -45,9 +45,11 @@ ALLOWED = (".robot", ".resource", ".toml", ".yaml", ".yml", ".json", ".csv", ".t
 MAX_CHARS = 200_000  # one file; far above what a pending action may carry
 LIST_LIMIT = 500
 DIFF_CHARS = 20_000  # of the diff, fed back to the model
-# The target map is a guard of runs and sessions: it changes through its own
-# form and endpoints, never as a side effect of the assistant's draft.
-MAP = "targets.toml"
+# Files the assistant reads but never writes: the target map guards runs and
+# sessions (it changes through its own form and endpoints); Robot Framework reads
+# its options from robot.toml and pyproject.toml, which can load code
+# (pythonpath, listeners, modifiers) past the run resolver's deny-list.
+UNWRITABLE = ("targets.toml", "robot.toml", "pyproject.toml")
 ACCEPT = "POST /workspaces/{conversation_id}/{repo_id}/accept"
 
 
@@ -213,27 +215,43 @@ def accept(db: Session, repo: Repository, conversation_id: int, user: User, expe
         raise ValueError("The workspace has no change to accept.")
     shared = Path(repo.local_path)
     if meta["kind"] == "git":
-        done = _accept_git(home, meta["base"], shared, conversation_id, user)
+        done = _accept_git(home, meta["base"], shared, conversation_id, user, expected)
     else:
         done = _accept_copy(home, shared)
     discard(db, conversation_id, repo.id)
     return done
 
 
-def _accept_git(home: Path, base: str, shared: Path, conversation_id: int, user: User) -> str:
+def _accept_git(
+    home: Path, base: str, shared: Path, conversation_id: int, user: User, expected: str
+) -> str:
     git = _git(shared)
     if git is None or git.head.commit.hexsha != base:
         raise ValueError(
             "The working copy has moved since the workspace was made from its commit "
             f"{base[:10]}. Nothing was changed."
         )
+    if git.head.is_detached:  # the merged commit would hang on no branch
+        raise ValueError("The working copy has no branch checked out. Nothing was changed.")
     work = Repo(home / "work")
     name = branch(conversation_id)
     who = {"GIT_AUTHOR_NAME": user.username, "GIT_AUTHOR_EMAIL": user.email}
     who |= {"GIT_COMMITTER_NAME": user.username, "GIT_COMMITTER_EMAIL": user.email}
-    with work.git.custom_environment(**who):
-        work.git.add("-A")
-        work.git.commit("-m", f"Accept the assistant's workspace of conversation {conversation_id}")
+    message = f"Accept the assistant's workspace of conversation {conversation_id}"
+    try:
+        with work.git.custom_environment(**who):
+            work.git.add("-A")
+            work.git.commit("-m", message)
+    except GitCommandError as e:  # a commit hook of the repository refused, say
+        raise ValueError(
+            f"Committing in the workspace failed: {(e.stderr or '').strip()[:500]} "
+            "Nothing was changed."
+        ) from None
+    # What was committed is what was approved: nothing wrote in between.
+    committed = work.git.diff("--no-color", "--no-ext-diff", base, "HEAD")
+    if digest(committed) != expected:
+        work.git.reset("--soft", base)
+        raise ValueError("The workspace changed while it was accepted. Nothing was changed.")
     try:
         # A fast-forward of an unmoved HEAD: git refuses, changing nothing, when
         # local changes or untracked files of the working copy would be overwritten.
@@ -244,8 +262,10 @@ def _accept_git(home: Path, base: str, shared: Path, conversation_id: int, user:
             f"The working copy has local changes the workspace's change would overwrite: "
             f"{(e.stderr or '').strip()[:500]} Nothing was changed."
         ) from None
-    where = "detached HEAD" if git.head.is_detached else git.active_branch.name
-    return f"Merged the branch {name} into {where} of the working copy. Nothing was pushed."
+    return (
+        f"Merged the branch {name} into {git.active_branch.name} of the working copy. "
+        "Nothing was pushed."
+    )
 
 
 def _accept_copy(home: Path, shared: Path) -> str:
@@ -257,6 +277,8 @@ def _accept_copy(home: Path, shared: Path) -> str:
             f"These files changed in the working copy since the workspace was made: "
             f"{', '.join(moved) or 'a folder is in the way'}. Nothing was changed."
         )
+    # ponytail: written file by file after the check; an I/O error midway leaves
+    # some written. A staging folder and renames if that ever matters.
     for rel, target in targets.items():
         new = _bytes(home / "work" / rel)
         if new is None:
@@ -344,8 +366,11 @@ def write_file(args: dict, ctx: ToolContext) -> str:
         raise ValueError(f"A file may hold at most {MAX_CHARS} characters.")
     work = _work(ctx, args)
     target = _path(work, rel)
-    if target == work.resolve() / MAP:
-        raise ValueError(f"The target map ({MAP}) is changed in its own form, not here.")
+    if target.name.lower() in UNWRITABLE:  # lower: one file on macOS and Windows
+        raise ValueError(f"{', '.join(UNWRITABLE)} are not written by the assistant.")
+    meta = _meta(work.parent)
+    if meta["kind"] == "git" and Repo(work).ignored(target.relative_to(work.resolve()).as_posix()):
+        raise ValueError(f"'{rel}' is ignored by git: it would never reach the working copy.")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8", newline="")
     # The stored call keeps a note instead of the text (the file holds it): the

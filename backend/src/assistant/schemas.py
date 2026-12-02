@@ -3,6 +3,7 @@
 import hashlib
 import json
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -150,7 +151,7 @@ class WorkspaceState(BaseModel):
     """A workspace's diff against its base, for the diff block."""
 
     repo_id: int
-    kind: str  # git (a worktree on `branch`) or copy (a plain folder)
+    kind: Literal["git", "copy"]  # a worktree on `branch`, or a copy of a plain folder
     branch: str | None
     diff: str
     digest: str  # SHA-256 of `diff`: what an accept must name
