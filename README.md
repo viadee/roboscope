@@ -28,7 +28,7 @@ Built by [viadee Unternehmensberatung AG](https://www.viadee.de).
 - **Report Analysis** — Parse `output.xml`, compare runs, view embedded HTML reports, export results as CSV/JSON/JUnit, delete single reports
 - **AI-Powered Analysis** — LLM-based failure root-cause analysis with fix suggestions (OpenAI, Anthropic, OpenRouter, Ollama)
 - **Statistics & KPIs** — Pass rate trends, flaky test detection, heatmaps, deep analysis (15 KPIs in 5 categories)
-- **AI Code Generation** — Generate `.robot` files from `.roboscope` YAML specs, reverse-engineer specs from `.robot` files
+- **Tests Built in the Chat** — The Assistant builds `.robot` tests with you in a conversation; `.roboscope` YAML specs stay editable and exchange with Xray
 - **CI/CD Integration** — API tokens for service accounts, outbound webhooks (6 events), git webhook triggers for automatic test runs
 - **Single Sign-On (SSO)** — OpenID Connect identity providers (Azure AD / Microsoft Entra ID, Google Workspace, GitHub, generic OIDC) with dry-run probe, group-to-team mapping and per-provider PDF/Markdown handoff document
 - **Audit & Compliance** — Full audit log with CSV export, retention enforcement, secrets encryption at rest
@@ -118,7 +118,7 @@ RoboScope/
 │   │   ├── environments/ # venv + packages
 │   │   ├── reports/  # output.xml parser + comparison
 │   │   ├── stats/    # KPIs + deep analysis
-│   │   ├── ai/       # LLM integration (generate, reverse, analyze)
+│   │   ├── ai/       # LLM integration (providers, failure analysis)
 │   │   ├── settings/ # App settings
 │   │   ├── webhooks/ # API tokens + webhooks
 │   │   └── audit/    # Audit log + retention
@@ -151,7 +151,7 @@ Swagger UI available at `http://localhost:8000/api/v1/docs`
 | `/api/v1/environments` | Virtual environments & packages |
 | `/api/v1/reports` | Report parsing & comparison |
 | `/api/v1/stats` | KPIs, trends, deep analysis |
-| `/api/v1/ai` | AI providers, code generation, failure analysis |
+| `/api/v1/ai` | AI providers, failure analysis, keyword knowledge, Xray bridge |
 | `/api/v1/webhooks` | API tokens, outbound webhooks, git triggers |
 | `/api/v1/audit` | Audit log, retention enforcement |
 | `/api/v1/settings` | Application settings (admin) |

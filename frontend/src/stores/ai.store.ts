@@ -2,20 +2,15 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import * as aiApi from '@/api/ai.api'
 import { extractErrorDetail } from '@/utils/errors'
-import type { AiJob, AiProvider, DriftResponse, ValidateSpecResponse } from '@/types/domain.types'
+import type { AiJob, AiProvider } from '@/types/domain.types'
 import type { AiProviderCreateRequest, AiProviderUpdateRequest } from '@/types/api.types'
 
 export const useAiStore = defineStore('ai', () => {
   const providers = ref<AiProvider[]>([])
-  const activeJob = ref<AiJob | null>(null)
   const analysisJob = ref<AiJob | null>(null)
-  const driftResults = ref<DriftResponse | null>(null)
-  const loading = ref(false)
-  const pollInterval = ref<ReturnType<typeof setInterval> | null>(null)
   const analysisPollInterval = ref<ReturnType<typeof setInterval> | null>(null)
 
   // rf-mcp state
-  const rfMcpAvailable = ref(false)
   const rfMcpUrl = ref('')
 
   // rf-mcp server management state
@@ -29,7 +24,6 @@ export const useAiStore = defineStore('ai', () => {
   const rfMcpInstalledVersion = ref<string | null>(null)
   const rfMcpPolling = ref<ReturnType<typeof setInterval> | null>(null)
 
-  const defaultProvider = computed(() => providers.value.find((p) => p.is_default) || null)
   const hasProviders = computed(() => providers.value.length > 0)
 
   // --- Providers ---
@@ -66,46 +60,6 @@ export const useAiStore = defineStore('ai', () => {
     providers.value = providers.value.filter((p) => p.id !== id)
   }
 
-  // --- Generation ---
-
-  async function generate(repoId: number, specPath: string, providerId?: number, force?: boolean) {
-    loading.value = true
-    try {
-      const job = await aiApi.generateRobot({
-        repository_id: repoId,
-        spec_path: specPath,
-        provider_id: providerId,
-        force,
-      })
-      activeJob.value = job
-      startPolling(job.id)
-      return job
-    } finally {
-      loading.value = false
-    }
-  }
-
-  async function reverse(repoId: number, robotPath: string, providerId?: number, outputPath?: string) {
-    loading.value = true
-    try {
-      const job = await aiApi.reverseRobot({
-        repository_id: repoId,
-        robot_path: robotPath,
-        provider_id: providerId,
-        output_path: outputPath,
-      })
-      activeJob.value = job
-      startPolling(job.id)
-      return job
-    } finally {
-      loading.value = false
-    }
-  }
-
-  async function acceptJob(jobId: number) {
-    return await aiApi.acceptJob(jobId)
-  }
-
   // --- Analysis ---
 
   async function analyzeFailures(
@@ -114,45 +68,18 @@ export const useAiStore = defineStore('ai', () => {
     language?: string,
     verbosity?: string,
   ) {
-    loading.value = true
-    try {
-      const job = await aiApi.analyzeFailures({
-        report_id: reportId,
-        provider_id: providerId,
-        language,
-        verbosity,
-      })
-      analysisJob.value = job
-      startAnalysisPolling(job.id)
-      return job
-    } finally {
-      loading.value = false
-    }
+    const job = await aiApi.analyzeFailures({
+      report_id: reportId,
+      provider_id: providerId,
+      language,
+      verbosity,
+    })
+    analysisJob.value = job
+    startAnalysisPolling(job.id)
+    return job
   }
 
   // --- Polling ---
-
-  function startPolling(jobId: number) {
-    stopPolling()
-    pollInterval.value = setInterval(async () => {
-      try {
-        const job = await aiApi.getJobStatus(jobId)
-        activeJob.value = job
-        if (job.status === 'completed' || job.status === 'failed') {
-          stopPolling()
-        }
-      } catch {
-        stopPolling()
-      }
-    }, 2000)
-  }
-
-  function stopPolling() {
-    if (pollInterval.value) {
-      clearInterval(pollInterval.value)
-      pollInterval.value = null
-    }
-  }
 
   function startAnalysisPolling(jobId: number) {
     stopAnalysisPolling()
@@ -193,29 +120,7 @@ export const useAiStore = defineStore('ai', () => {
     return await aiApi.applyPatch(repositoryId, filePath, unifiedDiff)
   }
 
-  // --- Validation & Drift ---
-
-  async function validateSpec(content: string): Promise<ValidateSpecResponse> {
-    return await aiApi.validateSpec(content)
-  }
-
-  async function fetchDrift(repoId: number) {
-    driftResults.value = await aiApi.checkDrift(repoId)
-    return driftResults.value
-  }
-
   // --- rf-mcp knowledge ---
-
-  async function fetchRfKnowledgeStatus() {
-    try {
-      const status = await aiApi.getRfKnowledgeStatus()
-      rfMcpAvailable.value = status.available
-      rfMcpUrl.value = status.url
-    } catch {
-      rfMcpAvailable.value = false
-      rfMcpUrl.value = ''
-    }
-  }
 
   async function searchKeywords(query: string) {
     return await aiApi.searchKeywords(query)
@@ -239,7 +144,6 @@ export const useAiStore = defineStore('ai', () => {
       rfMcpEnvName.value = status.environment_name
       rfMcpError.value = status.error_message
       rfMcpInstalledVersion.value = status.installed_version
-      rfMcpAvailable.value = status.running
     } catch {
       rfMcpStatus.value = 'stopped'
       rfMcpRunning.value = false
@@ -307,13 +211,8 @@ export const useAiStore = defineStore('ai', () => {
 
   return {
     providers,
-    activeJob,
     analysisJob,
-    driftResults,
-    loading,
-    defaultProvider,
     hasProviders,
-    rfMcpAvailable,
     rfMcpUrl,
     rfMcpStatus,
     rfMcpRunning,
@@ -327,19 +226,11 @@ export const useAiStore = defineStore('ai', () => {
     addProvider,
     editProvider,
     removeProvider,
-    generate,
-    reverse,
-    acceptJob,
     analyzeFailures,
-    startPolling,
-    stopPolling,
     startAnalysisPolling,
     stopAnalysisPolling,
     clearAnalysis,
     applyPatch,
-    validateSpec,
-    fetchDrift,
-    fetchRfKnowledgeStatus,
     fetchRfMcpStatus,
     setupRfMcpServer,
     stopRfMcpServer,

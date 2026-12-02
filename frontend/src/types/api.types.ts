@@ -97,20 +97,6 @@ export interface AiProviderUpdateRequest {
   assistant_opt_in?: boolean
 }
 
-export interface AiGenerateRequest {
-  repository_id: number
-  spec_path: string
-  provider_id?: number | null
-  force?: boolean
-}
-
-export interface AiReverseRequest {
-  repository_id: number
-  robot_path: string
-  provider_id?: number | null
-  output_path?: string | null
-}
-
 export interface AiAnalyzeRequest {
   report_id: number
   provider_id?: number | null
@@ -119,10 +105,6 @@ export interface AiAnalyzeRequest {
   language?: string | null
   /** Analysis length: concise | standard | detailed. */
   verbosity?: string | null
-}
-
-export interface AiValidateSpecRequest {
-  content: string
 }
 
 export interface RecordingCreateRequest {
