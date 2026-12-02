@@ -113,6 +113,20 @@ class DockerRunner(AbstractRunner):
                 error_message="Run cancelled before execution started",
                 duration_seconds=time.time() - start_time,
             )
+        # #106: the whole-run guard is a host file that the container cannot load, so a
+        # run whose directory holds a target map is refused rather than run unguarded.
+        if (Path(repo_path) / "targets.toml").is_file():
+            return RunResult(
+                success=False,
+                exit_code=-1,
+                output_dir=output_dir,
+                error_message=(
+                    "This repository has a target map (targets.toml), so its runs are "
+                    "guarded, and the Docker runner cannot load the guard. Use the "
+                    "subprocess runner."
+                ),
+                duration_seconds=time.time() - start_time,
+            )
         client = self._get_client()
 
         if listeners:

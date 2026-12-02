@@ -24,6 +24,9 @@ What it cannot see: an address that is not in the arguments (a link clicked on a
 page, a redirect, a keyword from a resource file that opens its own address), and a bare
 `name.domain` passed positionally (`Connect To Database  ...  db.prod  5432`), which looks
 like a CSS locator or a file name. Named arguments (`db_host=`, `url=`) and URLs are seen.
+
+`roboscope run` (and a server run in a directory with a target map) applies the same
+guard to every library keyword of the run (`roboscope.run_guard`).
 """
 
 import argparse
@@ -218,6 +221,8 @@ def check_step(keyword, args, resolve):
     for arg in args:
         if _VARIABLE.search(_CONSTANT.sub("", arg)) and "${{" not in arg:
             arg = resolve(arg) or arg
+        else:  # as the keyword receives it: `https://a\@b` reaches b
+            arg = unescape(arg)
         for address in _addresses(arg):
             try:
                 host = _host_port(address)[0]
@@ -225,6 +230,12 @@ def check_step(keyword, args, resolve):
                 host = address  # unreadable: matches no allowed address
             if host and not address_allowed(address, allowed):
                 raise Refused(FOREIGN.format(address=address, map=MAP))
+
+
+def unescape(arg):
+    from robot.utils import unescape
+
+    return unescape(arg)
 
 
 def check_variables(text):
