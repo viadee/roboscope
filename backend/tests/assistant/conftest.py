@@ -9,6 +9,7 @@ import functools
 import json
 import threading
 from contextlib import nullcontext
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
@@ -42,6 +43,19 @@ class StandinModel:
                 part()
             else:
                 yield part
+
+
+@pytest.fixture(autouse=True)
+def _lease_in_the_test_database(request):
+    """The lease opens a session of its own: the test's here. Not with
+    `monkeypatch`: an autouse fixture would set it up before the application
+    starts, and undo the tests' own patches only after it stopped."""
+    if "db_session" not in request.fixturenames:
+        yield
+        return
+    db = request.getfixturevalue("db_session")
+    with patch("src.assistant.lease.SessionLocal", lambda: nullcontext(db)):
+        yield
 
 
 @pytest.fixture

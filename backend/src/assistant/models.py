@@ -2,7 +2,17 @@
 
 from datetime import date
 
-from sqlalchemy import JSON, Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.database import Base, TimestampMixin
@@ -25,6 +35,11 @@ class Conversation(Base, TimestampMixin):
     # The interface language of the last message or approval: a turn continued
     # without a request (`operations`) answers in it.
     locale: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # The lease (`lease`): who runs a turn or an execution in it now, and when
+    # that holder last showed progress; and the user's request to stop it.
+    lease_holder: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    lease_renewed_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    stop_requested: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
 
 
 class Message(Base, TimestampMixin):

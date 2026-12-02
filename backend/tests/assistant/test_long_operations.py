@@ -374,6 +374,37 @@ def test_two_operations_ending_together_run_one_turn_at_a_time(
     ]
 
 
+def test_the_conversation_notification_reaches_only_its_owners_sockets(
+    client, standin, runner_user, admin_user, repo, db_session
+):
+    from src.auth.service import create_access_token
+
+    cid, action = started_run(client, standin, runner_user, repo)
+    db_session.commit()  # the socket's authentication ends its transaction
+    socket = "/ws/notifications?token={}"
+    with (
+        client.websocket_connect(
+            socket.format(create_access_token(admin_user.id, "admin"))
+        ) as other,
+        client.websocket_connect(
+            socket.format(create_access_token(runner_user.id, "runner"))
+        ) as own,
+    ):
+        for ws in (other, own):  # connected and listening
+            ws.send_text("ping")
+            assert ws.receive_text() == "pong"
+        standin.replies = [[{"text": "Passed."}]]
+
+        end_run(db_session, int(action["operation"][4:]))
+
+        note = {"type": "assistant_conversation", "conversation_id": cid}
+        assert own.receive_json() == {**note, "state": "working"}
+        assert own.receive_json() == {**note, "state": "idle"}
+        # Sent to the other user's socket first, had it been sent there at all.
+        other.send_text("ping")
+        assert other.receive_text() == "pong"
+
+
 def test_the_continued_turn_counts_against_the_budget_and_is_masked(
     client, standin, runner_user, repo, db_session
 ):

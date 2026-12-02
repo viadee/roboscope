@@ -23,6 +23,7 @@ from src.assistant import (
     actions,  # noqa: F401  (registers the action tools)
     approval,
     budget,
+    lease,
 )
 from src.assistant.loop import (
     SYSTEM_PROMPT,
@@ -31,7 +32,6 @@ from src.assistant.loop import (
     messages_of,
     run_turn,
     sse,
-    stop_requested,
 )
 from src.assistant.masking import mask_calls, masker
 from src.assistant.models import Conversation, Message, PendingAction, UsageDay
@@ -115,35 +115,33 @@ def _own_conversation(db: Session, user: User, conversation_id: int) -> Conversa
     return conv
 
 
-# Conversations with a running turn or execution, by the holder's token: one at
-# a time. Held until the holder frees it, however long a turn takes, never by a
-# clock: a stream frees it when it ends, or when its generator is collected
-# without having run (`_while_occupied`).
-# ponytail: in-process, like `stop_requested`; a shared store if the backend
-# ever runs more than one worker process. No clock: a holder that never ends
-# (a provider that keeps sending, a stream generator kept alive by a reference
-# cycle) holds its conversation until Stop or a restart; a heartbeat lease if
-# that is ever seen.
-_busy: dict[int, object] = {}
+# One turn or execution at a time per conversation: the lease stored in its row
+# (`lease`). A stream frees it when it ends, or when its generator is collected
+# without having run (`_while_occupied`); a holder that does neither loses it
+# after the lease's fixed time.
+# `_busy_lock` makes taking or deferring, and freeing with scheduling the
+# deferred, one step each in this process.
 _busy_lock = threading.Lock()
 # Continuations that found their conversation busy, by conversation: run again
 # when it is freed. They hold no thread while they wait (`occupy_or_defer`).
+# ponytail: in-process, like the task worker: the application is one process
+# (README). One deferred behind a holder that died waits for the next holder's end.
 _deferred: dict[int, list[tuple]] = {}
+# The lease this process took last, by conversation: a continuation defers
+# behind it without writing to the database.
+# ponytail: a holder here that never frees (hangs) keeps its continuations
+# deferred past the stored lease's expiry, until a request takes the lease over.
+_taken_here: dict[int, str] = {}
 
 
-def _running(conversation_id: int) -> bool:
-    return conversation_id in _busy
-
-
-def _take(conversation_id: int) -> object | None:
-    """The conversation's lease, or None while it is held. Call under `_busy_lock`."""
-    if conversation_id in _busy:
-        return None
-    token = _busy[conversation_id] = object()
+def _take(conversation_id: int) -> str | None:
+    """`lease.take`, remembered in `_taken_here`. Call under `_busy_lock`."""
+    if token := lease.take(conversation_id):
+        _taken_here[conversation_id] = token
     return token
 
 
-def _occupy(db: Session, conv: Conversation) -> object:
+def _occupy(db: Session, conv: Conversation) -> str:
     """409 while the conversation has a running turn or execution; otherwise
     hold it until `_free` with the token returned."""
     with _busy_lock:
@@ -157,32 +155,34 @@ def _occupy(db: Session, conv: Conversation) -> object:
     try:
         approval.recover(db, conv)  # nothing runs now: an action still executing was a crash's
     except BaseException:
+        db.rollback()  # no uncommitted write may block the lease's own session
         _free(conv.id, token)
         raise
     return token
 
 
-def _free(conversation_id: int, token: object) -> None:
+def _free(conversation_id: int, token: str) -> None:
     """Release the lease if `token` still holds it; continuations that waited
     for it are scheduled again."""
     from src.assistant import operations
 
     with _busy_lock:
-        if _busy.get(conversation_id) is not token:
+        if not lease.free(conversation_id, token):
             return
-        del _busy[conversation_id]
+        if _taken_here.get(conversation_id) == token:
+            del _taken_here[conversation_id]
         waiting = _deferred.pop(conversation_id, [])
     for args in waiting:
         operations.schedule(conversation_id, *args)
 
 
-def occupy_or_defer(conversation_id: int, *args) -> object | None:
+def occupy_or_defer(conversation_id: int, *args) -> str | None:
     """Hold the conversation for a continuation after a long operation
     (`operations`), or, while a turn runs in it, None: the continuation is kept
     with `args` and scheduled again when the turn frees it, so a waiting
     continuation holds no thread of the shared pool."""
     with _busy_lock:
-        token = _take(conversation_id)
+        token = None if conversation_id in _taken_here else _take(conversation_id)
         if token is None:
             _deferred.setdefault(conversation_id, []).append(args)
     return token
@@ -207,11 +207,14 @@ def _occupied(db: Session, conv: Conversation) -> Iterator[None]:
     token = _occupy(db, conv)
     try:
         yield
+    except BaseException:
+        db.rollback()  # no uncommitted write may block the lease's own session
+        raise
     finally:
         _free(conv.id, token)
 
 
-def _while_occupied(conversation_id: int, token: object, events: Iterator[str]) -> Iterator[str]:
+def _while_occupied(conversation_id: int, token: str, events: Iterator[str]) -> Iterator[str]:
     """The stream holding the lease: freed when it ends, or, if it never ran
     (the client left before), when the generator is collected."""
 
@@ -219,10 +222,10 @@ def _while_occupied(conversation_id: int, token: object, events: Iterator[str]) 
         try:
             yield from events
         finally:
-            _free(conversation_id, token)
+            free()  # once: not again when the generator is collected
 
     out = stream()
-    weakref.finalize(out, _free, conversation_id, token)
+    free = weakref.finalize(out, _free, conversation_id, token)
     return out
 
 
@@ -256,7 +259,8 @@ def get_conversation(
 ) -> ConversationResponse:
     conv = _own_conversation(db, user, conversation_id)
     with _busy_lock:  # held, not occupied: a message sent meanwhile waits, not 409
-        if not _running(conv.id):
+        working = lease.held(conv.id)
+        if not working:
             approval.recover(db, conv)  # what a crash left executing
     # Masked again on the way to the browser, like on the way to the model (#96).
     mask = masker(db)
@@ -279,7 +283,7 @@ def get_conversation(
                 )
                 for a in actions_of(db, conv.id)
             ],
-            "working": _running(conv.id),
+            "working": working,
         }
     )
 
@@ -336,9 +340,10 @@ def post_message(
         conv.updated_at = func.now()
         db.commit()
     except BaseException:
+        db.rollback()
         _free(conv.id, token)
         raise
-    turn = _turn(db, user, conv, provider, body.locale)
+    turn = _turn(db, user, conv, provider, body.locale, token)
     return _stream(_while_occupied(conv.id, token, turn))
 
 
@@ -375,12 +380,19 @@ def _stream(events: Iterator[str]) -> StreamingResponse:
 
 
 def _turn(
-    db: Session, user: User, conv: Conversation, provider: AiProvider, locale: str | None
+    db: Session,
+    user: User,
+    conv: Conversation,
+    provider: AiProvider,
+    locale: str | None,
+    token: str,
 ) -> Iterator[str]:
-    stop_requested.discard(conv.id)
+    """The turn of the lease holder `token`; it stops when the stored stop
+    request is set or the lease is lost (`lease.stopped`)."""
+    lease.clear_stop(conv.id, token)
     ctx = ToolContext(db=db, user=user, conversation=conv)
     try:
-        yield from run_turn(db, conv, provider, _system_prompt(locale), ctx)
+        yield from run_turn(db, conv, provider, _system_prompt(locale), ctx, token)
     except (RuntimeError, ValueError) as e:
         db.rollback()
         yield sse("error", {"detail": ctx.mask(str(e))})  # any chat user reads it
@@ -388,8 +400,11 @@ def _turn(
         db.rollback()
         logger.exception("Assistant turn failed in conversation %s", conv.id)
         yield sse("error", {"detail": "The assistant failed to answer."})
+    except BaseException:  # the client left: no uncommitted write may block the lease's
+        db.rollback()
+        raise
     finally:
-        stop_requested.discard(conv.id)
+        lease.clear_stop(conv.id, token)
 
 
 @router.post("/conversations/{conversation_id}/actions/{action_id}/approve")
@@ -397,7 +412,7 @@ def approve_action(
     conversation_id: int,
     action_id: int,
     request: Request,
-    body: DecisionIn | None = None,
+    body: DecisionIn,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
@@ -411,13 +426,12 @@ def approve_action(
     in-process call needs this request's event loop (`actions._request`).
     """
     conv = _own_conversation(db, user, conversation_id)
-    seen = body.digests if body else None
     return _decided(
         db,
         user,
         conv,
         body,
-        lambda: approval.approve(db, request, user, conv, action_id, seen),
+        lambda: approval.approve(db, request, user, conv, action_id, body.digests),
     )
 
 
@@ -426,24 +440,23 @@ def approve_plan(
     conversation_id: int,
     plan_id: int,
     request: Request,
-    body: DecisionIn | None = None,
+    body: DecisionIn,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
     """Approve a plan as a whole: its changing steps run in order; an
     irreversible step waits for its own approval. Streams like approving an action."""
     conv = _own_conversation(db, user, conversation_id)
-    seen = body.digests if body else None
     return _decided(
         db,
         user,
         conv,
         body,
-        lambda: approval.approve_plan(db, request, user, conv, plan_id, seen),
+        lambda: approval.approve_plan(db, request, user, conv, plan_id, body.digests),
     )
 
 
-def _decided(db, user, conv, body: DecisionIn | None, decide) -> StreamingResponse:
+def _decided(db, user, conv, body: DecisionIn, decide) -> StreamingResponse:
     token = _occupy(db, conv)
     try:
         shown, ran = decide()
@@ -469,10 +482,11 @@ def _decided(db, user, conv, body: DecisionIn | None, decide) -> StreamingRespon
                 tail = [sse("error", {"detail": e.detail})]
             else:
                 conv.provider_name = provider.name
-                conv.locale = body.locale if body else conv.locale
+                conv.locale = body.locale
                 db.commit()
-                tail = _turn(db, user, conv, provider, body.locale if body else None)
+                tail = _turn(db, user, conv, provider, body.locale, token)
     except BaseException:
+        db.rollback()
         _free(conv.id, token)
         raise
     return _stream(_while_occupied(conv.id, token, chain(head, tail)))
@@ -517,9 +531,10 @@ def edit_action(
 def stop_answer(
     conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> None:
-    """Stop the running answer at its next piece, or before its next tool call."""
+    """Stop the running answer at its next piece, or before its next tool call:
+    stored, so it reaches the turn whichever request runs it."""
     _own_conversation(db, user, conversation_id)
-    stop_requested.add(conversation_id)
+    lease.request_stop(conversation_id)
 
 
 @router.get("/usage", response_model=list[UsageRow])

@@ -246,12 +246,10 @@ def _already(db: Session, pending: PendingAction) -> HTTPException:
     return HTTPException(status_code=409, detail=f"The action is already {pending.state}.")
 
 
-def _unchanged(actions_: list[PendingAction], seen: dict[str, str] | None) -> None:
+def _unchanged(actions_: list[PendingAction], seen: dict[str, str]) -> None:
     """409 when the values of an action being approved differ from the ones the
-    user saw (`seen`: digests by action id; None: not checked). Edits and
+    user saw (`seen`: digests by action id; a missing one differs). Edits and
     approvals both hold the conversation's lease, so nothing changes after this."""
-    if seen is None:
-        return
     if any(seen.get(str(a.id)) != digest(a.values) for a in actions_):
         raise HTTPException(
             status_code=409,
@@ -266,7 +264,7 @@ def approve(
     user: User,
     conv: Conversation,
     action_id: int,
-    seen: dict[str, str] | None = None,
+    seen: dict[str, str],
 ) -> tuple[list[PendingAction], bool]:
     """Approve one pending action: a single one runs now; a step of a plan is
     accepted and the plan runs as far as it can. Returns the actions to show and
@@ -300,7 +298,7 @@ def approve_plan(
     user: User,
     conv: Conversation,
     plan_id: int,
-    seen: dict[str, str] | None = None,
+    seen: dict[str, str],
 ) -> tuple[list[PendingAction], bool]:
     """Accept every pending changing step of the plan, then run it as far as it
     can. An irreversible step stays pending: only approving it on its own runs it."""

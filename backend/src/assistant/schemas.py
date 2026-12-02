@@ -105,9 +105,9 @@ class DecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     locale: str | None = Field(None, max_length=10)  # the language of the continued answer
-    # The digest of each action the user saw and approves, by its id: a value
-    # changed meanwhile (another tab's edit) refuses the approval with 409.
-    digests: dict[str, str] | None = None
+    # The digest of each action the user saw and approves, by its id: required;
+    # a value changed meanwhile (another tab's edit) refuses the approval with 409.
+    digests: dict[str, str]
 
 
 class ActionEdit(BaseModel):
