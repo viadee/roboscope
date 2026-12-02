@@ -1,10 +1,10 @@
 """The target map (`targets.toml`), the facts command and the address guard rail.
 
 The target map is a TOML file in the test project's root (the directory `roboscope` runs
-in): one table per target with its technology, access approach, library, allowed
-addresses and the NAMES of the environment variables that hold its secrets. Python reads
-it with `tomllib`; `roboscope targets add` appends tables as text, so a human's comments
-and layout survive.
+in; the library functions take it as `root`): one table per target with its technology,
+access approach, library, allowed addresses and the NAMES of the environment variables
+that hold its secrets. Python reads it with `tomllib`; `roboscope targets add` appends
+tables as text, so a human's comments and layout survive.
 
 The guard (`check_step`) decides before a step runs whether it may touch a target:
 - A variable that is more than a plain name, a number or `${SPACE * n}`, with optional
@@ -41,7 +41,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-MAP = Path("targets.toml")
+MAP = Path("targets.toml")  # relative to the project root; messages name it like this
 PROBE_TIMEOUT = 3  # seconds per address
 HEADER = """\
 # Target map: the targets the agent may touch, one table per target. Edit freely.
@@ -108,10 +108,10 @@ class Refused(Exception):
     pass
 
 
-def load():
-    """The target map as a dict of targets, or None when there is none."""
+def load(root):
+    """The target map in `root` as a dict of targets, or None when there is none."""
     try:
-        text = MAP.read_text(encoding="utf-8")
+        text = (Path(root) / MAP).read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
     try:
@@ -151,18 +151,19 @@ def file_path(address):
     return Path(unquote(urlsplit(address).path))
 
 
-def secret_names():
+def secret_names(root):
     """Secret names declared in the target map. Called for every line of output."""
+    path = Path(root) / MAP
     try:
-        stat = MAP.stat()
+        stat = path.stat()
     except FileNotFoundError:
         return ()
-    return _secret_names(os.path.abspath(MAP), stat.st_mtime_ns, stat.st_size)
+    return _secret_names(os.path.abspath(path), stat.st_mtime_ns, stat.st_size)
 
 
 @functools.cache
 def _secret_names(path, mtime, size):  # the arguments only key the cache
-    names = (s for t in (load() or {}).values() for s in t.get("secrets", []))
+    names = (s for t in (load(Path(path).parent) or {}).values() for s in t.get("secrets", []))
     return tuple(dict.fromkeys(names))
 
 
@@ -186,9 +187,10 @@ def _normal(keyword):
     return keyword.removeprefix("builtin.")
 
 
-def check_step(keyword, args, resolve):
-    """Raise Refused unless the step may run. `resolve(arg)` returns the argument with its
-    variables resolved by the engine, or None when they cannot be resolved."""
+def check_step(keyword, args, resolve, root):
+    """Raise Refused unless the step may run against the target map in `root`.
+    `resolve(arg)` returns the argument with its variables resolved by the engine, or None
+    when they cannot be resolved."""
     for arg in args:
         check_variables(arg)
         # Browser's secret keywords (Fill Secret, ...) resolve a whole `$name` argument
@@ -206,7 +208,7 @@ def check_step(keyword, args, resolve):
     inline_python = any("${{" in arg for arg in args)  # runs inside any keyword
     if _normal(keyword) in _builtin_without_targets() and not inline_python:
         return
-    data = load()
+    data = load(root)
     if data is None:
         raise Refused(NO_MAP.format(map=MAP))
     if inline_python and _normal(keyword) not in _builtin_without_targets():
@@ -385,30 +387,46 @@ def _line(name, target):
 
 
 def _read(args):
-    data = load()
+    return read(Path())
+
+
+def _add(args):
+    return add(Path(), args.name, {k: getattr(args, k) for k in FIELDS if getattr(args, k)})
+
+
+def _facts(args):
+    return facts(Path())
+
+
+def read(root):
+    """The target map of `root` as `(data, text)`: data the targets, text one line each."""
+    data = load(root)
     if data is None:
         text = f"no target map ({MAP}). Agree targets with the user: roboscope targets add --help"
         return {}, text
     return data, "\n".join(_line(n, t) for n, t in data.items()) or f"{MAP} lists no targets"
 
 
-def _add(args):
-    data = load() or {}
-    if args.name in data:
-        raise MapError(f"{args.name} is already in {MAP}; edit the file to change it")
-    target = {k: getattr(args, k) for k in FIELDS if getattr(args, k)}
-    old = MAP.read_text(encoding="utf-8") if MAP.exists() else HEADER
+def add(root, name, target):
+    """Append target `name` (a dict of FIELDS) to the map in `root`; `(data, text)`."""
+    data = load(root) or {}
+    if name in data:
+        raise MapError(f"{name} is already in {MAP}; edit the file to change it")
+    path = Path(root) / MAP
+    old = path.read_text(encoding="utf-8") if path.exists() else HEADER
     table = "".join(f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in target.items())
-    text = f"{old.rstrip()}\n\n[{args.name}]\n{table}"
+    text = f"{old.rstrip()}\n\n[{name}]\n{table}"
     try:
         tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise MapError(f"cannot write this target as TOML: {e}") from None
-    MAP.write_text(text, encoding="utf-8")
-    return {args.name: target}, _line(args.name, target)
+    path.write_text(text, encoding="utf-8")
+    return {name: target}, _line(name, target)
 
 
-def _facts(args):
+def facts(root):
+    """Facts of this Python environment and the reachability of the addresses in the map
+    of `root`, as `(data, text)`."""
     import platform
     from importlib.metadata import distributions, version
 
@@ -421,10 +439,10 @@ def _facts(args):
             or "Framework :: Robot Framework :: Library" in classifiers
         ):
             libraries[name] = d.version
-    data = load() or {}
+    data = load(root) or {}
     probes = [(n, a) for n, t in data.items() for a in t.get("addresses", [])]
     with ThreadPoolExecutor(max_workers=8) as pool:
-        states = list(pool.map(_probe, [a for _, a in probes]))
+        states = list(pool.map(_probe, [a for _, a in probes], [root] * len(probes)))
     facts = {
         "os": f"{platform.platform(terse=True)} {platform.machine()}",
         "python": platform.python_version(),
@@ -441,9 +459,9 @@ def _facts(args):
     return facts, "\n".join(lines)
 
 
-def _probe(address):
+def _probe(address, root):
     if is_file(address):
-        return "file exists" if file_path(address).is_file() else "file missing"
+        return "file exists" if (Path(root) / file_path(address)).is_file() else "file missing"
     host, port = _host_port(address)
     if "*" in host:
         return "pattern, not probed"

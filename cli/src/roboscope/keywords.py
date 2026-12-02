@@ -68,17 +68,22 @@ def register(subparsers):
 
 def run(args):
     try:
-        library = _library if args.env is None else _team_library(_team_keywords(args.env))
+        by_library = None if args.env is None else _team_keywords(args.env)
     except server.ServerError as err:
         print(f"roboscope keywords: {err}", file=sys.stderr)
         return 2
-    sources = _sources(Path.cwd(), library)
+    found = sources(Path.cwd(), by_library)
     term = " ".join(args.term).strip()
     if args.doc:
-        return _doc(sources, args.doc, args.json)
-    if term:
-        return _search(sources, term, args.json)
-    return _overview(sources, args.json)
+        data, text = doc(found, args.doc)
+        code = 1 if "error" in data else 0
+    elif term:
+        data, text = search(found, term)
+        code = 0 if data["hits"] else 1
+    else:
+        (data, text), code = overview(found), 0
+    print(json.dumps(data) if args.json else text)
+    return code
 
 
 def _project_files(root):
@@ -114,8 +119,12 @@ def _library_imports(path):
                 yield "::".join([name, *args])
 
 
-def _sources(root, library):
-    """List of (label, keywords or None, error) in resolution order; `library` reads one spec."""
+def sources(root, by_library=None):
+    """The keyword sources of the project in `root`: list of (label, keywords or None,
+    error) in resolution order, for `overview`, `search` and `doc`. Libraries are read with
+    libdoc in this Python environment, or, given `by_library` (keywords by library name, as
+    a team environment's cached list), taken from there."""
+    library = _library if by_library is None else _team_library(by_library)
     from robot.errors import DataError
     from robot.libdocpkg import LibraryDocumentation
     from robot.libraries import STDLIBS
@@ -208,44 +217,45 @@ def _all_keywords(sources):
     return [kw for _, keywords, _ in sources for kw in keywords or []]
 
 
-def _overview(sources, as_json):
+def overview(sources):
+    """Each source with its keyword count, capped; `(data, text)`."""
     shown, rest = sources[:MAX_SOURCES], max(len(sources) - MAX_SOURCES, 0)
-    if as_json:
-        rows = [
-            {"source": label, "keywords": len(kws or []), "error": error}
-            for label, kws, error in shown
-        ]
-        print(json.dumps({"sources": rows, "more": rest}))
-        return 0
-    for label, keywords, error in shown:
-        print(f"{label}  not importable: {error}" if error else f"{label}  {len(keywords)}")
+    rows = [
+        {"source": label, "keywords": len(kws or []), "error": error} for label, kws, error in shown
+    ]
+    lines = [
+        f"{label}  not importable: {error}" if error else f"{label}  {len(keywords)}"
+        for label, keywords, error in shown
+    ]
     if rest:
-        print(f"... {rest} more")
-    return 0
+        lines.append(f"... {rest} more")
+    return {"sources": rows, "more": rest}, "\n".join(lines)
 
 
-def _search(sources, term, as_json):
+def search(sources, term):
+    """Keywords whose name contains every word of `term`, capped; `(data, text)`,
+    data["hits"] empty when none matches."""
     words = [_norm(word) for word in term.split()]
     hits = [kw for kw in _all_keywords(sources) if all(word in _norm(kw["name"]) for word in words)]
     shown, rest = hits[:MAX_HITS], max(len(hits) - MAX_HITS, 0)
-    if as_json:
-        rows = [{key: kw[key] for key in ("name", "source", "args")} for kw in shown]
-        print(json.dumps({"hits": rows, "more": rest}))
-        return 0 if hits else 1
+    data = {"hits": [{key: kw[key] for key in ("name", "source", "args")} for kw in shown]}
+    data["more"] = rest
     if not hits:
-        print(f"No keyword matches '{term}'. Run 'roboscope keywords' for the overview.")
-        return 1
+        return data, f"No keyword matches '{term}'. Run 'roboscope keywords' for the overview."
+    lines = []
     for kw in shown:
         # Long signatures are cut at the end so the source stays visible.
         room = max(MAX_LINE - len(kw["name"]) - len(kw["source"]) - 6, 3)
         args = kw["args"] if len(kw["args"]) <= room else kw["args"][: room - 3] + "..."
-        print(f"{kw['name']}  {args}  [{kw['source']}]")
+        lines.append(f"{kw['name']}  {args}  [{kw['source']}]")
     if rest:
-        print(f"... {rest} more, refine the term")
-    return 0
+        lines.append(f"... {rest} more, refine the term")
+    return data, "\n".join(lines)
 
 
-def _doc(sources, name, as_json):
+def doc(sources, name):
+    """Full documentation of keyword `name` (plain or qualified), capped; `(data, text)`,
+    data {"error"} when there is none."""
     wanted = _norm(name)
     matches = [
         kw
@@ -254,22 +264,13 @@ def _doc(sources, name, as_json):
     ]
     if not matches:
         message = f"No keyword named '{name}'."
-        if as_json:
-            print(json.dumps({"error": message}))
-        else:
-            print(f"{message} Search with 'roboscope keywords {name}'.")
-        return 1
+        return {"error": message}, f"{message} Search with 'roboscope keywords {name}'."
     kw, also_in = matches[0], [match["source"] for match in matches[1:]]
-    doc = kw["doc"]
-    if len(doc) > MAX_DOC:
-        doc = doc[:MAX_DOC] + f"\n... {len(kw['doc']) - MAX_DOC} more characters"
-    if as_json:
-        print(json.dumps({**kw, "doc": doc, "also_in": also_in}))
-        return 0
-    print(f"{kw['name']}  [{kw['source']}]")
-    print(f"Arguments: {kw['args'] or '(none)'}")
+    text = kw["doc"]
+    if len(text) > MAX_DOC:
+        text = text[:MAX_DOC] + f"\n... {len(kw['doc']) - MAX_DOC} more characters"
+    lines = [f"{kw['name']}  [{kw['source']}]", f"Arguments: {kw['args'] or '(none)'}"]
     if also_in:
-        print(f"Also in: {', '.join(also_in)} (in resolution order)")
-    print()
-    print(doc or "(no documentation)")
-    return 0
+        lines.append(f"Also in: {', '.join(also_in)} (in resolution order)")
+    lines += ["", text or "(no documentation)"]
+    return {**kw, "doc": text, "also_in": also_in}, "\n".join(lines)

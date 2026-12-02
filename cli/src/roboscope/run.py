@@ -11,6 +11,7 @@ flags and audit, waits for it and prints the same result. Local changes reach th
 server only through Git: the server runs the pushed branch, nothing is uploaded.
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -22,7 +23,7 @@ from robot.errors import DataError
 from roboscope import failure_digest, server
 from roboscope.run_resolver import AdvancedArgError, build_robot_argv, resolve_run_spec
 
-OUTPUT_DIR = Path(".roboscope") / "run"
+OUTPUT_DIR = Path(".roboscope") / "run"  # the CLI's, below its directory (`local`'s default)
 ERROR_LINES = 5
 POLL_SECONDS = 2
 FINISHED = {"passed", "failed", "error", "cancelled", "timeout"}  # server run statuses
@@ -74,6 +75,10 @@ def register(subparsers):
     p.set_defaults(func=_run)
 
 
+class RunError(Exception):
+    """A one-line reason (or a reason and robot's first error lines) a run did not happen."""
+
+
 def _run(args):
     path = Path(args.path)
     if not path.exists():
@@ -85,34 +90,69 @@ def _run(args):
         print("roboscope run: --repo and --env need --branch (server mode)", file=sys.stderr)
         return 2
     try:
-        spec = resolve_run_spec(
-            target_path=str(path.resolve()),  # absolute: never read as a robot option
-            tags_include=args.include,
-            tags_exclude=args.exclude,
+        digest = local(
+            args.path,
+            root=Path(),
+            env=os.environ,
+            include=args.include,
+            exclude=args.exclude,
             variables=_variables(args),
             dry_run=args.dryrun,
-            guarded=not args.dryrun,  # a dry run executes no keyword
         )
-    except AdvancedArgError as err:
+    except RunError as err:
         print(f"roboscope run: {err}", file=sys.stderr)
         return 2
-    output = OUTPUT_DIR / "output.xml"
-    shutil.rmtree(OUTPUT_DIR, ignore_errors=True)  # nothing stale may pass for this run
-    OUTPUT_DIR.mkdir(parents=True)
+    return _report(digest, args, f"output: {digest['output']}")
+
+
+def local(
+    path,
+    *,
+    root,
+    env,
+    python=sys.executable,
+    state=None,
+    include=None,
+    exclude=None,
+    variables=None,
+    dry_run=False,
+):
+    """Run (or with `dry_run`, dry-run) the tests at `path`, relative to the project in
+    `root`, and return the failure digest (`failure_digest.build`) with "output", the path
+    of output.xml. robot runs on the interpreter `python` in `root`, with the environment
+    mapping `env` (its whole environment: build it from `os.environ`, for PATH and the
+    INSECURE_TLS seam's variables); a run, not a dry run, under the whole-run guard (`run_guard`) and the
+    target map in `root`. The output goes to `<state>/run` (default `root/.roboscope`),
+    replacing the last run's. Raises RunError when robot did not run."""
+    try:
+        spec = resolve_run_spec(
+            target_path=str((Path(root) / path).resolve()),  # absolute: never a robot option
+            tags_include=include,
+            tags_exclude=exclude,
+            variables=variables or {},
+            dry_run=dry_run,
+            guarded=not dry_run,  # a dry run executes no keyword
+        )
+    except AdvancedArgError as err:
+        raise RunError(str(err)) from None
+    out_dir = (Path(root) / ".roboscope" if state is None else Path(state)) / "run"
+    output = out_dir / "output.xml"
+    shutil.rmtree(out_dir, ignore_errors=True)  # nothing stale may pass for this run
+    out_dir.mkdir(parents=True)
     # output.xml and log.html hold resolved secrets: all of .roboscope/ stays out of git.
-    (OUTPUT_DIR.parent / ".gitignore").write_text("*\n")
-    argv = build_robot_argv(spec, python=sys.executable, output_dir=str(OUTPUT_DIR))
+    (out_dir.parent / ".gitignore").write_text("*\n")
+    # Absolute, as robot runs in `root`.
+    argv = build_robot_argv(spec, python=python, output_dir=os.path.abspath(out_dir))
     # Captured, never inherited: robot's console output would bypass the secret mask.
-    done = subprocess.run(argv, capture_output=True, text=True, check=False)
+    done = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=root, env=env)
     try:
         digest = failure_digest.build(output)
     except (DataError, OSError):
         lines = (done.stderr or done.stdout).strip().splitlines()
         errors = [line for line in lines if not line.startswith("Try --help")][:ERROR_LINES]
-        print("roboscope run: robot did not run:", *errors, sep="\n    ", file=sys.stderr)
-        return 2
+        raise RunError("\n    ".join(["robot did not run:", *errors])) from None
     digest["output"] = str(output)
-    return _report(digest, args, f"output: {output}")
+    return digest
 
 
 def _variables(args):

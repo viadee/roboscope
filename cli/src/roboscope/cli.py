@@ -3,13 +3,14 @@
 import argparse
 import sys
 from importlib.metadata import version
+from pathlib import Path
 
 from roboscope import failure_digest, keywords, masking, observe, run, session, skill, targets
 
 
 def main(argv=None):
     try:
-        targets.load()  # the mask reads secret names from the target map: it must be sound
+        targets.load(Path())  # the mask reads secret names from the target map: it must be sound
     except targets.MapError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

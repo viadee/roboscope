@@ -69,6 +69,7 @@ class _Refusal(ArgumentSpec):
         raise ExecutionFailed(self.message, syntax=True, exit=True)
 
 
+_ROOT = "."  # the map is the run directory's: the harness starts robot there (`run.local`)
 _handle = {"databases": {}}  # connections made in this run, as a session remembers them
 _connecting = {}
 # Before 7.0 there is no start_library_keyword: such a run would pass unguarded.
@@ -96,8 +97,8 @@ def start_library_keyword(data, implementation, result):
         args += [f"{k}={v}" for k, v in (data.named_args or {}).items()]
         if implementation.embedded:  # arguments inside the keyword's name
             args.append(data.name)
-        targets.check_step(name, args, _resolve)
-        connection = database.check_step(name, args, _resolve, _handle)
+        targets.check_step(name, args, _resolve, _ROOT)
+        connection = database.check_step(name, args, _resolve, _handle, _ROOT)
         if connection:
             _connecting[id(result)] = connection
     except Exception as e:  # noqa: BLE001 - anything undecided is a refusal
