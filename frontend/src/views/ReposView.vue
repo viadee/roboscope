@@ -10,6 +10,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
+import TargetMapDialog from '@/components/repos/TargetMapDialog.vue'
 import { formatTimeAgo } from '@/utils/formatDate'
 import { checkLibraries } from '@/api/explorer.api'
 import { buildDockerImage, installPackage } from '@/api/environments.api'
@@ -54,6 +55,9 @@ const libCheckInstallingAll = ref(false)
 const libCheckRebuilding = ref(false)
 const settingUpDefaultEnv = ref(false)
 const showLibCheckEnvPrompt = ref(false)
+
+// Target map (#111): the repository whose map is open, else null
+const targetMapRepoId = ref<number | null>(null)
 
 // Member management state
 const showMembersDialog = ref(false)
@@ -701,6 +705,13 @@ async function removeMember(member: ProjectMember) {
             {{ t('repos.libraryCheck.title') }}
           </BaseButton>
           <BaseButton
+            variant="secondary" size="sm"
+            data-testid="target-map-open"
+            @click="targetMapRepoId = repo.id"
+          >
+            {{ t('repos.targetMap.button') }}
+          </BaseButton>
+          <BaseButton
             v-if="auth.hasMinRole('editor')"
             variant="secondary" size="sm"
             @click="openMembersDialog(repo.id, repo.name)"
@@ -745,6 +756,14 @@ async function removeMember(member: ProjectMember) {
         {{ t('repos.addFirst') }}
       </BaseButton>
     </div>
+
+    <TargetMapDialog
+      v-if="targetMapRepoId !== null"
+      :model-value="true"
+      :repo-id="targetMapRepoId"
+      :can-edit="auth.hasMinRole('editor')"
+      @update:model-value="targetMapRepoId = null"
+    />
 
     <!-- Add Dialog -->
     <BaseModal v-model="showAddDialog" :title="t('repos.addDialog.title')">
