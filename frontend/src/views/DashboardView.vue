@@ -8,7 +8,7 @@
  * destinations (Repos, Explorer, Runs, Stats, …) so a fresh user can
  * navigate the whole product without scanning the sidebar.
  */
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store'
@@ -20,8 +20,24 @@ import { useAssistant } from '@/composables/useAssistant'
 const router = useRouter()
 const auth = useAuthStore()
 const { t } = useI18n()
-const { available: assistantAvailable, noProvider, init: initAssistant } = useAssistant()
+const {
+  available: assistantAvailable,
+  noProvider,
+  init: initAssistant,
+  current,
+  busy,
+  startNew,
+} = useAssistant()
 onMounted(initAssistant)
+// The start page begins a new conversation (an answer still streaming keeps its
+// own), and opens the conversation's page once the first message created it.
+if (!busy.value) startNew()
+watch(
+  () => current.value?.id,
+  (id, before) => {
+    if (id && !before) router.push({ name: 'assistant-conversation', params: { id } })
+  },
+)
 
 interface DashboardCard {
   title: string

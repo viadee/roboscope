@@ -54,8 +54,10 @@ test.beforeEach(async ({ page }) => {
 const prompt = (page: Page) => page.locator('#assistant-input');
 const log = (page: Page) => page.getByTestId('assistant-chat').getByRole('log');
 
+/** From the start page's recent list onto the conversation's own page (#103). */
 async function openConversation(page: Page, id: number) {
   await page.getByTestId(`conversation-open-${id}`).click();
+  await expect(page).toHaveURL(new RegExp(`/assistant/${id}$`));
   await expect(log(page)).toBeVisible();
 }
 
@@ -114,7 +116,11 @@ test('a reading question ends in an answer with a linked building block', async 
   await prompt(page).fill(`Tell me about project ${repo.id}`);
   await page.getByRole('button', { name: 'Send' }).click();
 
+  // The first message opens the conversation's own page; the answer streams there.
+  await expect(page).toHaveURL(/\/assistant\/\d+$/);
+  await expect(page.getByTestId('assistant-tiles')).toHaveCount(0);
   await expect(log(page)).toContainText(`${repo.name} is a local folder.`);
+  await expect(page.locator('h1')).toHaveText(`Tell me about project ${repo.id}`);
   const block = log(page).getByTestId('assistant-block-repo');
   await expect(block).toContainText('Local folder');
   await block.getByRole('link', { name: repo.name }).click();
@@ -182,8 +188,21 @@ test('pending actions survive a reload and can still be approved and declined', 
     /Waiting for your approval/,
   ]);
 
+  // The page has the window's height, not a fixed box.
+  const view = page.viewportSize()!;
+  const chatBox = (await page.getByTestId('assistant-chat').boundingBox())!;
+  expect(chatBox.y + chatBox.height).toBeGreaterThan(view.height - 40);
+  expect(await log(page).evaluate((el) => getComputedStyle(el).maxHeight)).toBe('none');
+
+  // Reload, back and forward keep the conversation: its id is in the address.
   await page.reload();
-  await openConversation(page, twoPending);
+  await expect(page).toHaveURL(new RegExp(`/assistant/${twoPending}$`));
+  await expect(page.locator('h1')).toHaveText('Create two test files');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(log(page)).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL(new RegExp(`/assistant/${twoPending}$`));
   const cards = page.getByTestId('assistant-action');
   await expect(cards).toHaveCount(2);
 

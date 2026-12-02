@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { h } from 'vue'
 import { createI18n } from 'vue-i18n'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import en from '@/i18n/locales/en'
 
 const { getFeatures, api } = vi.hoisted(() => ({
@@ -18,19 +20,30 @@ const { getFeatures, api } = vi.hoisted(() => ({
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
 vi.mock('@/api/assistant.api', () => api)
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 import DashboardView from '@/views/DashboardView.vue'
+import AssistantConversationView from '@/views/AssistantConversationView.vue'
 import { useAssistant } from '@/composables/useAssistant'
 import { useAuthStore } from '@/stores/auth.store'
 
-async function mountDashboard() {
-  const w = mount(DashboardView, {
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })] },
+/** The app at `path`, with the start page and the conversation page routed. */
+async function mountAt(path: string) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/dashboard', component: DashboardView },
+      { path: '/assistant/:id(\\d+)', name: 'assistant-conversation', component: AssistantConversationView },
+      { path: '/:rest(.*)*', component: { render: () => null } },
+    ],
+  })
+  await router.push(path)
+  const w = mount({ render: () => h(RouterView) }, {
+    global: { plugins: [router, createI18n({ legacy: false, locale: 'en', messages: { en } })] },
   })
   await flushPromises()
-  return w
+  return Object.assign(w, { router })
 }
+const mountDashboard = () => mountAt('/dashboard')
 
 describe('start page with the assistant', () => {
   beforeEach(() => {
@@ -92,7 +105,8 @@ describe('start page with the assistant', () => {
     expect(api.streamMessage).not.toHaveBeenCalled()
   })
 
-  it('opens a recent conversation on click', async () => {
+  it('opens a recent conversation on its own page', async () => {
+    useAssistant().reset()
     api.listConversations.mockResolvedValue([{ id: 3, title: 'Earlier' }])
     api.getConversation.mockResolvedValue({
       id: 3,
@@ -102,8 +116,11 @@ describe('start page with the assistant', () => {
     const w = await mountDashboard()
     await w.find('[data-testid="conversation-open-3"]').trigger('click')
     await flushPromises()
+    expect(w.router.currentRoute.value.fullPath).toBe('/assistant/3')
     expect(api.getConversation).toHaveBeenCalledWith(3)
-    expect(w.find('[data-testid="assistant-chat"]').text()).toContain('Why did it fail?')
+    expect(w.find('h1').text()).toBe('Earlier')
+    expect(w.find('[role="log"]').text()).toContain('Why did it fail?')
+    expect(w.find('[data-testid="assistant-tiles"]').exists()).toBe(false)
   })
 
   it('renames a conversation by keyboard', async () => {
@@ -152,9 +169,7 @@ describe('the assistant chat during and after a turn', () => {
         { id: 4, role: 'assistant', content: 'Found it.' },
       ],
     })
-    const w = await mountDashboard()
-    await w.find('[data-testid="conversation-open-3"]').trigger('click')
-    await flushPromises()
+    const w = await mountAt('/assistant/3')
     const chat = w.find('[data-testid="assistant-chat"]').text()
     expect(chat).toContain('Used tool: echo')
     expect(chat).toContain('Found it.')
@@ -172,10 +187,78 @@ describe('the assistant chat during and after a turn', () => {
     await w.find('#assistant-input').setValue('A long question')
     await w.find('form.assistant__prompt').trigger('submit')
     await flushPromises()
+    expect(w.router.currentRoute.value.fullPath).toBe('/assistant/7')
 
     const stop = w.find('form.assistant__prompt button')
     expect(stop.text()).toBe('Stop')
     await stop.trigger('click')
     expect(api.stopAnswer).toHaveBeenCalledWith(7)
+  })
+
+  it('sending from the start page lands on the conversation page, where the answer streams', async () => {
+    api.createConversation.mockResolvedValue({ id: 7, title: '' })
+    let finish = () => {}
+    api.streamMessage.mockImplementation(
+      (_id: number, _c: string, h: { onOpen: () => void; onDelta: (t: string) => void; onDone: (d: object) => void }) => {
+        h.onOpen()
+        h.onDelta('Hello')
+        return new Promise<void>((resolve) => (finish = () => (h.onDone({ tokens_used: 3 }), resolve())))
+      },
+    )
+    const w = await mountDashboard()
+    await w.find('#assistant-input').setValue('Hi there')
+    await w.find('form.assistant__prompt').trigger('submit')
+    await flushPromises()
+    expect(w.router.currentRoute.value.fullPath).toBe('/assistant/7')
+    expect(w.find('[data-testid="assistant-tiles"]').exists()).toBe(false)
+    // The page did not reload the conversation mid-stream: the answer streams on.
+    expect(api.getConversation).not.toHaveBeenCalled()
+    expect(w.find('[role="log"]').text()).toContain('Hi there')
+    expect(w.find('[role="log"]').text()).toContain('Hello')
+
+    api.getConversation.mockResolvedValue({
+      id: 7,
+      title: 'Hi there',
+      messages: [
+        { id: 1, role: 'user', content: 'Hi there' },
+        { id: 2, role: 'assistant', content: 'Hello' },
+      ],
+    })
+    finish()
+    await flushPromises()
+    expect(w.find('h1').text()).toBe('Hi there')
+  })
+
+  it('a reload of the conversation page shows the stored conversation', async () => {
+    api.getConversation.mockResolvedValue({
+      id: 3,
+      title: 'Earlier',
+      messages: [{ id: 1, role: 'user', content: 'Why did it fail?' }],
+    })
+    const w = await mountAt('/assistant/3')
+    expect(api.getConversation).toHaveBeenCalledWith(3)
+    expect(w.find('h1').text()).toBe('Earlier')
+    expect(w.find('[role="log"]').text()).toContain('Why did it fail?')
+  })
+
+  it('back on the start page shows the prompt, not the conversation', async () => {
+    api.getConversation.mockResolvedValue({
+      id: 3,
+      title: 'Earlier',
+      messages: [{ id: 1, role: 'user', content: 'Why did it fail?' }],
+    })
+    const w = await mountAt('/assistant/3')
+    await w.router.push('/dashboard')
+    await flushPromises()
+    expect(w.find('[role="log"]').exists()).toBe(false)
+    expect(w.find('#assistant-input').exists()).toBe(true)
+    expect(w.find('[data-testid="assistant-tiles"]').exists()).toBe(true)
+  })
+
+  it('a conversation that is gone says so and links to the start page', async () => {
+    api.getConversation.mockRejectedValue(new Error('404'))
+    const w = await mountAt('/assistant/99')
+    expect(w.find('[data-testid="assistant-missing"]').text()).toContain('This conversation does not exist')
+    expect(w.find('[data-testid="assistant-missing"] a').attributes('href')).toBe('/dashboard')
   })
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * The assistant's prompt on the start page: the open conversation and the
- * prompt. Tiles and recent conversations are in AssistantStart.
+ * The assistant's prompt; with `page`, the open conversation above it, at the
+ * height of the window (#103). Tiles and recent conversations are in AssistantStart.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -13,6 +13,7 @@ import AssistantPendingAction from './AssistantPendingAction.vue'
 import AssistantPlan from './AssistantPlan.vue'
 import { blocksOf, viewsOf } from './blocks'
 
+defineProps<{ page?: boolean }>()
 const { t } = useI18n()
 const {
   current,
@@ -89,9 +90,14 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <section class="assistant" :aria-label="t('assistant.title')" data-testid="assistant-chat">
+  <section
+    class="assistant"
+    :class="{ 'assistant--page': page }"
+    :aria-label="t('assistant.title')"
+    data-testid="assistant-chat"
+  >
     <div
-      v-if="current?.messages.length"
+      v-if="page && current?.messages.length"
       ref="log"
       class="assistant__log"
       role="log"
@@ -196,11 +202,20 @@ function onKeydown(e: KeyboardEvent) {
   border-radius: 12px;
   background: var(--color-bg-card, #fff);
 }
+/* The conversation page: the log takes what the window leaves, the prompt stays below. */
+.assistant--page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+}
 .assistant__log {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 420px;
   overflow-y: auto;
   margin-bottom: 12px;
 }
