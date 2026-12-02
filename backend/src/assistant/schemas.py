@@ -3,6 +3,7 @@
 import hashlib
 import json
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -144,3 +145,19 @@ class UsageRow(BaseModel):
     tokens_total: int
     estimated: bool  # some of the tokens were estimated, the provider reported none
     conversations: int
+
+
+class WorkspaceState(BaseModel):
+    """A workspace's diff against its base, for the diff block."""
+
+    repo_id: int
+    kind: Literal["git", "copy"]  # a worktree on `branch`, or a copy of a plain folder
+    branch: str | None
+    diff: str
+    digest: str  # SHA-256 of `diff`: what an accept must name
+
+
+class WorkspaceAccept(BaseModel):
+    diff_sha256: str = Field(
+        ..., title="Diff (SHA-256)", description="The digest of the diff being accepted"
+    )

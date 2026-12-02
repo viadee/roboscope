@@ -8,7 +8,9 @@ import { createI18n } from 'vue-i18n'
 import en from '@/i18n/locales/en'
 import type { AssistantMessage } from '@/api/assistant.api'
 
-const { getRun, getRunFailures, getRepo, getEnvironment } = vi.hoisted(() => ({
+const { getRun, getRunFailures, getRepo, getEnvironment, getWorkspace, discardWorkspace } = vi.hoisted(() => ({
+  getWorkspace: vi.fn(),
+  discardWorkspace: vi.fn(),
   getRun: vi.fn(),
   getRunFailures: vi.fn(),
   getRepo: vi.fn(),
@@ -17,7 +19,7 @@ const { getRun, getRunFailures, getRepo, getEnvironment } = vi.hoisted(() => ({
 vi.mock('@/api/execution.api', () => ({ getRun, getRunFailures }))
 vi.mock('@/api/repos.api', () => ({ getRepo }))
 vi.mock('@/api/environments.api', () => ({ getEnvironment }))
-vi.mock('@/api/assistant.api', () => ({}))
+vi.mock('@/api/assistant.api', () => ({ getWorkspace, discardWorkspace }))
 vi.mock('@/api/governance.api', () => ({}))
 vi.mock('@/api/ai.api', () => ({}))
 
@@ -191,6 +193,53 @@ describe('building blocks in the conversation', () => {
     getRunFailures.mockRejectedValue(httpError(422))
     const w = await show(called('GET /runs/{run_id}', { run_id: 7 }))
     expect(w.find('[data-testid="assistant-block-run"]').text()).toContain('Failure digest: could not be loaded')
+  })
+})
+
+describe('the workspace diff block (#112)', () => {
+  const DIFF = '--- a/tests/login.robot\n+++ b/tests/login.robot\n@@ -1 +1 @@\n-old\n+new <b>x</b>'
+  function used(tool: string, args: Record<string, unknown>, result = 'Wrote it'): AssistantMessage[] {
+    const id = `w-${nextId}`
+    return [
+      { id: nextId++, role: 'assistant', content: '', tool_calls: [{ id, name: tool, arguments: args }] },
+      { id: nextId++, role: 'tool', content: result, tool_call_id: id },
+    ]
+  }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(localStorage.getItem).mockReturnValue('tok')
+  })
+
+  it('a write or a diff of the workspace shows its diff, loaded fresh, once per answer', async () => {
+    getWorkspace.mockResolvedValue({ repo_id: 3, kind: 'git', branch: 'assistant/c1', diff: DIFF, digest: 'd1' })
+    const w = await show([
+      ...used('write_workspace_file', { repo_id: 3, path: 'tests/login.robot', content: '[note]' }),
+      ...used('show_workspace_diff', { repo_id: 3 }, DIFF),
+      ...used('read_workspace_file', { repo_id: 4, path: 'x.robot' }),
+      ...used('write_workspace_file', { repo_id: 5, path: 'x.py' }, 'Error: no program code'),
+    ])
+    const blocks = w.findAll('[data-testid="assistant-block-workspace"]')
+    expect(blocks).toHaveLength(1)
+    expect(getWorkspace).toHaveBeenCalledWith(1, 3)
+    expect(blocks[0].text()).toContain('assistant/c1')
+    expect(blocks[0].find('.block__diff-add').text()).toBe('+new <b>x</b>') // text, never HTML
+    expect(blocks[0].find('.block__diff-del').text()).toBe('-old')
+  })
+
+  it('the user discards the workspace from its block', async () => {
+    getWorkspace.mockResolvedValue({ repo_id: 3, kind: 'copy', branch: null, diff: DIFF, digest: 'd1' })
+    discardWorkspace.mockResolvedValue(undefined)
+    const w = await show(used('write_workspace_file', { repo_id: 3, path: 'a.robot' }))
+    await w.find('[data-testid="assistant-workspace-discard"]').trigger('click')
+    await flushPromises()
+    expect(discardWorkspace).toHaveBeenCalledWith(1, 3)
+    expect(w.find('[data-testid="assistant-block-workspace"]').text()).toContain('no longer exists')
+  })
+
+  it('an accepted or discarded workspace says so', async () => {
+    getWorkspace.mockRejectedValue(httpError(404))
+    const w = await show(used('show_workspace_diff', { repo_id: 3 }, DIFF))
+    expect(w.find('[data-testid="assistant-block-workspace"]').text()).toContain('no longer exists')
   })
 })
 

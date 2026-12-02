@@ -145,6 +145,7 @@ function onKeydown(e: KeyboardEvent) {
             v-for="b in blocks[i]"
             :key="`${b.kind}-${b.id}`"
             :block="b"
+            :conversation-id="current.id"
           />
           <RouterLink
             v-for="route in views[i]"

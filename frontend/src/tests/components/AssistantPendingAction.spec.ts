@@ -11,6 +11,8 @@ vi.mock('@/api/repos.api', () => ({ getRepo }))
 vi.mock('@/api/environments.api', () => ({ getEnvironment: vi.fn().mockRejectedValue(new Error('403')) }))
 const { getRun } = vi.hoisted(() => ({ getRun: vi.fn() }))
 vi.mock('@/api/execution.api', () => ({ getRun, getRunFailures: vi.fn().mockRejectedValue(new Error('404')) }))
+const { getWorkspace } = vi.hoisted(() => ({ getWorkspace: vi.fn() }))
+vi.mock('@/api/assistant.api', () => ({ getWorkspace, discardWorkspace: vi.fn() }))
 
 const pending: PendingAction = {
   id: 4,
@@ -260,5 +262,30 @@ describe('AssistantPendingAction for any action of the application (#100)', () =
     expect(w.findAll('textarea')).toHaveLength(2)
     await w.find('form').trigger('submit')
     expect(save).toHaveBeenCalledWith({ content, advanced_config: config })
+  })
+})
+
+describe('accepting a workspace (#112)', () => {
+  const accept: PendingAction = {
+    ...pending,
+    action: 'POST /workspaces/{conversation_id}/{repo_id}/accept',
+    values: { conversation_id: 9, repo_id: 1, diff_sha256: 'd1' },
+  }
+
+  it('shows the diff it accepts, loaded fresh', async () => {
+    getWorkspace.mockResolvedValue({ repo_id: 1, kind: 'git', branch: 'assistant/c9', diff: '+new', digest: 'd1' })
+    const w = mountCard(accept)
+    await flushPromises()
+    expect(w.text()).toContain("Accept the assistant's changes")
+    expect(getWorkspace).toHaveBeenCalledWith(9, 1)
+    expect(w.find('[data-testid="assistant-block-workspace"]').text()).toContain('+new')
+    expect(w.find('[data-testid="assistant-workspace-changed"]').exists()).toBe(false)
+  })
+
+  it('warns when the workspace changed since it was proposed', async () => {
+    getWorkspace.mockResolvedValue({ repo_id: 1, kind: 'git', branch: 'assistant/c9', diff: '+other', digest: 'd2' })
+    const w = mountCard(accept)
+    await flushPromises()
+    expect(w.find('[data-testid="assistant-workspace-changed"]').exists()).toBe(true)
   })
 })

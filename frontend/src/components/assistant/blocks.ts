@@ -11,7 +11,7 @@
  */
 import type { AssistantMessage } from '@/api/assistant.api'
 
-export type BlockKind = 'run' | 'repo' | 'environment'
+export type BlockKind = 'run' | 'repo' | 'environment' | 'workspace'
 
 export interface Block {
   kind: BlockKind
@@ -24,6 +24,11 @@ const SOURCES: [RegExp, BlockKind, string][] = [
   [/^GET \/(repos|explorer)\/\{repo_id\}/, 'repo', 'repo_id'],
   [/^GET \/environments\/\{env_id\}/, 'environment', 'env_id'],
 ]
+
+/** The assistant's workspace tools whose call shows the workspace's diff (#112):
+ *  the block of the repository in `repo_id`, in this conversation (a proposed
+ *  accept shows it on its card). */
+const WORKSPACE_TOOLS = ['write_workspace_file', 'show_workspace_diff']
 
 /** The server's words for an action the chat may not do, with the view to open
  *  (`actions.unavailable` and `find_action` in the backend). Only these exact
@@ -66,18 +71,21 @@ export function blocksOf(messages: AssistantMessage[]): Block[][] {
   return messages.map((message) => {
     if (message.role === 'user') seen = []
     const out: Block[] = []
+    const add = (kind: BlockKind, id: number) => {
+      if (Number.isInteger(id) && !seen.some((b) => b.kind === kind && b.id === id)) {
+        seen.push({ kind, id })
+        out.push({ kind, id })
+      }
+    }
     for (const call of message.tool_calls ?? []) {
-      if (call.name !== 'call_action') continue
       const result = messages.find((m) => m.role === 'tool' && m.tool_call_id === call.id)
       if (!result || result.content.startsWith('Error:')) continue
+      if (WORKSPACE_TOOLS.includes(call.name)) add('workspace', Number(call.arguments.repo_id))
+      if (call.name !== 'call_action') continue
       const action = String(call.arguments.name ?? '').trim()
       const params = (call.arguments.params ?? {}) as Record<string, unknown>
       for (const [pattern, kind, param] of SOURCES) {
-        const id = Number(params[param])
-        if (pattern.test(action) && Number.isInteger(id) && !seen.some((b) => b.kind === kind && b.id === id)) {
-          seen.push({ kind, id })
-          out.push({ kind, id })
-        }
+        if (pattern.test(action)) add(kind, Number(params[param]))
       }
     }
     return out

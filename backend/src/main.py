@@ -288,6 +288,13 @@ async def lifespan(app: FastAPI):
         reconcile()
     except Exception:
         logger.warning("startup assistant reconciliation failed", exc_info=True)
+    try:
+        from src.assistant.workspace import clean_leftovers
+
+        with SessionLocal() as session:
+            clean_leftovers(session)  # workspaces of conversations deleted meanwhile
+    except Exception:
+        logger.warning("startup cleanup of assistant workspaces failed", exc_info=True)
 
     # Discover and load plugins
     from src.plugins.registry import plugin_registry
