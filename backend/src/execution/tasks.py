@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import shutil
+import sys
 import threading
 import uuid
 from datetime import UTC, datetime
@@ -21,7 +22,8 @@ from src.database import get_sync_session
 from src.environments.models import Environment, EnvironmentPackage
 from src.environments.service import resolve_env_vars
 from src.environments.tasks import _is_browser_package
-from src.environments.venv_utils import check_rfbrowser_initialized
+from src.environments.venv_utils import check_rfbrowser_initialized, get_python_path
+from src.execution.masking import mask_output_dir, secret_values, secrets_masker
 from src.execution.models import ExecutionRun, RunnerType, RunStatus
 from src.execution.runners.subprocess_runner import SubprocessRunner
 
@@ -139,6 +141,15 @@ def _broadcast_run_status(run_id: int, status: str, run: "ExecutionRun | None" =
 
     # Dispatch outbound webhooks for run status events
     _dispatch_run_webhook(run_id, status, run)
+
+
+def _broadcast_run_output(run_id: int, line: str) -> None:
+    """Send a (masked) line of live output to the run's watchers, from the run's thread."""
+    from src.main import _event_loop
+    from src.websocket.manager import ws_manager
+
+    if _event_loop and _event_loop.is_running():
+        asyncio.run_coroutine_threadsafe(ws_manager.send_run_output(run_id, line), _event_loop)
 
 
 def _dispatch_run_webhook(
@@ -412,6 +423,10 @@ def execute_test_run(run_id: int) -> dict:
                 _broadcast_run_status(run_id, RunStatus.ERROR)
                 return {"status": "error", "message": run.error_message}
 
+        # #107: the secret values of the run's environment leave the run masked.
+        secrets = secret_values(session, run.environment_id)
+        mask = secrets_masker(secrets)
+
         # Get runner
         runner = _get_runner(effective_runner_type, env_config)
 
@@ -566,7 +581,17 @@ def execute_test_run(run_id: int) -> dict:
                 prerebot_modifiers=prerebot_modifiers,
                 python_paths=python_paths,
                 variable_files=variable_files,
+                on_output=lambda line: _broadcast_run_output(run_id, mask(line)),
             )
+
+            # #107: mask before anything is stored, parsed or broadcast. The rebot that
+            # produces log and report again uses the Robot Framework that wrote them.
+            result.stdout, result.stderr = mask(result.stdout), mask(result.stderr)
+            result.error_message = mask(result.error_message)
+            venv = (env_config or {}).get("venv_path")
+            local_venv = effective_runner_type == RunnerType.SUBPROCESS and venv
+            python = get_python_path(venv) if local_venv and Path(venv).exists() else sys.executable
+            mask_output_dir(output_dir, secrets, python)
 
             # Re-read run status — it may have been set to CANCELLED while we were executing
             session.refresh(run)
@@ -653,8 +678,12 @@ def execute_test_run(run_id: int) -> dict:
             session.refresh(run)
             if run.status != RunStatus.CANCELLED:
                 run.status = RunStatus.ERROR
-                run.error_message = str(e)[:1000]
+                run.error_message = mask(str(e))[:1000]
             run.finished_at = datetime.now(UTC)
+            try:  # whatever the run wrote before it broke is masked too (#107)
+                mask_output_dir(output_dir, secrets)
+            except Exception:
+                logger.exception("Masking the output of run %d failed", run.id)
             session.commit()
             _broadcast_run_status(run_id, run.status, run)
             return {"status": "error", "message": str(e)}
