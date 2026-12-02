@@ -22,6 +22,8 @@ const open = ref(false)
 const kind = ref<'' | 'github' | 'gitlab'>('')
 const token = ref('')
 const saving = ref(false)
+/** Unattended repair (#119): who repairs act as, null while it is off. */
+const repairUser = ref<string | null>(null)
 
 watch(
   () => props.repo,
@@ -29,6 +31,7 @@ watch(
     open.value = !!repo
     kind.value = repo?.hosting_kind ?? ''
     token.value = ''
+    repairUser.value = repo?.repair_username ?? null
   },
   { immediate: true },
 )
@@ -48,6 +51,20 @@ async function save(remove = false) {
     token.value = ''
     toast.success(t('repos.hosting.saved'))
     open.value = false
+  } catch {
+    toast.error(t('repos.hosting.error'))
+  } finally {
+    saving.value = false
+  }
+}
+
+/** Switching on records the current user as the one repairs act as; any editor switches off. */
+async function setRepair(on: boolean) {
+  if (!props.repo) return
+  saving.value = true
+  try {
+    repairUser.value = (await repos.updateRepo(props.repo.id, { repair: on })).repair_username ?? null
+    toast.success(t('repos.hosting.saved'))
   } catch {
     toast.error(t('repos.hosting.error'))
   } finally {
@@ -94,6 +111,23 @@ async function save(remove = false) {
         </BaseButton>
       </div>
     </form>
+    <section class="repair" data-testid="repo-repair">
+      <h3>{{ t('repos.repair.title') }}</h3>
+      <p class="text-sm text-muted">{{ t('repos.repair.help') }}</p>
+      <p class="text-sm" data-testid="repo-repair-state">
+        {{ repairUser ? t('repos.repair.on', { name: repairUser }) : t('repos.repair.off') }}
+      </p>
+      <BaseButton
+        type="button"
+        size="sm"
+        :variant="repairUser ? 'danger' : 'primary'"
+        :disabled="saving"
+        data-testid="repo-repair-toggle"
+        @click="setRepair(!repairUser)"
+      >
+        {{ repairUser ? t('repos.repair.switchOff') : t('repos.repair.switchOn') }}
+      </BaseButton>
+    </section>
   </BaseModal>
 </template>
 
@@ -102,6 +136,12 @@ async function save(remove = false) {
   display: grid;
   gap: 6px;
   margin-top: 12px;
+}
+.repair {
+  margin-top: 16px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
 }
 .hosting-buttons {
   display: flex;

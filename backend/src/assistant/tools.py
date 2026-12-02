@@ -30,6 +30,9 @@ class ToolContext:
     # Changing actions proposed in this turn (`approval.propose`): the turn ends
     # after the step that proposed one.
     proposed: list = field(default_factory=list)
+    # An unattended repair's envelope (`repair.Envelope`, ADR-0008): set, only
+    # its tools are offered and callable, and nothing can be proposed.
+    envelope: Any = None
     _masker: Masker | None = field(default=None, repr=False)
 
     def mask(self, text: str) -> str:

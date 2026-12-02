@@ -2221,7 +2221,7 @@ Login Works
   <li>Enter an optional <strong>secret</strong> for HMAC-SHA256 payload signing.</li>
   <li>Select the <strong>events</strong> you want to subscribe to:
     <code>run.started</code>, <code>run.passed</code>, <code>run.failed</code>,
-    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>.
+    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>, <code>repair.finished</code>.
   </li>
   <li>Click <strong>Save</strong>.</li>
 </ol>

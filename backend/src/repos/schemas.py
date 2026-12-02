@@ -107,6 +107,9 @@ class RepoUpdate(BaseModel):
     hosting_token: str | None = Field(default=None, max_length=500)
     # For a self-hosted GitHub or GitLab; empty or null: known by name or none.
     hosting_kind: Literal["github", "gitlab", ""] | None = None
+    # Unattended repair (#119): on records the editor switching it as the user
+    # repairs act as; off clears it. Withheld from the assistant.
+    repair: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -132,6 +135,8 @@ class RepoResponse(BaseModel):
     team_id: int | None = None
     hosting_kind: str | None = None
     hosting_token_set: bool = False  # the token itself is never returned
+    repair_user_id: int | None = None  # unattended repair on, acting as this user
+    repair_username: str | None = None
     created_at: datetime
     updated_at: datetime
 

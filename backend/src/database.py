@@ -299,6 +299,10 @@ _PLAN_COLUMNS = (
     # (#118) publishing a change: the hosting token and kind of a repository
     ("repositories", "hosting_token", "TEXT"),
     ("repositories", "hosting_kind", "VARCHAR(20)"),
+    # (#119) unattended repair: the user a repository's repairs act as (null: off),
+    # and the failed run an unattended conversation repairs
+    ("repositories", "repair_user_id", "INTEGER"),
+    ("assistant_conversations", "repair_run_id", "INTEGER"),
 )
 _EXEC_COLUMNS = (
     ("execution_runs", "advanced_config"),

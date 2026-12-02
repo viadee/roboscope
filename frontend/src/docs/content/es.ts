@@ -2209,7 +2209,7 @@ Login Works
   <li>Introduzca un <strong>secreto</strong> opcional para la firma HMAC-SHA256 de las cargas \u00FAtiles.</li>
   <li>Seleccione los <strong>eventos</strong> a los que desea suscribirse:
     <code>run.started</code>, <code>run.passed</code>, <code>run.failed</code>,
-    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>.
+    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>, <code>repair.finished</code>.
   </li>
   <li>Haga clic en <strong>Guardar</strong>.</li>
 </ol>

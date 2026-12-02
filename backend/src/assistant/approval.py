@@ -141,8 +141,19 @@ def _pending(ctx: ToolContext, name: str, values: dict, **plan) -> PendingAction
     return pending
 
 
+def _attended(ctx: ToolContext, name: str) -> None:
+    """Nothing becomes pending in an unattended repair (ADR-0008): nobody is there
+    to approve it, and an approval given later by habit would be a hole."""
+    if ctx.envelope is not None:
+        raise ValueError(
+            f"{name} is refused: in an unattended repair only reading actions run, and "
+            "nothing that changes anything can be proposed."
+        )
+
+
 def propose(ctx: ToolContext, name: str, values: dict) -> str:
     """Store a changing action as pending; the turn ends after this step."""
+    _attended(ctx, name)
     check(name, values)
     pending = _pending(ctx, name, values)
     ctx.db.flush()  # committed with the step that proposed it
@@ -152,6 +163,7 @@ def propose(ctx: ToolContext, name: str, values: dict) -> str:
 
 def propose_plan(args: dict, ctx: ToolContext) -> str:
     """Store the steps as one plan, or none of them; the turn ends after this step."""
+    _attended(ctx, "a plan")
     steps = args.get("steps")
     if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
         raise ValueError(f"steps must be a list of 1 to {MAX_STEPS} steps")

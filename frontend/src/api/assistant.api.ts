@@ -23,6 +23,8 @@ export interface ConversationSummary {
   tokens_used: number
   /** Some of the tokens were estimated: the provider reported none. */
   tokens_estimated: boolean
+  /** An unattended repair of this failed run (#119); null for a conversation with a person. */
+  repair_run_id?: number | null
   created_at: string
   updated_at: string
 }

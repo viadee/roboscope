@@ -2,7 +2,7 @@
 
 export type Role = 'viewer' | 'runner' | 'editor' | 'admin'
 export type RunStatus = 'pending' | 'running' | 'passed' | 'failed' | 'error' | 'cancelled' | 'timeout'
-export type RunType = 'single' | 'folder' | 'batch' | 'scheduled' | 'workspace'
+export type RunType = 'single' | 'folder' | 'batch' | 'scheduled' | 'workspace' | 'webhook'
 export type RunnerType = 'subprocess' | 'docker'
 
 export interface User {
@@ -47,6 +47,9 @@ export interface Repository {
   /** Publishing a change: a self-hosted host's kind; whether a token is stored (never the token). */
   hosting_kind?: 'github' | 'gitlab' | null
   hosting_token_set?: boolean
+  /** Unattended repair: on while set, acting as this user (#119). */
+  repair_user_id?: number | null
+  repair_username?: string | null
   created_at: string
   updated_at: string
 }

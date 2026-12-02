@@ -290,6 +290,34 @@ DEFAULT_SETTINGS = [
         "category": "ai",
         "description": "Token budget per user and day, UTC (0 = no limit).",
     },
+    {
+        "key": "features.assistantUnattendedRepair",
+        "value": "false",
+        "value_type": "bool",
+        "category": "features",
+        "description": "Let a failing scheduled or webhook-triggered run start an unattended repair on repositories that switched it on. It ends in a pull request, a pushed branch or a waiting proposal; nothing is merged.",
+    },
+    {
+        "key": "assistant_repair_tokens",
+        "value": "200000",
+        "value_type": "int",
+        "category": "ai",
+        "description": "Token budget of one unattended repair (0 = no limit).",
+    },
+    {
+        "key": "assistant_repairs_per_repo_day",
+        "value": "3",
+        "value_type": "int",
+        "category": "ai",
+        "description": "Unattended repairs per repository and day, UTC.",
+    },
+    {
+        "key": "assistant_repair_minutes",
+        "value": "30",
+        "value_type": "int",
+        "category": "ai",
+        "description": "Minutes after which an unattended repair ends, its session stopped.",
+    },
 ]
 
 

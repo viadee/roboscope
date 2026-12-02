@@ -45,6 +45,7 @@ class ConversationSummary(BaseModel):
     provider_name: str | None
     tokens_used: int
     tokens_estimated: bool = False
+    repair_run_id: int | None = None  # an unattended repair of this run (#119)
     created_at: datetime
     updated_at: datetime
 

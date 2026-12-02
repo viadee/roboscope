@@ -164,7 +164,7 @@ def patch_repo(
     repo = get_repository(db, repo_id)
     if repo is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repository not found")
-    return update_repository(db, repo, data)
+    return update_repository(db, repo, data, _current_user)
 
 
 @router.delete("/{repo_id}", status_code=status.HTTP_204_NO_CONTENT)

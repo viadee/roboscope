@@ -15,6 +15,7 @@ VALID_EVENTS = [
     "run.error",
     "run.cancelled",
     "run.timeout",
+    "repair.finished",  # an unattended repair ended (#119)
 ]
 
 
