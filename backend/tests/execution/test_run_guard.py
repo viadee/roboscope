@@ -14,8 +14,6 @@ from roboscope.run_resolver import AdvancedArgError, resolve_run_spec
 from src.execution.runners.docker_runner import DockerRunner
 from src.execution.runners.subprocess_runner import SubprocessRunner
 
-pytestmark = pytest.mark.slow  # real robot subprocess
-
 SHOP = """\
 def go_to(url):
     with open("ran.txt", "a") as f:
@@ -47,6 +45,7 @@ def _run(repo: Path, url: str, with_map: bool):
     return result, ran
 
 
+@pytest.mark.slow  # real robot subprocess
 def test_a_keyword_outside_the_map_ends_the_run_refused(tmp_path):
     result, ran = _run(tmp_path, "https://shop.prod.example/login", with_map=True)
 
@@ -58,6 +57,7 @@ def test_a_keyword_outside_the_map_ends_the_run_refused(tmp_path):
     assert ran == ""
 
 
+@pytest.mark.slow  # real robot subprocess
 def test_the_same_suite_inside_the_map_runs_and_passes(tmp_path):
     result, ran = _run(tmp_path, "https://shop.test.local/login", with_map=True)
 
@@ -65,6 +65,7 @@ def test_the_same_suite_inside_the_map_runs_and_passes(tmp_path):
     assert ran == "https://shop.test.local/login\nhttps://shop.test.local/later\n"
 
 
+@pytest.mark.slow  # real robot subprocess
 def test_a_run_in_a_directory_without_a_map_behaves_as_before(tmp_path):
     result, ran = _run(tmp_path, "https://shop.prod.example/login", with_map=False)
 

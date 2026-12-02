@@ -197,6 +197,9 @@ PARITY = [
     (("Go To", "http://shop.test.local.evil.example"), False),
     (("Connect", "host=db.prod"), False),
     (("Connect", "10.0.0.7"), False),
+    # Robot Framework removes the backslash: the host is evil.example.
+    (("Go To", "https://shop.test.local\\@evil.example/a"), False),
+    (("Connect", "url=https://db:5432\\@evil.example"), False),
     (("Go To", "${{ 'https://' + 'evil.example' }}"), False),
     (("Log", "${TEMPDIR.__class__(1)}"), False),
     (("Evaluate", "__import__('urllib.request').urlopen('http://evil.example')"), False),

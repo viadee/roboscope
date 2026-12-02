@@ -19,19 +19,25 @@ decide is a refusal.
 What it does not see, beyond `targets.py`'s list: what a keyword's own code does with
 its arguments (a user's Python library that opens an address it builds or reads from a
 file), library imports with arguments (`Library  X  url=...`), and anything outside
-keywords (listeners, modifiers and variable files a user adds). If Robot Framework cannot
+keywords: inline Python `${{ }}` in a `*** Variables ***` section, which Robot Framework
+evaluates before any keyword, and listeners, modifiers and variable files a user adds
+(the server's own listeners come after this one). On the server the map is the run
+directory's `targets.toml`, so whoever can push can remove it. If Robot Framework cannot
 load this file at all, it reports an error and runs unguarded; the file therefore imports
-only the standard library and Robot Framework at load time (the API used exists from RF
-7.1 to 7.5), and a failure to load the `roboscope` modules refuses every library keyword.
+only the standard library and Robot Framework at load time, a failure to load the
+`roboscope` modules refuses every library keyword, and on a Robot Framework older than
+7.1 (no `start_library_keyword`) the run executes nothing but one failing test.
 """
 
 import importlib.util
 import os
+import re
 import sys
 
 from robot.errors import ExecutionFailed
 from robot.libraries.BuiltIn import BuiltIn
 from robot.running.arguments import ArgumentSpec
+from robot.version import get_version
 
 ROBOT_LISTENER_API_VERSION = 3
 
@@ -65,6 +71,18 @@ class _Refusal(ArgumentSpec):
 
 _handle = {"databases": {}}  # connections made in this run, as a session remembers them
 _connecting = {}
+# Before 7.0 there is no start_library_keyword: such a run would pass unguarded.
+_TOO_OLD = tuple(map(int, re.findall(r"\d+", get_version())[:2])) < (7, 1)
+
+
+def start_suite(data, result):
+    """On a Robot Framework without the hook the guard needs, the run executes nothing."""
+    if _TOO_OLD and data.parent is None:
+        data.suites.clear()
+        data.tests.clear()
+        data.setup = data.teardown = None
+        message = f"the harness guard needs Robot Framework 7.1 or newer, not {get_version()}"
+        data.tests.create(name="Harness guard").body.create_keyword("BuiltIn.Fail", [message])
 
 
 def start_library_keyword(data, implementation, result):

@@ -47,7 +47,7 @@ def _send(path, data=None):
         request.add_header("Content-Type", "application/json")
     # Unredirected: a redirect to another host must not carry the token.
     request.add_unredirected_header("Authorization", f"Bearer {token}")
-    # The backend's INSECURE_TLS switch, read the same way (CLAUDE.md, the insecure-TLS seam).
+    # The backend's INSECURE_TLS switch (CLAUDE.md, the insecure-TLS seam), read as a boolean.
     insecure = os.environ.get(INSECURE_VAR, "").strip().lower() in ("1", "true", "yes", "on")
     context = ssl._create_unverified_context() if insecure else None
     try:

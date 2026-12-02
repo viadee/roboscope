@@ -221,6 +221,8 @@ def check_step(keyword, args, resolve):
     for arg in args:
         if _VARIABLE.search(_CONSTANT.sub("", arg)) and "${{" not in arg:
             arg = resolve(arg) or arg
+        else:  # as the keyword receives it: `https://a\@b` reaches b
+            arg = unescape(arg)
         for address in _addresses(arg):
             try:
                 host = _host_port(address)[0]
@@ -228,6 +230,12 @@ def check_step(keyword, args, resolve):
                 host = address  # unreadable: matches no allowed address
             if host and not address_allowed(address, allowed):
                 raise Refused(FOREIGN.format(address=address, map=MAP))
+
+
+def unescape(arg):
+    from robot.utils import unescape
+
+    return unescape(arg)
 
 
 def check_variables(text):
