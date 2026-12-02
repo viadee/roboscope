@@ -2256,8 +2256,11 @@ export default {
         saveFile: 'Sobrescribir un archivo',
         deleteFile: 'Eliminar un archivo',
         replaceTargetMap: 'Reemplazar el mapa de objetivos',
+        acceptWorkspace: 'Aceptar los cambios del asistente',
       },
       fields: {
+        diff_sha256: 'Diff (SHA-256)',
+        conversation_id: 'Conversación',
         repository_id: 'Repositorio (ID)',
         environment_id: 'Entorno (ID)',
         target_path: 'Tests',
@@ -2339,6 +2342,11 @@ export default {
       digest: 'Resumen de fallos',
       noDigest: 'Sin resumen de fallos: la ejecución no dejó archivo de resultados.',
       localRepo: 'Carpeta local',
+      workspace: 'Espacio de trabajo del repositorio {id}',
+      workspaceCopy: 'Copia de la carpeta local',
+      workspaceChanged: 'El espacio de trabajo cambió desde la propuesta: la aprobación será rechazada. Pide al asistente que la proponga de nuevo.',
+      workspaceUnchanged: 'Aún no hay cambios.',
+      workspaceDiscard: 'Descartar',
       default: 'Predeterminado',
     },
     usage: {

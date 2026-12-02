@@ -2256,8 +2256,11 @@ export default {
         saveFile: 'Overwrite a file',
         deleteFile: 'Delete a file',
         replaceTargetMap: 'Replace the target map',
+        acceptWorkspace: 'Accept the assistant\'s changes',
       },
       fields: {
+        diff_sha256: 'Diff (SHA-256)',
+        conversation_id: 'Conversation',
         repository_id: 'Repository (ID)',
         environment_id: 'Environment (ID)',
         target_path: 'Tests',
@@ -2339,6 +2342,11 @@ export default {
       digest: 'Failure digest',
       noDigest: 'No failure digest: the run left no result file.',
       localRepo: 'Local folder',
+      workspace: 'Workspace of repository {id}',
+      workspaceCopy: 'Copy of the local folder',
+      workspaceChanged: 'The workspace changed since this was proposed: approving it will be refused. Ask the assistant to propose it again.',
+      workspaceUnchanged: 'No changes yet.',
+      workspaceDiscard: 'Discard',
       default: 'Default',
     },
     usage: {

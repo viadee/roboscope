@@ -120,6 +120,10 @@ def enforce_retention(dry_run: bool = False) -> dict:
             session.execute(delete(Conversation).where(Conversation.id.in_(old_conversations)))
 
             session.commit()
+            from src.assistant.workspace import remove_conversation
+
+            for cid in old_conversations:
+                remove_conversation(session, cid)
             logger.info(
                 "Retention enforcement complete: deleted %d reports, %d orphan runs, "
                 "%d conversations, cleaned %d directories",

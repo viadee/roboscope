@@ -2256,8 +2256,11 @@ export default {
         saveFile: 'Eine Datei überschreiben',
         deleteFile: 'Eine Datei löschen',
         replaceTargetMap: 'Die Zielkarte ersetzen',
+        acceptWorkspace: 'Änderungen des Assistenten übernehmen',
       },
       fields: {
+        diff_sha256: 'Diff (SHA-256)',
+        conversation_id: 'Unterhaltung',
         repository_id: 'Repository (ID)',
         environment_id: 'Umgebung (ID)',
         target_path: 'Tests',
@@ -2339,6 +2342,11 @@ export default {
       digest: 'Fehlerübersicht',
       noDigest: 'Keine Fehlerübersicht: Der Lauf hat keine Ergebnisdatei hinterlassen.',
       localRepo: 'Lokaler Ordner',
+      workspace: 'Arbeitsbereich von Repository {id}',
+      workspaceCopy: 'Kopie des lokalen Ordners',
+      workspaceChanged: 'Der Arbeitsbereich hat sich seit dem Vorschlag geändert: eine Genehmigung wird abgelehnt. Bitte den Assistenten, ihn neu vorzuschlagen.',
+      workspaceUnchanged: 'Noch keine Änderungen.',
+      workspaceDiscard: 'Verwerfen',
       default: 'Standard',
     },
     usage: {

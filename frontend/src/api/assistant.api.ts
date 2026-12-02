@@ -115,6 +115,25 @@ export async function renameConversation(id: number, title: string): Promise<Con
   return (await apiClient.patch<ConversationSummary>(`/assistant/conversations/${id}`, { title })).data
 }
 
+/** The assistant's workspace of a repository in a conversation: its diff against its base (#112). */
+export interface WorkspaceState {
+  repo_id: number
+  /** git: a worktree on `branch`; copy: a copy of a plain folder. */
+  kind: 'git' | 'copy'
+  branch: string | null
+  diff: string
+  /** SHA-256 of `diff`: an accept names the diff it was proposed for. */
+  digest: string
+}
+
+export async function getWorkspace(conversationId: number, repoId: number): Promise<WorkspaceState> {
+  return (await apiClient.get<WorkspaceState>(`/workspaces/${conversationId}/${repoId}`)).data
+}
+
+export async function discardWorkspace(conversationId: number, repoId: number): Promise<void> {
+  await apiClient.delete(`/workspaces/${conversationId}/${repoId}`)
+}
+
 export async function deleteConversation(id: number): Promise<void> {
   await apiClient.delete(`/assistant/conversations/${id}`)
 }

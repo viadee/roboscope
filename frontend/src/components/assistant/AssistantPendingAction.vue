@@ -25,6 +25,20 @@ const props = defineProps<{
 const emit = defineEmits<{ approve: []; decline: [] }>()
 const { t, te } = useI18n()
 
+const ACCEPT_WORKSPACE = 'POST /workspaces/{conversation_id}/{repo_id}/accept'
+/** An accept of the assistant's workspace: the diff it takes, loaded fresh,
+ *  told apart from the one it was proposed for (the server refuses that one). */
+const workspace = computed<{ block: Block; conversationId: number; expect: string } | null>(() => {
+  const v = props.action.values
+  return props.action.action === ACCEPT_WORKSPACE && props.action.state === 'pending'
+    ? {
+        block: { kind: 'workspace', id: Number(v.repo_id) },
+        conversationId: Number(v.conversation_id),
+        expect: String(v.diff_sha256),
+      }
+    : null
+})
+
 /** Actions with a name in plain words; any other shows the summary from the
  *  API schema, with its API name. */
 const NAMES: Record<string, string> = {
@@ -45,6 +59,7 @@ const NAMES: Record<string, string> = {
   'PUT /explorer/{repo_id}/file': 'saveFile',
   'DELETE /explorer/{repo_id}/file': 'deleteFile',
   'PUT /repos/{repo_id}/targets': 'replaceTargetMap',
+  [ACCEPT_WORKSPACE]: 'acceptWorkspace',
 }
 
 /** Values that name an object: shown with its name, loaded with the user's own rights. */
@@ -256,6 +271,12 @@ async function saveEdit() {
     <p class="pending-action__state" data-testid="assistant-action-state">
       {{ t(`assistant.action.state.${stateKey}`) }}
     </p>
+    <AssistantBlock
+      v-if="workspace"
+      :block="workspace.block"
+      :conversation-id="workspace.conversationId"
+      :expect="workspace.expect"
+    />
     <!-- Keyed by state: loaded again, with the result, when the operation ends. -->
     <AssistantBlock v-if="operation" :key="`${action.id}-${action.state}`" :block="operation" />
     <details v-if="action.outcome" class="pending-action__outcome">

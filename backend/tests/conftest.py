@@ -19,6 +19,9 @@ if "DATABASE_URL" not in os.environ or os.environ.get("_ROBOSCOPE_PYTEST_DB"):
         os.remove(_app_db)
     os.environ["_ROBOSCOPE_PYTEST_DB"] = "1"
     os.environ["DATABASE_URL"] = f"sqlite:///{_app_db}"
+# The lifespan removes the assistant's workspaces of conversations missing from
+# the app's database (the test one): never those of a real ~/.roboscope.
+os.environ.setdefault("WORKSPACE_DIR", f"{tempfile.gettempdir()}/roboscope-pytest-ws-{_worker}")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
