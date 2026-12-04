@@ -369,6 +369,15 @@ _BUILTIN = (
 # Standard libraries none of whose keywords a repair may add: processes, files
 # and environment, connections outside the map, a dialog nobody answers.
 _LIBRARIES = ("Process", "OperatingSystem", "Telnet", "Dialogs")
+_FALLBACK = {
+    "Telnet": (
+        "Close All Connections", "Close Connection", "Execute Command", "Login",
+        "Open Connection", "Read", "Read Until", "Read Until Prompt", "Read Until Regexp",
+        "Set Default Log Level", "Set Encoding", "Set Newline", "Set Prompt",
+        "Set Telnetlib Log Level", "Set Timeout", "Switch Connection", "Write", "Write Bare",
+        "Write Control Character", "Write Until Expected Output",
+    )
+}  # fmt: skip
 # Keywords that run a keyword by name, and the position of that name among their
 # arguments ("all": every argument may be one): never a name from a variable.
 _RUNS_BY_NAME = {
@@ -408,11 +417,17 @@ def _norm(token: str) -> str:
 def denied() -> frozenset[str]:
     """The keywords a repair may not add, normalized: decided from Robot
     Framework's standard libraries (their keyword lists from libdoc)."""
+    from robot.errors import DataError
     from robot.libdocpkg import LibraryDocumentation
 
     names = list(_BUILTIN)
     for library in _LIBRARIES:
-        names += [k.name for k in LibraryDocumentation(library).keywords]
+        try:
+            names += [k.name for k in LibraryDocumentation(library).keywords]
+        except DataError:
+            # Telnet does not import on Python 3.13+ (telnetlib is gone), but the
+            # environment a test runs in may be older: deny its keywords by list.
+            names += _FALLBACK[library]
     return frozenset(map(_norm, names))
 
 

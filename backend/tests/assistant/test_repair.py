@@ -943,3 +943,16 @@ def test_a_suite_file_the_change_check_cannot_read_is_not_run(
     }  # noqa: E501
     assert "Run a .robot file or a folder" in out["r"]
     assert db_session.query(ExecutionRun).count() == 1
+
+
+def test_telnet_keywords_are_denied_where_the_library_does_not_import():
+    """Python 3.13 dropped telnetlib, so libdoc cannot list Telnet there: the
+    fallback list keeps its keywords denied, and matches libdoc where it imports."""
+    import sys
+
+    assert {repair._norm(k) for k in repair._FALLBACK["Telnet"]} <= repair.denied()
+    if sys.version_info < (3, 13):
+        from robot.libdocpkg import LibraryDocumentation
+
+        listed = sorted(k.name for k in LibraryDocumentation("Telnet").keywords)
+        assert listed == sorted(repair._FALLBACK["Telnet"])
