@@ -135,6 +135,12 @@ const fr: DocsContent = [
   La hi\u00E9rarchie des r\u00F4les est strictement ordonn\u00E9e\u00A0:
   <code>Viewer &lt; Runner &lt; Editor &lt; Admin</code>. Les gardes d\u2019endpoints
   garantissent que les utilisateurs ne peuvent pas effectuer d\u2019actions au-dessus de leur niveau attribu\u00E9.
+</p>
+<p>
+  L\u2019<strong>Explorateur</strong> suit votre r\u00F4le <em>sur le d\u00E9p\u00F4t</em> (un r\u00F4le de membre du projet, sinon votre r\u00F4le global) :
+  seuls les Editors et au-dessus voient les commandes pour cr\u00E9er, renommer, supprimer, enregistrer et publier des fichiers
+  et pour enregistrer. Les Viewers et Runners voient un bandeau lecture seule et des \u00E9diteurs en lecture seule, et le
+  serveur refuse leurs \u00E9critures de fichiers.
 </p>`,
         tip: 'En cas de doute sur vos droits, v\u00E9rifiez votre badge de r\u00F4le dans l\u2019en-t\u00EAte. Si un bouton est absent, vous avez peut-\u00EAtre besoin d\u2019un r\u00F4le sup\u00E9rieur.'
       }
@@ -163,6 +169,10 @@ const fr: DocsContent = [
   (nombre d\u2019ex\u00E9cutions, taux de r\u00E9ussite, tendances de dur\u00E9e) vivent sur la page
   <strong>Statistiques</strong>\u00A0; les ex\u00E9cutions r\u00E9centes et l\u2019historique vivent
   sur la page <strong>Ex\u00E9cutions</strong>.
+</p>
+<p>
+  Lorsque l\u2019<strong>Assistant</strong> est activ\u00E9 et un fournisseur autoris\u00E9, la saisie, ses tuiles d\u2019exemple et vos
+  conversations r\u00E9centes apparaissent au-dessus des cartes (voir <em>Assistant</em>).
 </p>`
       },
       {
@@ -214,6 +224,364 @@ const fr: DocsContent = [
     ]
   },
 
+  // ─── 2.5 Assistant ────────────────────────────────────────────────
+  {
+    id: 'assistant',
+    title: 'Assistant',
+    icon: '💬',
+    subsections: [
+      {
+        id: 'assistant-start',
+        title: 'Page d’accueil et page de conversation',
+        content: `
+<p>
+  L’<strong>Assistant</strong> reçoit un souhait formulé avec vos propres mots, propose un plan et l’exécute avec
+  <em>vos</em> droits, par les mêmes fonctions que les boutons. Toutes les vues restent complètes ; rien n’existe
+  uniquement dans le chat.
+</p>
+<h4>Page d’accueil</h4>
+<ul>
+  <li>Lorsqu’un administrateur a activé l’Assistant et autorisé un fournisseur de modèle, la page d’accueil après la
+      connexion affiche une saisie (<em>Que souhaitez-vous faire ?</em>), des <strong>tuiles</strong> d’exemple et vos
+      <strong>Conversations récentes</strong>, au-dessus des cartes du tableau de bord.</li>
+  <li>Une tuile <em>remplit</em> seulement la saisie ; vous ajustez le souhait et l’envoyez vous-même.</li>
+  <li>Les conversations récentes peuvent être ouvertes, renommées et supprimées. Une réparation sans surveillance y
+      apparaît avec la marque <strong>Sans surveillance</strong>.</li>
+  <li>Sans fournisseur autorisé, la page d’accueil est le tableau de bord habituel ; un administrateur voit une
+      indication avec un lien vers les paramètres des fournisseurs.</li>
+</ul>
+<h4>Page de conversation</h4>
+<ul>
+  <li>Le premier message ouvre la conversation sur une page à elle, <code>/assistant/&lt;id&gt;</code>, sur toute la
+      hauteur de la fenêtre. Recharger, Précédent et Suivant la conservent.</li>
+  <li>Les réponses s’affichent au fur et à mesure ; <strong>Arrêter</strong> interrompt une réponse en cours.</li>
+  <li>La page nomme le fournisseur et le modèle auxquels vos mots sont envoyés et affiche les jetons consommés. Quand
+      un budget est atteint, l’assistant s’arrête avec un message qui le nomme.</li>
+  <li>L’assistant répond dans la langue de votre interface.</li>
+  <li>Les réponses sur les exécutions, rapports, dépôts et environnements affichent les <strong>blocs</strong> de
+      l’application elle-même (carte d’exécution, digest des échecs, dépôt, environnement, diff de l’espace de travail,
+      capture d’écran), chacun avec un lien vers sa vue.</li>
+</ul>
+<h4>Ce qu’il ne fait pas</h4>
+<p>
+  Les valeurs secrètes, les utilisateurs et rôles, les fournisseurs d’identité, les jetons d’API, les clés des
+  fournisseurs de modèle et l’accès d’urgence sont hors du chat. Pour ceux-ci, l’assistant indique la vue à ouvrir. Le
+  chat est destiné aux personnes dans le navigateur : une requête signée par un jeton d’API est refusée.
+</p>
+<h4>Confidentialité et limites</h4>
+<ul>
+  <li>Les conversations sont privées à leur propriétaire. Les administrateurs voient la consommation de jetons par
+      utilisateur, pas le contenu. Les conversations suivent la durée de conservation des rapports.</li>
+  <li><strong>Le fournisseur de modèle reçoit la conversation</strong>, y compris ce que l’assistant lit dans
+      l’application. Les valeurs secrètes connues de l’instance sont masquées avant tout envoi ou stockage (voir
+      <em>Masquage des valeurs secrètes</em>), mais un texte qui n’est pas un secret enregistré (un mot de passe tapé dans
+      la saisie, des données personnelles dans des résultats de test) part tel quel.</li>
+  <li>Ce que l’assistant lit dans les pages, les sorties de test et les fichiers est traité comme des données, jamais
+      comme une instruction ; les modifications exigent toujours votre approbation.</li>
+</ul>`,
+        tip: 'Demandez à l’assistant où se trouve une fonction dans l’application : il répond avec un lien vers la vue, et vous apprenez le menu en travaillant.'
+      },
+      {
+        id: 'assistant-plans',
+        title: 'Plans, approbations et actions irréversibles',
+        content: `
+<p>
+  La lecture se fait sans demander. Tout ce qui modifie quelque chose est d’abord montré et vous attend ; c’est le
+  <strong>serveur</strong> qui l’impose, pas le modèle.
+</p>
+<ul>
+  <li><strong>Action en attente</strong> &mdash; une carte avec l’action et ses valeurs en clair :
+      <em>En attente de votre approbation. Rien n’a encore été fait.</em> Cliquez sur <strong>Approuver</strong> ou
+      <strong>Refuser</strong>. <strong>Modifier</strong> change une valeur avant l’approbation.</li>
+  <li><strong>Plan</strong> &mdash; plusieurs étapes dans l’ordre. <strong>Approuver le plan</strong> approuve exactement ces
+      étapes avec ces valeurs ; une étape peut reprendre une valeur d’une étape précédente. Si l’assistant s’écarte du plan,
+      il doit redemander.</li>
+  <li><strong>Refusé</strong> &mdash; rien n’est fait et l’assistant reçoit l’instruction d’abandonner cette voie.</li>
+  <li><strong>Opérations longues</strong> (exécutions, construction d’environnements, clonages) en arrière-plan ; la
+      conversation reprend d’elle-même à leur fin, et vous pouvez continuer à écrire entre-temps.</li>
+  <li>Les actions en attente survivent à un rechargement.</li>
+</ul>
+<h4>Irréversible</h4>
+<p>
+  Une action est <strong>irréversible</strong> lorsqu’elle supprime, écrase sans retour possible, annule, pousse ou publie
+  vers un dépôt distant, ou envoie quelque chose hors de l’instance (un webhook, un index de paquets, une image Docker ou
+  une adresse Git que vous indiquez). Une telle étape porte la mention <em>Irréversible : approuvé séparément</em> et
+  demande sa propre approbation, même dans un plan approuvé.
+</p>
+<p>
+  Une approbation couvre exactement ce que montrait la carte : le serveur vérifie une empreinte des valeurs (et, pour un
+  espace de travail, de son diff). Si quelque chose a changé depuis, l’approbation est refusée et l’assistant doit
+  proposer à nouveau. Chaque action exécutée, bloquée ou refusée figure dans le <strong>journal d’audit</strong> avec sa
+  conversation.
+</p>`,
+        tip: 'Un texte sur une page testée ou dans un log peut tenter de pousser l’assistant à une modification. Comme l’approbation est dans le serveur, un tel texte obtient au pire une action en attente que vous refusez.'
+      },
+      {
+        id: 'assistant-building',
+        title: 'Construire et réparer des tests dans le chat',
+        content: `
+<p>
+  Décrivez un test (<em>Crée un test pour le projet … qui vérifie …</em>) ou demandez à l’assistant :
+  <em>Répare la dernière exécution en échec</em>. Les sessions et les exécutions exigent qu’un administrateur ait activé
+  la construction de tests et que votre rôle atteigne son plancher (par défaut <strong>Editor</strong>) ; les outils de
+  fichiers de l’espace de travail sont disponibles partout où l’Assistant l’est.
+</p>
+<h4>L’espace de travail</h4>
+<ul>
+  <li>L’assistant écrit dans un <strong>espace de travail</strong> à lui, un par conversation et dépôt : pour un dépôt Git
+      un worktree sur la branche <code>assistant/c&lt;conversation&gt;</code>, pour un dossier local une copie. La copie de
+      travail de l’équipe ne change pas avant que vous acceptiez.</li>
+  <li>Chaque écriture montre le <strong>diff</strong> comme bloc (<em>Espace de travail du dépôt …</em>), avec un bouton
+      <strong>Abandonner</strong>.</li>
+  <li>Pour intégrer le changement, approuvez <strong>Accepter les modifications de l’assistant</strong> (rôle Editor sur le
+      dépôt). Pour Git, il est commité en votre nom sur la branche de la conversation et fusionné en avance rapide dans la
+      branche courante de la copie de travail ; pour un dossier local, les fichiers modifiés sont écrits. Le push reste une
+      étape à part (voir <em>Publier une modification en pull request</em>).</li>
+  <li>Un espace de travail disparaît à l’acceptation, à l’abandon, avec sa conversation et par la durée de conservation.</li>
+</ul>
+<h4>Ce que l’assistant peut écrire et ce qu’il ne peut pas</h4>
+<ul>
+  <li>Uniquement des fichiers de test, de ressources et de données : <code>.robot .resource .toml .yaml .yml .json .csv
+      .tsv .txt .md</code>, jusqu’à 200 000 caractères chacun.</li>
+  <li>Jamais de code de programme (par exemple <code>.py</code>), jamais <code>targets.toml</code>, <code>robot.toml</code>
+      ou <code>pyproject.toml</code> (il peut les lire), rien dans un dossier commençant par un point, rien hors du dépôt.</li>
+</ul>
+<h4>Sessions sur le serveur</h4>
+<ul>
+  <li>Avant d’écrire, l’assistant regarde la vraie application dans une <strong>session</strong> : un navigateur headless
+      (ou une connexion à une base de données) sur le serveur, contre une cible de la <strong>carte des cibles</strong> du
+      dépôt. Il vérifie d’abord ce qui manque à l’environnement (le paquet du harness, la Browser library, ses navigateurs)
+      et propose de l’installer.</li>
+  <li>Démarrer une session est une approbation : <strong>Démarrer une session sur le serveur</strong>, avec la cible. Dans
+      une session approuvée, étapes et observations s’exécutent sans demander, chacune vérifiée contre la carte des cibles :
+      une étape qui quitte la cible est refusée. Aucune session ne démarre sans carte des cibles, et une étape qui ouvrirait
+      un navigateur visible est refusée.</li>
+  <li>Une observation donne au modèle un digest textuel avec des localisateurs vérifiés ; <strong>vous</strong> voyez une
+      <strong>capture d’écran</strong> de la page dans la conversation. Les images ne sont jamais envoyées au modèle.</li>
+  <li>La session s’exécute dans l’environnement virtuel de l’environnement du dépôt, avec ses variables. Elle se termine à
+      l’arrêt, après le délai d’inactivité, avec sa conversation, quand la construction de tests est désactivée et quand le
+      serveur s’arrête (les restes sont nettoyés au démarrage suivant).</li>
+</ul>
+<h4>Exécution à blanc et exécution</h4>
+<ul>
+  <li>Une <strong>exécution à blanc</strong> (dry run) de l’espace de travail se lance sans demander et trouve les erreurs de
+      syntaxe et de keywords. Une modification qui ajoute du Python en ligne, un keyword <code>Import Library</code>/<code>Import
+      Variables</code> ou un nouvel import Library ou Variables n’est pas exécutée à blanc sans approbation ; elle demande une exécution.</li>
+  <li>Une <strong>exécution</strong> demande votre approbation (<strong>Exécuter les modifications de l’assistant</strong>), qui
+      montre le diff exécuté. Le code et les fichiers qui pilotent une exécution (<code>targets.toml</code>,
+      <code>robot.toml</code>, <code>pyproject.toml</code>) viennent de la copie de travail partagée, et seuls les fichiers de
+      test, de ressources et de données viennent de l’espace de travail. Elle s’exécute toujours en sous-processus avec la
+      garde d’exécution complète, et la conversation reprend avec le digest des échecs à sa fin.</li>
+</ul>
+<h4>Réparer une exécution en échec</h4>
+<p>
+  Une réparation part du digest des échecs de l’exécution, lit le test en échec, le reproduit dans une session si besoin,
+  puis modifie, exécute à blanc et exécute dans l’espace de travail comme pour un nouveau test. L’assistant dit d’abord s’il
+  tient l’échec pour un défaut du test ou de l’application ; pour l’application, il ne change rien et rapporte ce qu’il a
+  trouvé. Une réparation est toujours un diff que vous acceptez. Appliquer un correctif d’auto-guérison est irréversible et
+  approuvé séparément.
+</p>`,
+        tip: 'Un test construit dans une session est du Robot Framework ordinaire : approuvez-en une exécution avant d’accepter le diff.'
+      },
+      {
+        id: 'assistant-browser-sessions',
+        title: 'Sessions dans votre propre navigateur (extension)',
+        content: `
+<p>
+  Quand le serveur ne peut pas afficher de navigateur ou ne peut pas joindre l’application, une session peut s’exécuter dans
+  un onglet de <strong>votre</strong> navigateur grâce à l’<strong>extension Chrome RoboScope</strong>. L’assistant le propose
+  quand le serveur indique qu’il ne peut pas afficher de navigateur, ou quand vous le demandez.
+</p>
+<ol>
+  <li>Approuvez <strong>Démarrer une session dans votre propre navigateur</strong> dans le chat. La session attend alors un onglet.</li>
+  <li>Ouvrez l’application dans un onglet, ouvrez l’extension RoboScope (connectée avec votre jeton d’API comme pour
+      l’enregistreur) et <strong>attachez</strong> l’onglet à la session en attente. L’extension ne propose une session que pour
+      un onglet dont l’adresse appartient à la cible de la session. L’onglet attaché est marqué.</li>
+  <li>Les étapes de l’assistant s’exécutent maintenant dans cet onglet. <strong>Détachez</strong>-le à tout moment ; la session
+      est alors terminée, et une nouvelle demande une nouvelle approbation.</li>
+</ol>
+<h4>Ce qui s’exécute dans votre navigateur</h4>
+<p>
+  Un sous-ensemble fixe de keywords de la Browser library : <code>Go To</code>, <code>Click</code>, <code>Fill Text</code>,
+  <code>Type Text</code>, <code>Press Keys</code>, <code>Select Options By</code>, <code>Check Checkbox</code>,
+  <code>Hover</code>, <code>Get Text</code>, <code>Get Attribute</code>, <code>Wait For Elements State</code>, plus
+  l’observation et la capture d’écran. Tout autre keyword est refusé avec cette liste, et l’assistant en choisit un autre.
+</p>
+<h4>Gardes</h4>
+<ul>
+  <li>Le serveur vérifie chaque étape contre la carte des cibles et l’adresse de l’onglet ; l’extension vérifie l’adresse
+      encore une fois avant d’agir. Un onglet qui a quitté la cible ne reçoit plus de commande.</li>
+  <li><strong>Les secrets ne sont jamais envoyés à votre navigateur.</strong> Une étape qui a besoin d’une valeur secrète est
+      refusée ; tapez le secret vous-même dans l’onglet.</li>
+  <li>Le test écrit est du Robot Framework ordinaire et s’exécute plus tard sur le serveur. Le comportement dans l’extension
+      peut différer de la Browser library dans des cas limites ; confirmez donc le test par une exécution avant de l’accepter.</li>
+  <li>Une session en attente ou inactive se termine après le délai d’inactivité ; un redémarrage du serveur termine toutes les
+      sessions de navigateur.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-publish',
+        title: 'Publier une modification en pull request',
+        content: `
+<p>
+  Quand l’espace de travail contient des modifications, l’assistant peut proposer <strong>Publier les modifications de
+  l’assistant en pull request</strong>. C’est irréversible (cela pousse vers le dépôt distant) et demande sa propre approbation
+  et le rôle Editor sur le dépôt.
+</p>
+<ul>
+  <li>La branche est poussée sous <code>roboscope/assistant-c&lt;conversation&gt;-&lt;base&gt;</code> ; publier à nouveau
+      depuis la même conversation met à jour la même branche et la même pull request.</li>
+  <li>Avec un jeton d’hébergement sur GitHub ou GitLab, une pull request (merge request) est ouverte et la carte y renvoie
+      (<strong>Ouvrir chez l’hébergeur</strong>).</li>
+  <li>Sans jeton, un jeton contenu dans l’adresse de clonage est utilisé ; sinon seule la branche est poussée et la carte
+      renvoie à la page de comparaison. Sur un hébergeur inconnu, vous obtenez le nom de la branche.</li>
+  <li>Un dossier local ou un dépôt sans remote ne peut pas être publié.</li>
+</ul>
+<h4>Le jeton d’hébergement</h4>
+<p>
+  Dans <strong>Projets</strong>, le bouton <strong>Hébergement</strong> d’un dépôt Git (rôle Editor) définit le type
+  d’hébergeur (détecté depuis l’adresse pour github.com et gitlab.com) et un jeton d’accès. Le jeton est stocké chiffré,
+  jamais réaffiché (<em>Un jeton est enregistré. Il n’est jamais affiché.</em>), peut être supprimé, n’est envoyé qu’en HTTPS
+  à cet hébergeur et est masqué comme un secret. L’assistant ne peut ni le lire ni le définir.
+</p>`
+      },
+      {
+        id: 'assistant-unattended-repair',
+        title: 'Réparation sans surveillance',
+        content: `
+<p>
+  Un test qui échoue la nuit peut arriver le matin sous forme de pull request. Quand une exécution <strong>planifiée</strong>
+  ou <strong>déclenchée par un webhook Git</strong> d’un dépôt échoue, et que la réparation est activée pour ce dépôt,
+  l’assistant tente de réparer le test sans personne présente.
+</p>
+<h4>L’activer</h4>
+<ol>
+  <li>Un administrateur active le flag <code>assistantUnattendedRepair</code> (l’Assistant, la construction de tests et un
+      fournisseur autorisé doivent être disponibles).</li>
+  <li>Le dépôt a besoin d’une <strong>carte des cibles</strong>.</li>
+  <li>Un éditeur du dépôt ouvre <strong>Projets &gt; Hébergement</strong> et clique sur <strong>Activer (en mon nom)</strong>. Les
+      réparations agissent alors avec les droits de cette personne ; tout éditeur peut la désactiver. Si cette personne est
+      désactivée ou perd le rôle Editor, les réparations sont refusées et le refus est audité ; l’interrupteur reste activé
+      et montre au nom de qui il agit.</li>
+</ol>
+<h4>Ce qu’elle peut faire (l’enveloppe)</h4>
+<p>
+  Des actions de lecture, les outils de fichiers de l’espace de travail de ce dépôt, une exécution à blanc, une session
+  headless sur le serveur contre une cible de la carte, et des exécutions de l’espace de travail. Cet ensemble est fixé dans le code.
+</p>
+<h4>Ce qu’elle ne fait jamais</h4>
+<ul>
+  <li>Elle ne fusionne jamais et ne modifie jamais la copie de travail partagée.</li>
+  <li>Elle ne propose rien à approuver, n’installe aucun paquet, ne modifie aucun environnement et ne touche aucun autre
+      dépôt ; elle fait un rapport à la place.</li>
+  <li>Avant toute exécution, la modification est vérifiée : aucun import Library, Resource ou Variables ajouté ou modifié,
+      aucun keyword qui évalue des expressions ou exécute du code (comme <code>Evaluate</code> ou <code>Should Be True</code>,
+      ou les keywords des bibliothèques Process et OperatingSystem), pas de Python en ligne. Une modification qui échoue à la
+      vérification termine la réparation sans proposition.</li>
+  <li>Une exécution sur une branche de réparation ou de l’assistant, une exécution de l’espace de travail ou une exécution
+      déjà réparée ne déclenche jamais une autre réparation.</li>
+</ul>
+<h4>Verdicts et résultats</h4>
+<ul>
+  <li><strong>Défaut du test</strong> &mdash; proposé seulement si la dernière exécution du test modifié a fait passer les tests
+      en échec : sous forme de <strong>pull request</strong>, sinon de <strong>branche poussée</strong> avec un lien, sinon (pas de
+      remote) de modification <strong>en attente</strong> dans l’espace de travail de la conversation, que vous acceptez en le
+      demandant à l’assistant.</li>
+  <li><strong>Défaut de l’application</strong> &mdash; rien n’est modifié ; la conversation dit ce qui a été trouvé.</li>
+  <li><strong>Réparation impossible</strong>, <strong>non proposée</strong> (le test modifié n’a pas passé) ou
+      <strong>arrêtée</strong> (une limite, des droits perdus) &mdash; rien n’est proposé ; la conversation dit pourquoi.</li>
+</ul>
+<h4>Limites</h4>
+<p>
+  Jetons par réparation (<code>assistant_repair_tokens</code>, 200 000), réparations par dépôt et par jour
+  (<code>assistant_repairs_per_repo_day</code>, 3, UTC) et minutes par réparation (<code>assistant_repair_minutes</code>, 30).
+  Une seule réparation s’exécute à la fois sur l’instance ; les autres attendent.
+</p>
+<h4>Où arrive le résultat</h4>
+<ul>
+  <li>Une notification <em>Réparation sans surveillance terminée</em> dans votre navigateur ouvert.</li>
+  <li>La conversation, enregistrée comme la vôtre et marquée <strong>Sans surveillance</strong> : lisez ce qu’elle a fait et
+      poursuivez-la vous-même.</li>
+  <li>L’événement webhook <code>repair.finished</code> avec le lien, et le journal d’audit (<code>repair_started</code>,
+      <code>repair_refused</code>, <code>repair_finished</code>, chaque appel d’outil).</li>
+</ul>
+<p>
+  <strong>Limite :</strong> la vérification de la modification est statique. Elle ne voit pas un nom de keyword assemblé à
+  l’exécution et passé à un keyword utilisateur déjà existant ; restent alors la garde d’exécution complète et la personne
+  qui relit la pull request.
+</p>`
+      },
+      {
+        id: 'assistant-webhooks',
+        title: 'Actions de webhook dans le chat',
+        content: `
+<p>
+  Un webhook envoie des données d’exécution hors de l’instance. Créer, modifier, supprimer et tester des webhooks via le chat
+  est donc désactivé tant qu’un administrateur n’a pas activé <code>assistantWebhooks</code>. Le rôle requis est défini par
+  <code>features.assistantWebhooks.role</code> (par défaut <strong>Admin</strong>).
+</p>
+<ul>
+  <li>Tant que c’est désactivé, ou que votre rôle est sous le plancher, l’assistant le dit et renvoie à
+      <strong>Paramètres &gt; Webhooks</strong>, où vous pouvez le faire vous-même. Un refus sous le plancher est audité.</li>
+  <li>Une fois activé, chaque action de webhook est irréversible et demande sa propre approbation.</li>
+  <li>Le secret de signature n’est jamais défini via le chat ; la carte avertit que le webhook envoie sans signature tant que
+      vous n’en avez pas défini un dans la vue des webhooks.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-admin',
+        title: 'Administration : flags, limites et fournisseurs',
+        content: `
+<p>
+  Chaque partie de l’Assistant est derrière un feature flag <strong>désactivé</strong> après l’installation ou la mise à jour.
+  Réglez-les sous <strong>Paramètres &gt; Général</strong> (catégorie <code>features</code>) ou verrouillez-les par une variable
+  d’environnement (voir <em>Gouvernance des fonctionnalités</em>).
+</p>
+<table>
+  <thead><tr><th>Flag</th><th>Variable d’environnement</th><th>Plancher de rôle (défaut)</th><th>Active</th></tr></thead>
+  <tbody>
+    <tr><td><code>assistant</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT</code></td><td><code>features.assistant.role</code> (viewer)</td><td>La saisie, les conversations et les actions de l’application</td></tr>
+    <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Les actions de webhook dans le chat</td></tr>
+    <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Les sessions sur le serveur et dans le navigateur, exécutions à blanc et exécutions de l’espace de travail</td></tr>
+    <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>aucun ; l’interrupteur par dépôt demande un éditeur</td><td>La réparation sans surveillance</td></tr>
+  </tbody>
+</table>
+<p>
+  Un plancher qui n’est pas un rôle valide ferme la fonction. Chaque action vérifie en plus son propre rôle (par exemple
+  Editor sur le dépôt pour accepter un diff).
+</p>
+<h4>Budgets et limites (catégorie <code>ai</code>)</h4>
+<table>
+  <thead><tr><th>Paramètre</th><th>Défaut</th><th>Signification</th></tr></thead>
+  <tbody>
+    <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Budget de jetons d’une conversation (0 = sans limite)</td></tr>
+    <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Jetons par utilisateur et par jour, UTC (0 = sans limite)</td></tr>
+    <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Sessions simultanées sur toute l’instance</td></tr>
+    <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minutes après lesquelles une session inutilisée se termine</td></tr>
+    <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Budget de jetons d’une réparation sans surveillance</td></tr>
+    <tr><td><code>assistant_repairs_per_repo_day</code></td><td>3</td><td>Réparations sans surveillance par dépôt et par jour, UTC</td></tr>
+    <tr><td><code>assistant_repair_minutes</code></td><td>30</td><td>Minutes après lesquelles une réparation se termine</td></tr>
+  </tbody>
+</table>
+<h4>Fournisseurs</h4>
+<ul>
+  <li>Le fournisseur de modèle est une destination sortante. Sous <strong>Paramètres &gt; IA &amp; Génération</strong>, un
+      administrateur autorise chaque fournisseur (<em>L’assistant peut envoyer les conversations à ce fournisseur</em>). Sans
+      fournisseur autorisé, l’Assistant est désactivé.</li>
+  <li>Seul un modèle capable d’appeler des outils peut piloter l’Assistant ; cochez-le (<em>Le modèle peut appeler des
+      outils</em>). Un modèle local derrière Ollama ou un endpoint compatible OpenAI garde la conversation dans votre réseau.</li>
+  <li>Les appels sortants respectent <code>INSECURE_TLS</code>. Le même onglet montre la consommation de jetons par utilisateur.</li>
+</ul>
+<h4>Un seul processus</h4>
+<p>
+  RoboScope s’exécute en exactement <strong>un processus serveur</strong> : démarrez uvicorn sans <code>--workers</code> (ou avec
+  <code>--workers 1</code>), une instance par base de données. Le travail en arrière-plan, les notifications et les sessions de
+  navigateur vivent dans ce processus. Une conversation bloquée se libère d’elle-même après trois minutes.
+</p>`
+      }
+    ]
+  },
+
   // ─── 3. D\u00E9p\u00F4ts ──────────────────────────────────────────────────
   {
     id: 'repositories',
@@ -255,6 +623,11 @@ const fr: DocsContent = [
   L\u2019op\u00E9ration de clonage s\u2019ex\u00E9cute en t\u00E2che de fond, vous verrez donc un statut
   <code>pending</code> jusqu\u2019\u00E0 son ach\u00E8vement. Une fois le clonage termin\u00E9, le d\u00E9p\u00F4t
   devient disponible dans les vues Explorateur et Ex\u00E9cution.
+</p>
+<p>
+  Le nom devient le dossier du clone ; il doit donc \u00EAtre un simple nom de dossier : ni <code>/</code> ni <code>..</code>,
+  aucun de <code>* ? " &lt; &gt; |</code>. Un nom dont le dossier est d\u00E9j\u00E0 utilis\u00E9 par un autre d\u00E9p\u00F4t (m\u00EAme \u00E0 la casse pr\u00E8s)
+  est refus\u00E9.
 </p>`,
         tip: 'Pour les d\u00E9p\u00F4ts priv\u00E9s via HTTPS, incluez les identifiants dans l\u2019URL ou configurez les cl\u00E9s SSH sur le serveur.'
       },
@@ -419,6 +792,46 @@ const fr: DocsContent = [
   Tant qu\u2019une de ses ex\u00E9cutions est en attente ou en cours, le d\u00E9p\u00F4t ne peut pas \u00EAtre supprim\u00E9\u00A0:
   annulez d\u2019abord l\u2019ex\u00E9cution.
 </p>`
+      },
+      {
+        id: 'target-map',
+        title: 'Carte des cibles',
+        content: `
+<p>
+  La <strong>carte des cibles</strong> recense les applications (cibles) que les sessions et les exécutions gardées peuvent
+  toucher. C’est le fichier <code>targets.toml</code> à la racine du dépôt, celui que lisent la CLI du harness et les agents
+  de code externes. Cliquez sur <strong>Carte des cibles</strong> sur un dépôt pour la modifier dans un formulaire ; aucune
+  connaissance du format de fichier n’est nécessaire.
+</p>
+<h4>Champs par cible</h4>
+<ul>
+  <li><strong>Nom</strong> &mdash; lettres, chiffres, <code>_</code> et <code>-</code>.</li>
+  <li><strong>Technologie</strong> (<code>web</code>, <code>database</code>, <code>api</code>, &hellip;),
+      <strong>Bibliothèque</strong> et <strong>Mode d’accès</strong>.</li>
+  <li><strong>Adresses autorisées</strong>, une par ligne : <code>host</code>, <code>host:port</code> ou une URL ; <code>*</code>
+      correspond à une partie d’un nom d’hôte (<code>*.shop.test</code>) ; <code>file:CHEMIN</code> désigne un fichier SQLite
+      du dépôt.</li>
+  <li><strong>Noms des secrets</strong> &mdash; uniquement les <em>noms</em> de variables d’environnement, jamais leurs
+      valeurs. Définissez les valeurs comme variables secrètes de l’environnement où les tests s’exécutent.</li>
+  <li><strong>Autoriser les instructions d’écriture</strong> &mdash; pour une cible base de données, par exemple pour le nettoyage.</li>
+</ul>
+<p>
+  <strong>Enregistrer</strong> (rôle Editor sur le dépôt ; les autres peuvent lire le formulaire) valide toute la carte avec le
+  chargeur du harness et l’écrit dans la copie de travail comme modification non commitée, comme une édition dans
+  l’Explorateur. Une carte invalide est refusée avec la raison (par exemple
+  <em>shop.addresses: 'http://' is not an address</em>) et rien n’est écrit. Les commentaires d’un fichier écrit à la main ne
+  sont pas conservés. Quand l’assistant propose de remplacer la carte, cela est approuvé séparément.
+</p>
+<h4>Ce qu’une carte change pour les exécutions</h4>
+<ul>
+  <li>Tant qu’un dépôt a une carte des cibles, ses exécutions sont <strong>gardées</strong> : avant qu’un keyword de
+      bibliothèque ne s’exécute, l’adresse qu’il touche est vérifiée contre la carte ; un keyword qui atteint une adresse non
+      listée termine l’exécution en nommant keyword et adresse. Sans carte, les exécutions ne sont pas gardées.</li>
+  <li>Le runner <strong>Docker</strong> refuse une exécution dont le répertoire contient une carte des cibles (le conteneur ne
+      peut pas charger la garde) ; utilisez le runner subprocess.</li>
+  <li>Les sessions de l’assistant ont besoin d’une carte des cibles et y restent ; de même pour la réparation sans surveillance.</li>
+</ul>`,
+        tip: 'La première cible active la garde des exécutions du dépôt : listez toutes les adresses que vos tests existants atteignent, sinon leurs exécutions se terminent refusées.'
       }
     ]
   },
@@ -447,6 +860,9 @@ const fr: DocsContent = [
 <p>
   Une <strong>liste d\u00E9roulante de s\u00E9lection de d\u00E9p\u00F4t</strong> en haut permet de basculer
   entre les d\u00E9p\u00F4ts enregistr\u00E9s sans quitter l\u2019Explorateur.
+</p>
+<p>
+  Le dossier <code>.git</code> de Git n\u2019est jamais list\u00E9 et ne peut \u00EAtre ni lu ni \u00E9crit via l\u2019Explorateur.
 </p>
 <h4>Fonctionnalit\u00E9s localhost</h4>
 <p>
@@ -1198,6 +1614,37 @@ Recording 21
   <strong>Exécuter maintenant</strong> (&#9889;) lance immédiatement une exécution depuis une planification, même en pause,
   sans modifier sa prochaine échéance. Il faut au moins le rôle <strong>Runner</strong> sur le dépôt ;
   créer et modifier des planifications nécessite <strong>Editor</strong>.
+</p>`
+      },
+      {
+        id: 'secret-masking',
+        title: 'Masquage des valeurs secrètes',
+        content: `
+<p>
+  Les valeurs des variables d’environnement marquées <strong>secrètes</strong> (à partir de quatre caractères) et les jetons
+  d’hébergement des dépôts sont remplacés par <code>***</code> partout où l’on peut lire les résultats d’une exécution :
+</p>
+<ul>
+  <li>Après une exécution, dans chaque fichier texte de sa sortie ; <code>output.xml</code>, <code>log.html</code> et
+      <code>report.html</code> sont régénérés à partir de la sortie masquée, et les résultats stockés pour les rapports et
+      statistiques en proviennent.</li>
+  <li>Dans les vues d’exécution et de rapport, les téléchargements et exports, y compris pour les exécutions stockées auparavant.</li>
+  <li>Dans la <strong>sortie en direct</strong> d’un test en cours, avant qu’elle n’atteigne un navigateur.</li>
+</ul>
+<p>
+  Lire la sortie d’une exécution demande le rôle de lecture sur son dépôt.
+</p>
+<h4>Limites</h4>
+<ul>
+  <li>Les captures d’écran et autres fichiers binaires ne sont pas masqués : un secret visible sur une page reste dans l’image.</li>
+  <li>Les données compressées dans un <code>log.html</code> stocké avant cette version ne sont pas atteintes.</li>
+  <li>Seule la valeur stockée elle-même est reconnue : un secret de moins de quatre caractères, encodé (par exemple en
+      Base64), découpé ou transformé par le test n’est pas masqué, pas plus qu’une valeur dans une variable non marquée secrète.</li>
+</ul>
+<p>
+  L’<strong>Assistant</strong> masque plus largement avant que quoi que ce soit n’atteigne le modèle ou la conversation
+  stockée : chaque secret de l’instance (tous les environnements, secrets de signature des webhooks, clés des fournisseurs,
+  jetons d’hébergement) et les identifiants contenus dans les URL.
 </p>`
       }
     ]
@@ -2175,7 +2622,7 @@ Login Works
   <li>Saisissez un <strong>secret</strong> optionnel pour la signature HMAC-SHA256 des charges utiles.</li>
   <li>S\u00E9lectionnez les <strong>\u00E9v\u00E9nements</strong> auxquels vous souhaitez vous abonner\u00A0:
     <code>run.started</code>, <code>run.passed</code>, <code>run.failed</code>,
-    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>.
+    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>, <code>repair.finished</code>.
   </li>
   <li>Cliquez sur <strong>Enregistrer</strong>.</li>
 </ol>
@@ -2473,14 +2920,9 @@ Login Works
   fonctionnalit\u00E9s aliment\u00E9es par l'IA :
 </p>
 <ul>
-  <li><strong>G\u00E9n\u00E9ration Spec-vers-Robot</strong> &mdash; \u00C9crivez une sp\u00E9cification YAML
-      <code>.roboscope</code> et laissez le LLM g\u00E9n\u00E9rer un fichier <code>.robot</code> complet.</li>
-  <li><strong>Extraction Robot-vers-Spec</strong> &mdash; R\u00E9tro-ing\u00E9nierie d'une sp\u00E9cification
-      <code>.roboscope</code> \u00E0 partir d'un fichier <code>.robot</code> existant.</li>
+  <li><strong>L\u2019Assistant</strong> &mdash; Travailler avec l\u2019application, construire et r\u00E9parer des tests, dans une conversation ; voir le chapitre <em>Assistant</em>.</li>
   <li><strong>Analyse d'\u00E9checs IA</strong> &mdash; Analyse automatique des \u00E9checs de tests
       avec identification des causes et suggestions de corrections.</li>
-  <li><strong>D\u00E9tection de d\u00E9rive</strong> &mdash; D\u00E9tection des modifications manuelles
-      sur les fichiers <code>.robot</code> g\u00E9n\u00E9r\u00E9s.</li>
 </ul>
 <p>
   Toutes les fonctionnalit\u00E9s IA n\u00E9cessitent au moins un <strong>fournisseur LLM</strong>
@@ -2544,27 +2986,20 @@ Login Works
         tip: 'Pour de meilleurs r\u00E9sultats, utilisez des mod\u00E8les d\'au moins 7B param\u00E8tres (ex. mistral, llama3.1).'
       },
       {
-        id: 'ai-spec-generation',
-        title: 'G\u00E9n\u00E9rer des tests \u00E0 partir de sp\u00E9cifications',
+        id: 'ai-tests-in-chat',
+        title: 'Le dialogue G\u00E9n\u00E9rer a disparu',
         content: `
-<ol>
-  <li>Dans l'<strong>Explorateur</strong>, cr\u00E9ez ou ouvrez un fichier <code>.roboscope</code>.</li>
-  <li>Cliquez sur <strong>G\u00E9n\u00E9rer</strong> dans la barre d'outils.</li>
-  <li>S\u00E9lectionnez un fournisseur LLM et cliquez sur <strong>G\u00E9n\u00E9rer</strong>.</li>
-  <li>V\u00E9rifiez le code dans l'<strong>aper\u00E7u des diff\u00E9rences</strong>.</li>
-  <li><strong>Accepter &amp; \u00E9crire le fichier</strong> ou <strong>Rejeter</strong>.</li>
-</ol>`
-      },
-      {
-        id: 'ai-reverse-extract',
-        title: 'Extraire des sp\u00E9cifications de fichiers Robot',
-        content: `
-<ol>
-  <li>Ouvrez un fichier <code>.robot</code> dans l'Explorateur.</li>
-  <li>Cliquez sur <strong>Extraire Spec</strong>.</li>
-  <li>Le LLM g\u00E9n\u00E8re une sp\u00E9cification <code>.roboscope</code> YAML.</li>
-  <li>V\u00E9rifiez et acceptez le r\u00E9sultat.</li>
-</ol>`
+<p>
+  La g\u00E9n\u00E9ration en un seul prompt a \u00E9t\u00E9 <strong>supprim\u00E9e</strong> : les dialogues <strong>G\u00E9n\u00E9rer</strong> et
+  <strong>Extraire la spec</strong> de l\u2019Explorateur, le bouton Valider de l\u2019\u00E9diteur de spec et les endpoints associ\u00E9s
+  n\u2019existent plus. Les tests se construisent dans une conversation avec l\u2019<strong>Assistant</strong>, qui regarde la vraie
+  application, montre chaque modification sous forme de diff et n\u2019\u00E9crit rien dans le projet sans votre approbation (voir
+  <em>Construire et r\u00E9parer des tests dans le chat</em>).
+</p>
+<p>
+  Ce qui reste : l\u2019analyse IA des \u00E9checs et ses suggestions de correctifs, la gestion des fournisseurs, la connaissance des
+  keywords, l\u2019\u00E9diteur de spec <code>.roboscope</code> et le pont Xray. Les anciens travaux de g\u00E9n\u00E9ration restent lisibles.
+</p>`
       }
     ]
   },
@@ -2760,6 +3195,35 @@ Login Works
 </table>
 <p>La documentation compl\u00e8te de l\u2019API, avec tous les points de terminaison, param\u00e8tres et formats de r\u00e9ponse, est disponible dans l\u2019interface interactive <strong>Swagger UI</strong> \u00e0 l\u2019adresse <code>/api/v1/docs</code>.</p>`,
         tip: 'L\u2019interface Swagger UI \u00e0 /api/v1/docs est la r\u00e9f\u00e9rence en direct\u00a0: chaque point de terminaison, param\u00e8tre et sch\u00e9ma, g\u00e9n\u00e9r\u00e9 \u00e0 partir du serveur en cours d\u2019ex\u00e9cution.'
+      },
+      {
+        id: 'harness-cli',
+        title: 'CLI du harness pour votre propre agent de code',
+        content: `
+<p>
+  Si vous travaillez avec votre propre agent de code (Claude Code, GitHub Copilot, Cursor, Codex), le harness lui donne ce
+  que l\u2019Assistant utilise dans RoboScope, sous forme d\u2019outil en ligne de commande <code>roboscope</code> du paquet
+  <code>robotframework-roboscope</code> :
+</p>
+<pre><code>pip install robotframework-roboscope</code></pre>
+<p>
+  Le paquet est publi\u00e9 sur PyPI \u00e0 partir de la prochaine version de la CLI ; tant qu\u2019il n\u2019y est pas disponible, installez le
+  wheel du dossier <code>wheels/</code> de la distribution RoboScope. Installez-le dans l\u2019environnement Python du projet de
+  test (Python 3.11+, Robot Framework 7.1+), puis lancez <code>roboscope skill</code> \u00e0 la racine du projet : il \u00e9crit les
+  instructions de l\u2019agent sous forme de skill Claude Code et de section de <code>AGENTS.md</code>.
+</p>
+<ul>
+  <li><code>roboscope targets</code>, <code>facts</code> &mdash; la carte des cibles et les faits de votre installation.</li>
+  <li><code>roboscope session start</code>, <code>step</code>, <code>observe</code> &mdash; des keywords isol\u00e9s contre la cible
+      et un digest de page avec des localisateurs v\u00e9rifi\u00e9s.</li>
+  <li><code>roboscope keywords</code>, <code>run</code>, <code>failures</code> &mdash; recherche de keywords, ex\u00e9cution et
+      ex\u00e9cution \u00e0 blanc avec un digest des \u00e9checs.</li>
+</ul>
+<p>
+  Chaque \u00e9tape et chaque ex\u00e9cution restent dans la carte des cibles, les secrets restent des noms (<code>%{NAME}</code>) et
+  s\u2019affichent comme <code>***</code>. La CLI n\u2019appelle aucun mod\u00e8le et n\u2019envoie aucune t\u00e9l\u00e9m\u00e9trie. En <strong>mode
+  serveur</strong>, elle utilise les environnements d\u2019\u00e9quipe et les ex\u00e9cutions de ce serveur RoboScope.
+</p>`
       }
     ]
   },

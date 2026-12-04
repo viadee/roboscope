@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import * as authApi from '@/api/auth.api'
 import { useFeatureFlags } from '@/composables/useFeatureFlags'
+import { useAssistant } from '@/composables/useAssistant'
 import type { User } from '@/types/domain.types'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -42,6 +43,7 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('access_token')
     localStorage.removeItem('refresh_token')
     useFeatureFlags().reset()
+    useAssistant().reset()
   }
 
   async function markFirstLoginComplete() {

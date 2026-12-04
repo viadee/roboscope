@@ -8,15 +8,36 @@
  * destinations (Repos, Explorer, Runs, Stats, …) so a fresh user can
  * navigate the whole product without scanning the sidebar.
  */
-import { computed } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store'
 import { todaysTipKey } from '@/utils/dailyTip'
+import AssistantChat from '@/components/assistant/AssistantChat.vue'
+import AssistantStart from '@/components/assistant/AssistantStart.vue'
+import { useAssistant } from '@/composables/useAssistant'
 
 const router = useRouter()
 const auth = useAuthStore()
 const { t } = useI18n()
+const {
+  available: assistantAvailable,
+  noProvider,
+  init: initAssistant,
+  current,
+  busy,
+  startNew,
+} = useAssistant()
+onMounted(initAssistant)
+// The start page begins a new conversation (an answer still streaming keeps its
+// own), and opens the conversation's page once the first message created it.
+if (!busy.value) startNew()
+watch(
+  () => current.value?.id,
+  (id) => {
+    if (id) router.push({ name: 'assistant-conversation', params: { id } })
+  },
+)
 
 interface DashboardCard {
   title: string
@@ -102,10 +123,25 @@ function go(to: string) {
 
 <template>
   <div class="page-content">
+    <!-- The h1 first: the chat's h2 headings follow it, never precede it. -->
     <div class="page-header">
       <h1>{{ t('dashboard.title') }}</h1>
       <p class="text-muted">{{ t('dashboard.subtitle') }}</p>
     </div>
+
+    <template v-if="assistantAvailable">
+      <AssistantChat />
+      <AssistantStart />
+    </template>
+    <p
+      v-else-if="noProvider && auth.hasMinRole('admin')"
+      class="assistant-off"
+      role="status"
+      data-testid="assistant-no-provider"
+    >
+      {{ t('assistant.noProviderAdmin') }}
+      <router-link to="/settings">{{ t('assistant.noProviderLink') }}</router-link>
+    </p>
 
     <div class="dashboard-grid">
       <button
@@ -134,6 +170,13 @@ function go(to: string) {
 </template>
 
 <style scoped>
+.assistant-off {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--color-bg);
+  font-size: 14px;
+}
 .page-header h1 {
   margin-bottom: 4px;
 }

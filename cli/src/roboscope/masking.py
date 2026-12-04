@@ -10,6 +10,11 @@ target in `targets.toml`, read only through `secret_names()`), and the server AP
 (ROBOSCOPE_TOKEN), which the engine never receives. Steps and test files refer
 to them by name as `%{NAME}`; Robot Framework resolves that inside the engine, which inherits the
 environment of `roboscope session start`.
+
+The library functions of the other modules never read the environment for secrets: their
+caller passes the environment (`values`, `available`) or the values themselves
+(`mask_values`). The CLI passes its own directory and `os.environ`; `install()` and `mask()`
+are that default.
 """
 
 import functools
@@ -18,6 +23,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 from roboscope import server, targets
 
@@ -31,16 +37,21 @@ _MARKER = r"(?=\s*(?:…|\.\.\.))"
 _LINE_END = r"(?=\s*$)"
 
 
-def secret_names():
-    """Names of the environment variables that hold secrets, as the target map declares them."""
-    return targets.secret_names()
+def secret_names(root):
+    """Names of the environment variables that hold secrets, as the target map in `root`
+    declares them."""
+    return targets.secret_names(root)
+
+
+def values(root, env):
+    """The secret values in the mapping `env`: those the target map in `root` names, and
+    the server API token, a secret whether or not the target map declares it."""
+    names = [*secret_names(root), server.TOKEN_VAR]
+    return frozenset({env.get(name) for name in names} - {None, ""})
 
 
 def _patterns():
-    # The server API token is a secret whether or not the target map declares it.
-    names = [*secret_names(), server.TOKEN_VAR]
-    values = {os.environ.get(name) for name in names} - {None, ""}
-    return _compile(frozenset(values))
+    return _compile(values(Path(), os.environ))  # the CLI: its directory and environment
 
 
 def mask_values(text, values):
@@ -50,15 +61,32 @@ def mask_values(text, values):
     return pattern.sub(MASK, text) if pattern else text
 
 
-@functools.cache
-def _compile(values):
-    # ponytail: masks line by line, so a secret containing a newline is not found, and a
-    # one- or two-character secret masks those characters everywhere.
+def _forms(values):
     forms = set()
     for value in values:
         # The value as printed, inside JSON (escaped, with and without ASCII escapes) and repr.
         forms |= {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}
         forms.add(repr(value)[1:-1])
+    return forms
+
+
+def whole_values(values):
+    """A function masking the given secret values in every printed form, but not their
+    cut-off forms, and holding them only as long as the caller holds it (no cache). For a
+    caller that masks before it cuts (the server's assistant): the cut-off forms cost a
+    regex alternative per prefix and grow too slow for hundreds of secrets."""
+    forms = _forms(set(values) - {None, ""})
+    if not forms:
+        return lambda text: text
+    pattern = re.compile("|".join(re.escape(f) for f in sorted(forms, key=len, reverse=True)))
+    return lambda text: pattern.sub(MASK, text)
+
+
+@functools.cache
+def _compile(values):
+    # ponytail: masks line by line, so a secret containing a newline is not found, and a
+    # one- or two-character secret masks those characters everywhere.
+    forms = _forms(values)
     whole = [re.escape(f) for f in sorted(forms, key=len, reverse=True)]
     cut = []
     for f in forms:
@@ -68,9 +96,10 @@ def _compile(values):
     return re.compile("|".join(whole + cut), re.MULTILINE) if forms else None
 
 
-def available():
-    """Secret names declared and set here, so their values can be masked."""
-    return [n for n in secret_names() if os.environ.get(n)]
+def available(root, env):
+    """Secret names the target map in `root` declares and `env` sets, so their values can
+    be masked."""
+    return [n for n in secret_names(root) if env.get(n)]
 
 
 def mask(text):
@@ -112,10 +141,16 @@ def install():
     sys.stderr = sys.__stderr__ = _Masked(sys.stderr)
 
 
+RELAY_VALUES = "ROBOSCOPE_MASK_VALUES"  # the relay's own environment: JSON list of values
+
 if __name__ == "__main__":
-    # Relay `python -m roboscope.masking LOG`: append stdin to LOG with secrets masked.
+    # Relay `python -m roboscope.masking LOG`: append stdin to LOG with secrets masked: those
+    # of its environment the target map in its directory names (read per line, as `mask`),
+    # and the values its starter (`engine.start`) passed in RELAY_VALUES.
     sys.stdin.reconfigure(errors="replace")
+    given = frozenset(json.loads(os.environ.get(RELAY_VALUES, "[]")))
     with open(sys.argv[1], "a", encoding="utf-8") as log:
         for line in sys.stdin:
-            log.write(mask(line))
+            pattern = _compile(values(Path(), os.environ) | given)
+            log.write(pattern.sub(MASK, line) if pattern else line)
             log.flush()

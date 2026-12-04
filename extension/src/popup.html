@@ -30,6 +30,17 @@
     <span id="roboscope-label">RoboScope</span>
   </div>
 
+  <!-- RoboScope browser sessions (sessions-panel.js): shown when RoboScope is configured -->
+  <section id="sessions" class="sessions hidden" aria-labelledby="sessions-title">
+    <div class="sessions-head">
+      <h3 id="sessions-title">RoboScope sessions</h3>
+      <button class="btn btn-secondary btn-small" id="sessions-refresh" type="button">Refresh</button>
+    </div>
+    <p class="sessions-hint" id="sessions-hint"></p>
+    <ul class="sessions-list" id="sessions-list"></ul>
+    <p class="sessions-error hidden" id="sessions-error" role="alert"></p>
+  </section>
+
   <!-- Status -->
   <div class="status-bar">
     <output id="status-field">Ready</output>
@@ -178,5 +189,6 @@
   </div>
 
   <script type="module" src="popup.js"></script>
+  <script type="module" src="sessions-panel.js"></script>
 </body>
 </html>

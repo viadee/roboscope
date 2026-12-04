@@ -128,6 +128,62 @@
 
 /* ── Status Bar ── */
 
+/* ── RoboScope browser sessions ── */
+
+.sessions {
+  margin: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.sessions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sessions-head h3 {
+  margin: 0;
+}
+
+.sessions-hint,
+.sessions-reason {
+  margin: var(--sp-2) 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.sessions-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sessions-item {
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+}
+
+.sessions-item.attached {
+  border-left: 4px solid #D4883E;
+  padding-left: var(--sp-2);
+}
+
+.sessions-state,
+.sessions-addresses {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.sessions-error {
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+
 /* ── RoboScope connection bar ── */
 
 .roboscope-bar {

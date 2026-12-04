@@ -34,15 +34,8 @@ def call_llm(provider: AiProvider, system_prompt: str, user_prompt: str) -> LlmR
         return _call_openai_compatible(provider, api_key, system_prompt, user_prompt)
 
 
-def _call_openai_compatible(
-    provider: AiProvider,
-    api_key: str | None,
-    system_prompt: str,
-    user_prompt: str,
-) -> LlmResponse:
-    """Call an OpenAI-compatible API (OpenAI, OpenRouter, Ollama, Azure)."""
-    import httpx
-
+def openai_compatible_url(provider: AiProvider) -> str:
+    """The chat-completions URL of an OpenAI-compatible provider."""
     base_url = provider.api_base_url
     if not base_url and provider.provider_type == "litellm":
         raise ValueError(
@@ -56,8 +49,19 @@ def _call_openai_compatible(
             base_url = "http://localhost:11434/v1"
         else:
             base_url = "https://api.openai.com/v1"
+    return f"{base_url.rstrip('/')}/chat/completions"
 
-    url = f"{base_url.rstrip('/')}/chat/completions"
+
+def _call_openai_compatible(
+    provider: AiProvider,
+    api_key: str | None,
+    system_prompt: str,
+    user_prompt: str,
+) -> LlmResponse:
+    """Call an OpenAI-compatible API (OpenAI, OpenRouter, Ollama, Azure)."""
+    import httpx
+
+    url = openai_compatible_url(provider)
 
     headers: dict[str, str] = {"Content-Type": "application/json"}
     if api_key:
@@ -118,6 +122,11 @@ def _call_openai_compatible(
     return LlmResponse(content=content, tokens_used=tokens)
 
 
+def anthropic_url(provider: AiProvider) -> str:
+    """The Messages API URL of an Anthropic provider."""
+    return f"{(provider.api_base_url or 'https://api.anthropic.com').rstrip('/')}/v1/messages"
+
+
 def _call_anthropic(
     provider: AiProvider,
     api_key: str | None,
@@ -127,8 +136,7 @@ def _call_anthropic(
     """Call the Anthropic Messages API."""
     import httpx
 
-    base_url = provider.api_base_url or "https://api.anthropic.com"
-    url = f"{base_url.rstrip('/')}/v1/messages"
+    url = anthropic_url(provider)
 
     headers: dict[str, str] = {
         "Content-Type": "application/json",

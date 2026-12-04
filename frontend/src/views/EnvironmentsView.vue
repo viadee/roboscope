@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { useEnvironmentsStore } from '@/stores/environments.store'
 import { useToast } from '@/composables/useToast'
 import { useFeatureFlags } from '@/composables/useFeatureFlags'
@@ -39,6 +40,7 @@ const defaultEnvName = () => {
 const newEnv = ref({ name: '', python_version: '3.12', docker_image: '', description: '', index_url: '', extra_index_url: '', venv_mode: 'managed' as 'managed' | 'system' | 'existing', venv_path: '' })
 const adding = ref(false)
 const selectedEnvId = ref<number | null>(null)
+const route = useRoute() as ReturnType<typeof useRoute> | undefined // undefined when mounted without a router
 
 // Package install dialog
 const showInstallDialog = ref(false)
@@ -67,6 +69,9 @@ let searchTimeout: ReturnType<typeof setTimeout> | null = null
 
 onMounted(async () => {
   await envs.fetchEnvironments()
+  // A link into one environment, e.g. from the assistant: /environments?env=4
+  const envParam = Number(route?.query.env)
+  if (envs.environments.some(e => e.id === envParam)) toggleDetails(envParam)
   try {
     popularPackages.value = await envsApi.getPopularPackages()
   } catch { /* ignore */ }

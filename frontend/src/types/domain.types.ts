@@ -2,7 +2,7 @@
 
 export type Role = 'viewer' | 'runner' | 'editor' | 'admin'
 export type RunStatus = 'pending' | 'running' | 'passed' | 'failed' | 'error' | 'cancelled' | 'timeout'
-export type RunType = 'single' | 'folder' | 'batch' | 'scheduled'
+export type RunType = 'single' | 'folder' | 'batch' | 'scheduled' | 'workspace' | 'webhook'
 export type RunnerType = 'subprocess' | 'docker'
 
 export interface User {
@@ -44,6 +44,12 @@ export interface Repository {
   sync_error: string | null
   created_by: number
   environment_id: number | null
+  /** Publishing a change: a self-hosted host's kind; whether a token is stored (never the token). */
+  hosting_kind?: 'github' | 'gitlab' | null
+  hosting_token_set?: boolean
+  /** Unattended repair: on while set, acting as this user (#119). */
+  repair_user_id?: number | null
+  repair_username?: string | null
   created_at: string
   updated_at: string
 }
@@ -474,7 +480,8 @@ export interface LibraryCheckResponse {
 
 export type AiProviderType = 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'litellm'
 export type AiJobStatus = 'pending' | 'running' | 'completed' | 'failed'
-export type AiJobType = 'generate' | 'reverse' | 'analyze'
+// 'generate' | 'reverse': rows of the removed generation (#115) that old databases still hold
+export type AiJobType = 'analyze' | 'generate' | 'reverse'
 
 export interface AiProvider {
   id: number
@@ -486,6 +493,10 @@ export interface AiProvider {
   temperature: number
   max_tokens: number
   is_default: boolean
+  /** The model can call tools, so it can drive the assistant. */
+  supports_tools: boolean
+  /** An administrator opted in to the assistant sending conversations here. */
+  assistant_opt_in: boolean
   created_by: number
   created_at: string
   updated_at: string
@@ -513,23 +524,6 @@ export interface AiJob {
   completed_at: string | null
   created_at: string
   suggested_patches?: SuggestedPatch[]
-}
-
-export interface DriftResult {
-  spec_file: string
-  target_file: string
-  status: 'in_sync' | 'drifted' | 'missing'
-}
-
-export interface DriftResponse {
-  repository_id: number
-  results: DriftResult[]
-}
-
-export interface ValidateSpecResponse {
-  valid: boolean
-  errors: string[]
-  test_count: number
 }
 
 // --- API Token types ---

@@ -37,3 +37,35 @@ _Avoid_: Remote mode, online mode
 **Local mode**:
 Use of the harness on the agent's own machine without a RoboScope server.
 _Avoid_: Offline mode, standalone mode
+
+**Assistant**:
+The part of RoboScope that takes a user's wish in the chat, proposes a plan and carries it out with the user's rights.
+_Avoid_: Bot, copilot, agent (the agent is the user's own coding agent outside RoboScope)
+
+**Conversation**:
+One stored exchange between a user and the assistant, including its plan, its actions and their outcomes.
+_Avoid_: Chat session (a session holds connections to targets), thread
+
+**Action**:
+One function of the application the assistant can perform, classified as reading, changing or irreversible.
+_Avoid_: Tool, command, endpoint
+
+**Plan**:
+The ordered list of actions the assistant proposes for a wish, shown to the user before anything changes.
+_Avoid_: Workflow, script, proposal
+
+**Approval**:
+The user's recorded consent to a changing action or to a whole plan, without which the server does not execute it.
+_Avoid_: Confirmation dialog, permission
+
+**Workspace**:
+The assistant's own copy of a repository for one conversation, apart from the shared working copy, whose changes reach the project only as an accepted diff.
+_Avoid_: Sandbox, draft branch, scratch
+
+**Repair**:
+The assistant's proposal to change a failing test so that it passes again, always a diff a person accepts or merges.
+_Avoid_: Auto-fix, heal (the runtime self-healing is a different thing)
+
+**Envelope**:
+The fixed set of things an unattended repair may do without a person.
+_Avoid_: Permissions, policy, allow list

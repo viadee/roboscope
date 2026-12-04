@@ -13,6 +13,8 @@ Built by [viadee Unternehmensberatung AG](https://www.viadee.de).
 
 ## Features
 
+- **Assistant (chat-first, opt-in)** — After login, state a wish in a prompt: the Assistant reads the application, proposes a plan and carries out each change only after your approval, with your own rights. It builds and repairs tests in a workspace of its own (diff to accept, sessions against mapped targets on the server or in your browser via the extension, dry run and approved runs), publishes a change as a pull request, and can repair a failing scheduled run unattended, ending in a pull request — never a merge. Works with OpenAI, Anthropic, OpenRouter, Ollama or LiteLLM; every part is behind a feature flag that is off by default
+- **Agent Harness CLI** — `pip install robotframework-roboscope` (once published on PyPI): sessions, page digests with verified locators, guard rails from a target map and failure digests for your own coding agent (Claude Code, Copilot, Cursor, Codex)
 - **Project Management** — Clone Git repos or link local folders, branch management, auto-sync, per-file diff preview before publishing
 - **Test Explorer** — Browse test files, parse Robot Framework keywords/tests, library dependency check
 - **Visual Flow Editor** — Node-based graphical test editor with keyword palette, drag & drop, control structures (IF/FOR/WHILE/TRY)
@@ -28,7 +30,8 @@ Built by [viadee Unternehmensberatung AG](https://www.viadee.de).
 - **Report Analysis** — Parse `output.xml`, compare runs, view embedded HTML reports, export results as CSV/JSON/JUnit, delete single reports
 - **AI-Powered Analysis** — LLM-based failure root-cause analysis with fix suggestions (OpenAI, Anthropic, OpenRouter, Ollama)
 - **Statistics & KPIs** — Pass rate trends, flaky test detection, heatmaps, deep analysis (15 KPIs in 5 categories)
-- **AI Code Generation** — Generate `.robot` files from `.roboscope` YAML specs, reverse-engineer specs from `.robot` files
+- **Specs and Xray** — `.roboscope` YAML specs stay editable and exchange with Xray (the former single-prompt generation is replaced by the Assistant)
+- **Secret Masking** — Secret environment values are masked in run artifacts, reports, live output and everything the Assistant sends to a model
 - **CI/CD Integration** — API tokens for service accounts, outbound webhooks (6 events), git webhook triggers for automatic test runs
 - **Single Sign-On (SSO)** — OpenID Connect identity providers (Azure AD / Microsoft Entra ID, Google Workspace, GitHub, generic OIDC) with dry-run probe, group-to-team mapping and per-provider PDF/Markdown handoff document
 - **Audit & Compliance** — Full audit log with CSV export, retention enforcement, secrets encryption at rest
@@ -95,6 +98,10 @@ Once the start script reports it's up, open the app at:
 
 Default login: `admin@roboscope.local` / `admin123`. Override the port via the `PORT` environment variable (e.g. edit the bundled `.env`) — see `scripts/dist-README.md` inside the unpacked archive for the full env-var list.
 
+### Run as one process
+
+RoboScope runs as exactly one server process: start uvicorn without `--workers` (or with `--workers 1`) and run one instance per database. Background work (runs, builds, clones, the assistant's continuations) lives on an in-process task worker, and live notifications go to the sockets of that process. The assistant's conversation lease and stop request are stored in the database; a lease that is not renewed for three minutes frees itself, so a stuck conversation needs no restart.
+
 ## Screenshots
 
 | Dashboard | Test Explorer | Statistics |
@@ -114,7 +121,7 @@ RoboScope/
 │   │   ├── environments/ # venv + packages
 │   │   ├── reports/  # output.xml parser + comparison
 │   │   ├── stats/    # KPIs + deep analysis
-│   │   ├── ai/       # LLM integration (generate, reverse, analyze)
+│   │   ├── ai/       # LLM integration (providers, failure analysis)
 │   │   ├── settings/ # App settings
 │   │   ├── webhooks/ # API tokens + webhooks
 │   │   └── audit/    # Audit log + retention
@@ -147,7 +154,7 @@ Swagger UI available at `http://localhost:8000/api/v1/docs`
 | `/api/v1/environments` | Virtual environments & packages |
 | `/api/v1/reports` | Report parsing & comparison |
 | `/api/v1/stats` | KPIs, trends, deep analysis |
-| `/api/v1/ai` | AI providers, code generation, failure analysis |
+| `/api/v1/ai` | AI providers, failure analysis, keyword knowledge, Xray bridge |
 | `/api/v1/webhooks` | API tokens, outbound webhooks, git triggers |
 | `/api/v1/audit` | Audit log, retention enforcement |
 | `/api/v1/settings` | Application settings (admin) |

@@ -31,6 +31,9 @@ class SubprocessRunner(AbstractRunner):
         self.extra_env = extra_env or {}
         self._process: subprocess.Popen | None = None
         self._cancelled = False
+        # A run of the assistant's workspace (#114): guarded with or without a map,
+        # and RoboScope's own settings (SECRET_KEY, DATABASE_URL, ...) kept out.
+        self.workspace = False
 
     def prepare(self, repo_path: str, target_path: str, env_config: dict | None = None) -> None:
         """Prepare virtualenv if specified."""
@@ -108,6 +111,10 @@ class SubprocessRunner(AbstractRunner):
 
         # Prepare environment
         env = os.environ.copy()
+        if self.workspace:
+            from src.assistant.sessions import _OWN  # what a session's engine is kept from
+
+            env = {k: v for k, v in env.items() if k.upper() not in _OWN}
         # Environment variables (readable as %{NAME}); applied before the venv
         # lines so PATH/VIRTUAL_ENV always win.
         env.update(self.extra_env)
@@ -331,5 +338,7 @@ class SubprocessRunner(AbstractRunner):
             python_paths=python_paths,
             variable_files=variable_files,
             repo_root=repo_path,
+            # #106: a run directory with a target map gets the harness's whole-run guard.
+            guarded=self.workspace or (Path(repo_path) / "targets.toml").is_file(),
         )
         return build_robot_argv(spec, python=python, output_dir=output_dir)

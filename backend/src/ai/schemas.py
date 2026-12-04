@@ -18,6 +18,8 @@ class AiProviderCreate(BaseModel):
     temperature: float = Field(default=0.3, ge=0.0, le=2.0)
     max_tokens: int = Field(default=4096, ge=256, le=128000)
     is_default: bool = False
+    supports_tools: bool = True  # the model can call tools, so it can drive the assistant
+    assistant_opt_in: bool = False  # the assistant may send conversations to this provider
 
 
 class AiProviderUpdate(BaseModel):
@@ -31,6 +33,8 @@ class AiProviderUpdate(BaseModel):
     temperature: float | None = None
     max_tokens: int | None = None
     is_default: bool | None = None
+    supports_tools: bool | None = None
+    assistant_opt_in: bool | None = None
 
 
 class AiProviderResponse(BaseModel):
@@ -47,30 +51,14 @@ class AiProviderResponse(BaseModel):
     temperature: float
     max_tokens: int
     is_default: bool
+    supports_tools: bool
+    assistant_opt_in: bool
     created_by: int
     created_at: datetime
     updated_at: datetime
 
 
 # --- Job schemas ---
-
-
-class GenerateRequest(BaseModel):
-    """Request to generate .robot from .roboscope spec."""
-
-    repository_id: int
-    spec_path: str = Field(..., min_length=1)
-    provider_id: int | None = None  # None = use default provider
-    force: bool = False  # skip drift warning
-
-
-class ReverseRequest(BaseModel):
-    """Request to extract .roboscope spec from .robot file."""
-
-    repository_id: int
-    robot_path: str = Field(..., min_length=1)
-    provider_id: int | None = None
-    output_path: str | None = None  # where to save .roboscope; auto-derived if None
 
 
 class AnalyzeRequest(BaseModel):
@@ -96,18 +84,6 @@ class ApplyPatchResponse(BaseModel):
     status: str  # "applied"
     file_path: str
     line_count: int
-
-
-class JobAcceptRequest(BaseModel):
-    """Accept a completed job's result (writes file)."""
-
-    job_id: int
-
-
-class ValidateSpecRequest(BaseModel):
-    """Request to validate .roboscope YAML syntax."""
-
-    content: str
 
 
 class SuggestedPatch(BaseModel):
@@ -140,35 +116,6 @@ class AiJobResponse(BaseModel):
     completed_at: datetime | None = None
     created_at: datetime
     suggested_patches: list[SuggestedPatch] = []
-
-
-# --- Drift schemas ---
-
-
-class DriftResult(BaseModel):
-    """Drift detection result for a single .roboscope file."""
-
-    spec_file: str
-    target_file: str
-    status: str  # in_sync, drifted, missing
-
-
-class DriftResponse(BaseModel):
-    """Drift check response for a repository."""
-
-    repository_id: int
-    results: list[DriftResult]
-
-
-# --- Spec validation ---
-
-
-class ValidateSpecResponse(BaseModel):
-    """Validation result."""
-
-    valid: bool
-    errors: list[str] = []
-    test_count: int = 0
 
 
 # --- rf-mcp knowledge schemas ---

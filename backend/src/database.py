@@ -269,11 +269,52 @@ def _migrate_sqlite(conn) -> None:
             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} TEXT"))
             logger.info("Migration: added %s column to %s", col, table)
 
+    cols = {row[1] for row in conn.execute(text("PRAGMA table_info(ai_providers)")).fetchall()}
+    if "supports_tools" not in cols:
+        conn.execute(text(_SUPPORTS_TOOLS.format(1)))
+        logger.info("Migration: added supports_tools column to ai_providers")
+    if "assistant_opt_in" not in cols:
+        conn.execute(text(_ASSISTANT_OPT_IN.format(0)))
+        logger.info("Migration: added assistant_opt_in column to ai_providers")
 
+    for table, col, kind in _PLAN_COLUMNS:
+        cols = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()}
+        if col not in cols:
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {kind}"))
+            logger.info("Migration: added %s column to %s", col, table)
+
+
+# Chat-first (#98): plan membership, order, and what later steps may take;
+# (#99) the long operation an action waits for, the language a continued turn answers in.
+_PLAN_COLUMNS = (
+    ("assistant_actions", "plan_id", "INTEGER"),
+    ("assistant_actions", "step", "INTEGER"),
+    ("assistant_actions", "result_fields", "JSON"),
+    ("assistant_actions", "operation", "VARCHAR(40)"),
+    ("assistant_conversations", "locale", "VARCHAR(10)"),
+    # (#105) the conversation lease and the stop request
+    ("assistant_conversations", "lease_holder", "VARCHAR(40)"),
+    ("assistant_conversations", "lease_renewed_at", "FLOAT"),
+    ("assistant_conversations", "stop_requested", "BOOLEAN"),
+    # (#118) publishing a change: the hosting token and kind of a repository
+    ("repositories", "hosting_token", "TEXT"),
+    ("repositories", "hosting_kind", "VARCHAR(20)"),
+    # (#119) unattended repair: the user a repository's repairs act as (null: off),
+    # and the failed run an unattended conversation repairs
+    ("repositories", "repair_user_id", "INTEGER"),
+    ("assistant_conversations", "repair_run_id", "INTEGER"),
+)
 _EXEC_COLUMNS = (
     ("execution_runs", "advanced_config"),
     ("schedules", "variables"),
     ("schedules", "advanced_config"),
+)
+# Chat-first (#91): whether a provider's model can call tools.
+_SUPPORTS_TOOLS = "ALTER TABLE ai_providers ADD COLUMN supports_tools BOOLEAN NOT NULL DEFAULT {}"
+# Chat-first (#96): an administrator opted in to the assistant using a provider.
+# Off for existing providers too: an upgrade never starts sending data out.
+_ASSISTANT_OPT_IN = (
+    "ALTER TABLE ai_providers ADD COLUMN assistant_opt_in BOOLEAN NOT NULL DEFAULT {}"
 )
 
 
@@ -451,6 +492,27 @@ def _migrate_postgres(conn) -> None:
         if not result.fetchone():
             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} TEXT"))
             logger.info("Migration: added %s column to %s", col, table)
+
+    result = conn.execute(
+        text(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'ai_providers' AND column_name = 'supports_tools'"
+        )
+    )
+    if not result.fetchone():
+        conn.execute(text(_SUPPORTS_TOOLS.format("TRUE")))
+        logger.info("Migration: added supports_tools column to ai_providers")
+    result = conn.execute(
+        text(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'ai_providers' AND column_name = 'assistant_opt_in'"
+        )
+    )
+    if not result.fetchone():
+        conn.execute(text(_ASSISTANT_OPT_IN.format("FALSE")))
+        logger.info("Migration: added assistant_opt_in column to ai_providers")
+    for table, col, kind in _PLAN_COLUMNS:
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {kind}"))
 
 
 def drop_tables() -> None:

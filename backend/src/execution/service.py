@@ -31,7 +31,7 @@ def branch_checkout(run: ExecutionRun) -> Path:
 
 # Runs created by webhooks (batch) and schedules run the shared working copy, as before
 # #85; POST /runs refuses them a branch other than the default.
-WORKING_COPY_RUN_TYPES = (RunType.BATCH, RunType.SCHEDULED)
+WORKING_COPY_RUN_TYPES = (RunType.BATCH, RunType.SCHEDULED, RunType.WEBHOOK)
 
 
 def runs_own_branch(run: ExecutionRun, default_branch: str) -> bool:

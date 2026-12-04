@@ -26,6 +26,20 @@ from src.database import get_db
 from src.governance.flags import resolve_flag, resolve_package_op_role
 
 
+def _approved_by_assistant(request: Request) -> bool:
+    """A change the assistant sends for a conversation, which only an approval
+    does (its token names the conversation; the assistant's reads are GETs)."""
+    from src.auth.service import decode_token
+
+    if getattr(request, "method", "GET") == "GET":
+        return False
+    auth = getattr(request, "headers", {}).get("authorization", "")
+    try:
+        return auth.startswith("Bearer ") and "conversation_id" in decode_token(auth[7:])
+    except ValueError:
+        return False
+
+
 def _audit_block(
     db: Session,
     request: Request,
@@ -34,7 +48,12 @@ def _audit_block(
     resource_type: str = "environment_package",
 ) -> None:
     """Record a governance-blocked mutation, then commit so it survives the
-    403 (the request's session is otherwise rolled back / never committed)."""
+    403 (the request's session is otherwise rolled back / never committed).
+
+    Not for a change the assistant makes on an approval: the approval writes
+    the one entry for it, with the conversation and this refusal."""
+    if _approved_by_assistant(request):
+        return
     log_audit(
         db,
         user_id=user.id,

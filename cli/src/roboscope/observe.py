@@ -15,6 +15,7 @@ Browser's `Evaluate JavaScript`:
 import argparse
 import asyncio
 import json
+import os
 import re
 from pathlib import Path
 
@@ -25,7 +26,6 @@ from roboscope.selector_verification import MatchInfo, verify_candidates
 BUDGET = 2400  # characters of the digest, about 600 tokens, whatever the page size
 NAME_MAX = 40  # characters of an element name in the digest
 _RF_SYNTAX = re.compile(r"[$@&%]\{|\\")  # variables and escapes Robot Framework resolves
-ARTIFACT_DIR = Path(".roboscope") / "observe"
 # The identifying attributes a region's detail line shows.
 DETAIL_ATTRIBUTES = {"id", "name", "type", "href", "placeholder", "title", "alt", "aria-label"} | {
     "class",
@@ -191,9 +191,16 @@ def register(commands):
 
 
 def _observe(args, engine):
+    handle = session.live_handle(args.session, engine, root=Path(), env=os.environ)
     if args.target:
-        return database.observe(args, engine)
-    handle = session.live_handle(args.session, engine)
+        return database.observe(engine, handle, args.target)
+    return page(engine, handle, args.region)
+
+
+def page(engine, handle, region=None):
+    """Digest of the open web page in the session of `handle` (`session.live_handle`), or of
+    the elements inside the locator `region`; `(data, text)`. The full page is written,
+    masked with the session's secret values, to `<state>/observe/`."""
 
     def js(*arguments, probe=False):
         if probe:  # a synthesised candidate locator, matched on the open page
@@ -206,21 +213,22 @@ def _observe(args, engine):
             raise engine.EngineError(f"the engine shortened a {r['length']}-character result")
         return r["output"]
 
-    if args.region:
-        page = json.loads(js(args.region, _REGION, "all_elements=True"))
+    if region:
+        page = json.loads(js(region, _REGION, "all_elements=True"))
         if not page["roots"]:
-            raise session.Refused(f"region {args.region} matches no element on the page")
+            raise session.Refused(f"region {region} matches no element on the page")
     else:
         page = json.loads(js("${None}", _PAGE))
     chunk = engine.STRING_CAP - 100  # room for the engine's own wrapping
     pieces = range(0, page["length"], chunk)
     items = json.loads("".join(js("${None}", _PIECE, f"arg={i}:{i + chunk}") for i in pieces))
 
-    scope = "region" if args.region else "page"
-    region = f"  region {_short(args.region, 120)}" if args.region else ""
-    artifact = ARTIFACT_DIR / ("region" if args.region else "") / f"{args.session}.json"
+    scope = "region" if region else "page"
+    named = f"  region {_short(region, 120)}" if region else ""
+    artifact = handle["state"] / "observe" / ("region" if region else "")
+    artifact /= f"{handle['session']}.json"
     header = (
-        f'page "{_short(page["title"], 60)}"  {_short(page["url"], 120)}{region}  '
+        f'page "{_short(page["title"], 60)}"  {_short(page["url"], 120)}{named}  '
         f"{sum(i['n'] for i in items)} elements, {len(items)} distinct"
     )
     footer = f"full {scope}: {artifact.as_posix()}"
@@ -230,7 +238,7 @@ def _observe(args, engine):
         found = _locators(item, index, js)
         item["locator"] = found[0] if found else None
         line = _line(item)
-        if args.region:
+        if region:
             item["also"] = found[1:3]
             line += "\n" + _detail(item)
         if used + len(line) + 1 > BUDGET:
@@ -246,8 +254,9 @@ def _observe(args, engine):
     lines.append(footer)
 
     artifact.parent.mkdir(parents=True, exist_ok=True)
-    (ARTIFACT_DIR.parent / ".gitignore").write_text("*\n")  # all of .roboscope/
-    artifact.write_text(masking.mask(json.dumps({**page, "items": items}, indent=1)))
+    (handle["state"] / ".gitignore").write_text("*\n")  # all of .roboscope/
+    full = json.dumps({**page, "items": items}, indent=1)
+    artifact.write_text(masking.mask_values(full, handle["secret_values"]))
     data = {
         "page": {"title": page["title"], "url": page["url"], "distinct": len(items)},
         "elements": [
@@ -256,7 +265,7 @@ def _observe(args, engine):
                 "name": i["aria_name"],
                 "count": i["n"],
                 "locator": i["locator"],
-                **({"detail": _detail_data(i)} if args.region else {}),
+                **({"detail": _detail_data(i)} if region else {}),
             }
             for i in shown
         ],

@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 import src.environments.models  # noqa: F401 — FK resolution
 import src.teams.models  # noqa: F401 — FK resolution for repositories.team_id -> teams.id
@@ -34,6 +34,24 @@ class Repository(Base, TimestampMixin):
     team_id: Mapped[int | None] = mapped_column(
         ForeignKey("teams.id", ondelete="SET NULL"), nullable=True, default=None, index=True
     )
+    # Publishing a change (#118): a token for the host's API (pull requests) and
+    # its pushes, Fernet-encrypted (`src.encryption`), never returned; and which
+    # kind of host a self-hosted remote is ("github", "gitlab"; github.com and
+    # gitlab.com are known by name). `src.assistant.publish`.
+    hosting_token: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    hosting_kind: Mapped[str | None] = mapped_column(String(20), nullable=True, default=None)
+    # Unattended repair (#119): the user its repairs act as, recorded when an
+    # editor switches it on; null: off. Never set by the assistant.
+    repair_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)
+    repair_user = relationship("User", foreign_keys=[repair_user_id])
+
+    @property
+    def repair_username(self) -> str | None:
+        return self.repair_user.username if self.repair_user else None
+
+    @property
+    def hosting_token_set(self) -> bool:
+        return bool(self.hosting_token)
 
 
 class ProjectMember(Base, TimestampMixin):

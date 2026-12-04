@@ -38,6 +38,11 @@ _SKIP_PATTERNS = [
     re.compile(r"^/static/"),
     re.compile(r"^/api/v1/auth/refresh$"),
     re.compile(r"^/api/v1/audit"),
+    # The assistant's decisions write their own entry, with the conversation
+    # (`assistant.approval`); what an approval executes is audited here as usual.
+    re.compile(r"^/api/v1/assistant/conversations/\d+/(actions|plans)/"),
+    # A browser session's step results: steps are not audited on the server either.
+    re.compile(r"^/api/v1/browser-sessions/\d+/results$"),
 ]
 
 # Map path patterns to resource types — order matters; first match wins.
@@ -58,6 +63,7 @@ _RESOURCE_MAP = [
     (re.compile(r"/api/v1/webhooks/tokens"), "api_token"),
     (re.compile(r"/api/v1/webhooks/hooks"), "webhook"),
     (re.compile(r"/api/v1/webhooks/git"), "git_webhook"),
+    (re.compile(r"/api/v1/assistant"), "assistant"),
     (re.compile(r"/api/v1/ai"), "ai"),
     (re.compile(r"/api/v1/stats"), "stats"),
     (re.compile(r"/api/v1/explorer"), "explorer"),
@@ -111,6 +117,7 @@ def _log_audit_in_background(
 
             user_id = None
             username = None
+            detail = {"method": method, "path": path, "status": status_code}
             if auth_header_value.startswith("Bearer "):
                 token = auth_header_value[7:]
                 try:
@@ -131,6 +138,8 @@ def _log_audit_in_background(
 
                         payload = decode_token(token)
                         user_id = int(payload.get("sub", 0))
+                        if "conversation_id" in payload:  # a change made by the assistant
+                            detail["conversation_id"] = payload["conversation_id"]
                         with SessionLocal() as session:
                             user = get_user_by_id(session, user_id)
                             username = user.username if user else None
@@ -145,7 +154,7 @@ def _log_audit_in_background(
                     action=_method_to_action(method),
                     resource_type=_get_resource_type(path),
                     resource_id=_extract_resource_id(path),
-                    detail={"method": method, "path": path, "status": status_code},
+                    detail=detail,
                     ip_address=ip,
                 )
                 session.commit()

@@ -70,14 +70,13 @@ def app_with_guarded_route(client: TestClient):
     ) -> dict:
         return {"ok": True, "repo_id": repo_id}
 
+    before = list(real_app.router.routes)
     real_app.include_router(router, prefix="/api/v1")
     yield
-    # Cleanup: drop the test routes from the app (by path).
-    real_app.router.routes = [
-        r
-        for r in real_app.router.routes
-        if getattr(r, "path", "") != "/api/v1/test/repos/{repo_id}/editor-gated"
-    ]
+    # Cleanup: an included router is one entry without a path of its own, so restore
+    # the list; the cached schema would still list the test route.
+    real_app.router.routes = before
+    real_app.openapi_schema = None
 
 
 class TestRequireEffectiveRoleDependency:

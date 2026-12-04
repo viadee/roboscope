@@ -8,12 +8,14 @@ talks to, and only when ROBOSCOPE_URL is set.
 
 import json
 import os
+import ssl
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
 URL_VAR = "ROBOSCOPE_URL"
 TOKEN_VAR = "ROBOSCOPE_TOKEN"
+INSECURE_VAR = "INSECURE_TLS"  # true: certificates are not verified (corporate MITM proxies)
 TIMEOUT = 30
 
 
@@ -45,8 +47,11 @@ def _send(path, data=None):
         request.add_header("Content-Type", "application/json")
     # Unredirected: a redirect to another host must not carry the token.
     request.add_unredirected_header("Authorization", f"Bearer {token}")
+    # The backend's INSECURE_TLS switch (CLAUDE.md, the insecure-TLS seam), read as a boolean.
+    insecure = os.environ.get(INSECURE_VAR, "").strip().lower() in ("1", "true", "yes", "on")
+    context = ssl._create_unverified_context() if insecure else None
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=TIMEOUT, context=context) as response:
             return json.load(response)
     except urllib.error.HTTPError as err:
         raise ServerError(f"server refused ({err.code}): {_detail(err)}") from None

@@ -1,0 +1,73 @@
+name: CLI Publish
+
+# Publishes robotframework-roboscope (cli/) to PyPI when a tag cli-v<version> is
+# pushed. Trusted publishing (OIDC): no token is stored anywhere. The publisher
+# must be registered on pypi.org once by the project owner; the steps are in
+# .claude/skills/release-publish/SKILL.md ("CLI release to PyPI"). The registration
+# names this file and the environment `pypi`: renaming either breaks publishing.
+
+on:
+  push:
+    tags: ['cli-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Tag equals the package version and is on main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::tag $GITHUB_REF_NAME points at a commit that is not on main"
+            exit 1
+          fi
+      - name: Compare tag and cli/pyproject.toml
+        run: |
+          tag="${GITHUB_REF_NAME#cli-v}"
+          version="$(python3 -I -c 'import tomllib; print(tomllib.load(open("cli/pyproject.toml", "rb"))["project"]["version"])')"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version in cli/pyproject.toml"
+            exit 1
+          fi
+          echo "tag $GITHUB_REF_NAME matches version $version"
+
+  gate:
+    name: Gate 9
+    needs: version
+    uses: ./.github/workflows/cli-gate.yml
+
+  build:
+    name: Build sdist and wheel
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv build cli --out-dir dist
+      - run: uvx twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-dist
+          path: dist/
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/robotframework-roboscope
+    permissions:
+      id-token: write  # trusted publishing; the only elevated permission in this workflow
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -52,9 +52,7 @@ def _call(client, user, repo, op, path):
     "path",
     [".git/config", ".GIT/config", "x/../.git/config", "linked/config", ".git/hooks/pre-commit"],
 )
-@pytest.mark.parametrize(
-    "op", ["create", "save", "rename-from", "rename-into", "delete", "read"]
-)
+@pytest.mark.parametrize("op", ["create", "save", "rename-from", "rename-into", "delete", "read"])
 def test_no_operation_reaches_into_dot_git(client, admin_user, repo, tmp_path, op, path):
     r = _call(client, admin_user, repo, op, path)
 

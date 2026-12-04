@@ -22,16 +22,23 @@ class AiProvider(Base, TimestampMixin):
     temperature: Mapped[float] = mapped_column(Float, default=0.3)
     max_tokens: Mapped[int] = mapped_column(Integer, default=4096)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Whether the model can call tools; without, it cannot drive the assistant.
+    supports_tools: Mapped[bool] = mapped_column(Boolean, default=True)
+    # An administrator opted in to sending the assistant's conversations to this
+    # provider (#96). Off by default: data leaves the network only by decision.
+    assistant_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
 
 
 class AiJob(Base, TimestampMixin):
-    """Tracks async AI generation/reverse jobs."""
+    """Tracks async AI jobs (failure analysis)."""
 
     __tablename__ = "ai_jobs"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    job_type: Mapped[str] = mapped_column(String(20))  # generate, reverse, analyze
+    job_type: Mapped[str] = mapped_column(
+        String(20)
+    )  # analyze; generate/reverse in rows from before #115
     status: Mapped[str] = mapped_column(String(20), default="pending")
     repository_id: Mapped[int] = mapped_column(ForeignKey("repositories.id"))
     provider_id: Mapped[int] = mapped_column(ForeignKey("ai_providers.id"))

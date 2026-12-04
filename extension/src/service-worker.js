@@ -5,6 +5,10 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
 // Background message handler (record, stop, scan, etc.)
 import './background.js';
 
+// RoboScope browser sessions: attach a tab, execute the server's commands in it
+import { install as installBrowserSessions } from './browser-session.js';
+installBrowserSessions();
+
 // Context menus
 import { createContextMenus, handleContextMenuClick } from './context-menu.js';
 

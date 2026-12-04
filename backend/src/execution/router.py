@@ -4,6 +4,7 @@ import contextlib
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
@@ -20,7 +21,8 @@ from src.auth.dependencies import (
 from src.auth.models import User
 from src.database import get_db
 from src.environments.models import Environment
-from src.execution.models import ExecutionRun, RunnerType, RunStatus
+from src.execution.masking import mask_json, run_masker, secret_values
+from src.execution.models import ExecutionRun, RunnerType, RunStatus, RunType
 from src.execution.schemas import (
     RunCreate,
     RunListResponse,
@@ -173,7 +175,10 @@ def get_run_detail(
     run = get_run(db, run_id)
     if run is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
-    return run
+    return mask_json(
+        RunResponse.model_validate(run).model_dump(mode="json"),
+        run_masker(db, run.environment_id),
+    )
 
 
 # --- Pending-run activity (Story EXEC-1) ---
@@ -334,7 +339,8 @@ def _extract_failed_locators(output_text: str) -> list[str]:
 def get_run_selector_health(
     run_id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    # #107: reads the run's output, so the same gate as the output itself.
+    _current_user: User = Depends(require_effective_role_for_run(Role.VIEWER)),
 ) -> SelectorHealthResponse:
     """Story SH-1 — cross-reference a run's failed selectors with the
     recording's sidecar `.rbs.json` and return the ranked alternative
@@ -395,7 +401,7 @@ def get_run_selector_health(
                     output_text_parts.append(p.read_text(encoding="utf-8", errors="replace"))
     if run.error_message:
         output_text_parts.append(run.error_message)
-    combined = "\n".join(output_text_parts)
+    combined = run_masker(db, run.environment_id)("\n".join(output_text_parts))
     failed_locators = _extract_failed_locators(combined)
 
     hits: list[SelectorHealthHit] = []
@@ -487,11 +493,12 @@ def get_run_heal_report(
         audit_path,
         output_xml=output_xml if output_xml.is_file() else None,
     )
+    mask = run_masker(db, run.environment_id)
     return HealReportOut(
         total_heals=report.total_heals,
         confirmed=report.confirmed,
         suspect=report.suspect,
-        entries=[HealAuditEntryOut(**e.to_dict()) for e in report.entries],
+        entries=[HealAuditEntryOut(**mask_json(e.to_dict(), mask)) for e in report.entries],
     )
 
 
@@ -536,39 +543,12 @@ def get_run_failure_digest(
         root = next((r for r in roots if item[key] and Path(item[key]).is_relative_to(r)), None)
         if root:
             item[key] = str(Path(item[key]).relative_to(root))
-    return _mask_secrets(digest, _secret_values(db, run.environment_id))
-
-
-def _secret_values(db: Session, environment_id: int | None) -> list[str]:
-    """Plaintext values of the environment's `is_secret` variables: the CLI can mask only
-    names its own target map declares, so the server masks the team's secrets."""
-    if environment_id is None:
-        return []
-    from src.environments.models import EnvironmentVariable
-    from src.environments.service import decrypt_variable_value
-
-    rows = db.execute(
-        select(EnvironmentVariable).where(
-            EnvironmentVariable.environment_id == environment_id,
-            EnvironmentVariable.is_secret.is_(True),
-        )
-    ).scalars()
-    return [decrypt_variable_value(v) for v in rows]
-
-
-def _mask_secrets(value, secrets: list[str]):
-    """Every string in a JSON-shaped value with the secrets masked (keys stay as they are)."""
-    if not secrets:
-        return value
+    # The CLI can mask only names its own target map declares, so the server masks the
+    # team's secrets, cut-off forms included (the digest cuts long text).
     from roboscope.masking import mask_values
 
-    if isinstance(value, str):
-        return mask_values(value, secrets)
-    if isinstance(value, dict):
-        return {k: _mask_secrets(v, secrets) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_mask_secrets(v, secrets) for v in value]
-    return value
+    secrets = secret_values(db, run.environment_id)
+    return mask_json(digest, lambda text: mask_values(text, secrets))
 
 
 class HealPatchApplyResponse(BaseModel):
@@ -939,6 +919,11 @@ def retry_run_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Can only retry failed, errored, or timed-out runs",
         )
+    if run.run_type == RunType.WORKSPACE:  # its staged files went with it (#114)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A run of the assistant's workspace is run again from its conversation",
+        )
     new_run = retry_run(db, run, current_user.id)
     db.commit()
 
@@ -963,9 +948,10 @@ def retry_run_endpoint(
 @router.get("/runs/{run_id}/output")
 def get_run_output(
     run_id: int,
-    stream: str = Query(default="stdout", description="stdout or stderr"),
+    stream: Literal["stdout", "stderr"] = Query(default="stdout"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    # #107: a run's output is read with the read role on its repository.
+    _current_user: User = Depends(require_effective_role_for_run(Role.VIEWER)),
 ):
     """Get stdout or stderr output of a run."""
     run = get_run(db, run_id)
@@ -979,7 +965,7 @@ def get_run_output(
         return PlainTextResponse("")
 
     content = log_file.read_text(encoding="utf-8", errors="replace")
-    return PlainTextResponse(content)
+    return PlainTextResponse(run_masker(db, run.environment_id)(content))
 
 
 @router.get("/runs/{run_id}/report")

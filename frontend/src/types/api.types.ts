@@ -80,6 +80,8 @@ export interface AiProviderCreateRequest {
   temperature?: number
   max_tokens?: number
   is_default?: boolean
+  supports_tools?: boolean
+  assistant_opt_in?: boolean
 }
 
 export interface AiProviderUpdateRequest {
@@ -91,20 +93,8 @@ export interface AiProviderUpdateRequest {
   temperature?: number
   max_tokens?: number
   is_default?: boolean
-}
-
-export interface AiGenerateRequest {
-  repository_id: number
-  spec_path: string
-  provider_id?: number | null
-  force?: boolean
-}
-
-export interface AiReverseRequest {
-  repository_id: number
-  robot_path: string
-  provider_id?: number | null
-  output_path?: string | null
+  supports_tools?: boolean
+  assistant_opt_in?: boolean
 }
 
 export interface AiAnalyzeRequest {
@@ -115,10 +105,6 @@ export interface AiAnalyzeRequest {
   language?: string | null
   /** Analysis length: concise | standard | detailed. */
   verbosity?: string | null
-}
-
-export interface AiValidateSpecRequest {
-  content: string
 }
 
 export interface RecordingCreateRequest {

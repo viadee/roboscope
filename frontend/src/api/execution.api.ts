@@ -22,6 +22,38 @@ export async function getRun(id: number): Promise<ExecutionRun> {
   return response.data
 }
 
+/** One cause of the failure digest: the tests that failed the same way. */
+export interface FailureCause {
+  count: number
+  tests: string[]
+  source: string | null
+  line: number | null
+  chain: { name: string; args: string[] }[]
+  inherited: string | null
+  locator: string | null
+  message: string[]
+  screenshots: string[]
+}
+
+/** The harness's failure digest of a run (`roboscope failures --json`). */
+export interface FailureDigest {
+  tests: number
+  failed: number
+  skipped: number
+  /** Path of log.html on the server, when there is one. */
+  log: string | null
+  errors: string[]
+  causes: FailureCause[]
+  omitted: { causes: number; tests: number; errors: number }
+  /** Heal suggestions of the run (not shown in the digest block). */
+  heals: unknown
+}
+
+export async function getRunFailures(id: number): Promise<FailureDigest> {
+  const response = await apiClient.get<FailureDigest>(`/runs/${id}/failures`)
+  return response.data
+}
+
 export interface PendingBuildInfo {
   environment_id: number
   environment_name: string

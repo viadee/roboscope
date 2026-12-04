@@ -30,7 +30,6 @@ LINE_MAX = 200  # characters of one digest line
 ROWS_SHOWN = 5
 CELL_MAX = 40  # characters of one value in a query digest
 COLUMNS_MAX = 20
-ARTIFACT_DIR = Path(".roboscope") / "observe"
 _ROWS = "__roboscope_rows"  # far-side variables
 _JSON = "__roboscope_json"
 
@@ -131,12 +130,14 @@ def is_query(keyword):
     return _normal(keyword) == "query"
 
 
-def check_step(keyword, args, resolve, handle):
-    """Raise targets.Refused unless the step may run. For a connect, return the
-    connection it makes as `{alias: {"target", "module"}}`."""
+def check_step(keyword, args, resolve, handle, root):
+    """Raise targets.Refused unless the step may run against the target map in `root`. For
+    a connect, return the connection it makes as `{alias: {"target", "module"}}`."""
 
     def value(arg):
-        return (resolve(arg) or arg) if arg is not None and _VARIABLE.search(arg) else arg
+        if arg is None:
+            return None
+        return (resolve(arg) or arg) if _VARIABLE.search(arg) else targets.unescape(arg)
 
     kind = _KINDS.get(_normal(keyword))
     if kind is None:
@@ -154,7 +155,7 @@ def check_step(keyword, args, resolve, handle):
 
     positional, named = _split(args)
     if kind == "connect":
-        return _connect(positional, named, value)
+        return _connect(positional, named, value, root)
     sql = next((named[k] for k in _SQL_ARGS if k in named), positional[0] if positional else None)
     sql = value(sql)
     if sql is not None and any(_ELSEWHERE.search(lit.sub(" ", sql)) for lit in _LITERALS):
@@ -174,7 +175,7 @@ def check_step(keyword, args, resolve, handle):
         reached = {c["target"] for c in connections.values()}
     else:
         reached = {connections[alias]["target"]} if alias in connections else set()
-    data = targets.load() or {}
+    data = targets.load(root) or {}
     read_only = sorted(t for t in reached if not data.get(t, {}).get("writes"))
     if read_only or not reached:
         names = ", ".join(read_only) or "the connection"
@@ -204,7 +205,7 @@ def _reads(code):
     return bool(statements) and all(_READ.match(s) and not _WRITE.search(s) for s in statements)
 
 
-def _connect(positional, named, value):
+def _connect(positional, named, value, root):
     params = dict(zip(_CONNECT_PARAMS, positional))
     for name, v in named.items():
         name = _RENAMED.get(name, name)
@@ -215,23 +216,23 @@ def _connect(positional, named, value):
             )
         params[name] = v
     params = {k: value(v) for k, v in params.items()}
-    if params.get("config_file") is not None or Path("resources/db.cfg").exists():
+    if params.get("config_file") is not None or (Path(root) / "resources/db.cfg").exists():
         raise targets.Refused(
             "a DatabaseLibrary config file (config_file=, or resources/db.cfg) adds connection "
             "parameters the guard cannot check. Pass them as arguments, or ask the user."
         )
     module = params.get("db_module")
     databases = {
-        n: t for n, t in (targets.load() or {}).items() if t.get("technology") == "database"
+        n: t for n, t in (targets.load(root) or {}).items() if t.get("technology") == "database"
     }
     if module == "sqlite3":
         address = params.get("db_name") or "(no db_name)"
-        path = Path(address).resolve()
+        path = (Path(root) / address).resolve()  # the engine runs in root
         found = [
             n
             for n, t in databases.items()
             for a in t.get("addresses", [])
-            if targets.is_file(a) and targets.file_path(a).resolve() == path
+            if targets.is_file(a) and (Path(root) / targets.file_path(a)).resolve() == path
         ]
     else:
         host, port = params.get("db_host"), params.get("db_port")
@@ -280,29 +281,32 @@ def query_step(engine, handle, keyword, args):
     return data, "\n".join(lines)
 
 
-def observe(args, engine):
-    """`roboscope observe --target NAME`: tables and columns of a connected database target."""
-    handle = session.live_handle(args.session, engine)
+def observe(engine, handle, target):
+    """`roboscope observe --target NAME`: tables and columns of the connected database
+    `target` in the session of `handle` (`session.live_handle`); `(data, text)`. The full
+    schema is written, masked with the session's secret values, to `<state>/observe/`."""
+    name = handle["session"]
     connections = handle.get("databases", {})
-    aliases = [a for a, c in connections.items() if c["target"] == args.target]
+    aliases = [a for a, c in connections.items() if c["target"] == target]
     if not aliases:
         raise session.Refused(
-            f"session '{args.session}' has no database connection to {args.target}. Connect "
-            f"first: roboscope step --session {args.session} Connect To Database ..."
+            f"session '{name}' has no database connection to {target}. Connect "
+            f"first: roboscope step --session {name} Connect To Database ..."
         )
     alias = aliases[-1]
     module = connections[alias]["module"]
     sql = _SCHEMA.get(module, _INFORMATION_SCHEMA)
     r = session.execute(engine, handle, "Query", [sql, f"alias={alias}"], assign=_ROWS)
     if r["status"] != "PASS":
-        raise session.Refused(f"cannot read the schema of {args.target}: {r['error'][:300]}")
+        raise session.Refused(f"cannot read the schema of {target}: {r['error'][:300]}")
     tables = {}
     for *table, column, kind in _fetch(engine, handle, f"[[str(x) for x in r] for r in ${_ROWS}]"):
         tables.setdefault(".".join(table), []).append([column, kind])
 
-    artifact = ARTIFACT_DIR / f"{args.session}.{args.target}.json"
+    observed = handle["state"] / "observe"
+    artifact = observed / f"{name}.{target}.json"
     columns = sum(len(c) for c in tables.values())
-    header = f"database {args.target}  {module}  {len(tables)} tables, {columns} columns"
+    header = f"database {target}  {module}  {len(tables)} tables, {columns} columns"
     footer = f"full schema: {artifact.as_posix()}"
     lines, shown = [header], {}
     used = len(header) + len(footer) + 60  # room for the "more" line
@@ -318,12 +322,12 @@ def observe(args, engine):
         lines.append(f"... {more} more tables, see the full schema")
     lines.append(footer)
 
-    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    (ARTIFACT_DIR.parent / ".gitignore").write_text("*\n")  # all of .roboscope/
-    full = {"target": args.target, "module": module, "tables": tables}
-    artifact.write_text(masking.mask(json.dumps(full, indent=1)))
+    observed.mkdir(parents=True, exist_ok=True)
+    (observed.parent / ".gitignore").write_text("*\n")  # all of .roboscope/
+    full = {"target": target, "module": module, "tables": tables}
+    artifact.write_text(masking.mask_values(json.dumps(full, indent=1), handle["secret_values"]))
     data = {
-        "database": args.target,
+        "database": target,
         "module": module,
         "tables": {n: [" ".join(c).strip() for c in cols] for n, cols in shown.items()},
         "more": more,

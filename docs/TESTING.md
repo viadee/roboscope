@@ -8,7 +8,7 @@ so nobody has to remember a decorator.
 |------|------------------|-------------------|---------------|
 | **Unit** — no DB, no app, no real subprocess, no network | auto-mark `unit` (≈1200 tests) | pure-TS specs in `src/tests/{utils,types,i18n}` + the `robotTextIO` / `flowConverter` specs | `make test-unit`, mutation-tested |
 | **Integration** — real DB/app, real subprocess, real git | auto-mark `db` (TestClient + in-memory SQLite, ≈1200 tests); explicit `slow` (real subprocess / venv / git in `tmp_path`, ≈90 tests); explicit `integration` (real Playwright Chromium, ≈40 tests, opt-in) | component specs mounting Vue (`@vue/test-utils`, 28 files) + pinia store specs | `make test-backend-db`, `make test-backend-slow`, `make test-backend-integration`, `make test-frontend` |
-| **E2E** — real backend + Vite dev server + Chromium | — | — | `e2e/` (Playwright, 66 specs, 1 worker), `make test-e2e`, `.github/workflows/e2e.yml` |
+| **E2E** — real backend + Vite dev server + Chromium | — | — | `e2e/` (Playwright, 71 specs, 1 worker), `make test-e2e`, `.github/workflows/e2e.yml` |
 
 The `roboscope` CLI (`cli/`, its own distribution) is integration tier: most of its tests run
 the installed `roboscope` command as a subprocess and assert on output and exit code. The
@@ -24,6 +24,12 @@ Three opt-in CLI markers: `engine` (a real rf-mcp process; Gate 9 runs it), `dat
 `uv pip install robotframework-browser` and `rfbrowser init chromium`, plus DatabaseLibrary for
 the web-and-database session test; opt-in like the backend's `integration` tier and not run by
 Gate 9).
+
+The assistant's e2e specs use the scripted stand-in model (`e2e/fixtures/scripted-model.ts`). The
+session part of `assistant-building.spec.ts` also needs the harness's stand-in engine in the
+backend (`ROBOSCOPE_ENGINE=standin_engine`, `PYTHONPATH=cli/tests`,
+`STANDIN_PAGE=e2e/fixtures/standin-page.json`) and runs only with `E2E_STANDIN_ENGINE=1`, as
+`e2e.yml` sets it; without it that test is skipped.
 
 Rules of thumb
 
@@ -149,7 +155,21 @@ Frontend (Stryker, 21 min for the configured list, 60.7 % overall):
 | Workflow | Tiers |
 |----------|-------|
 | `build.yml` (push to main) | backend `unit` + `db` + `slow`, frontend all |
-| `phase4-gates.yml` (PRs) | Gate 2 boot invariant, Gate 3 auth/teams/audit (`db`), Gate 5 full backend + frontend, Gate 4 axe E2E, Gates 6/7 install smoke, Gate 9 CLI wheel in a clean env + `cli/tests` |
+| `phase4-gates.yml` (PRs) | Gate 2 boot invariant, Gate 3 auth/teams/audit (`db`), Gate 5 full backend + frontend, Gate 4 axe E2E, Gates 6/7 install smoke, Gate 9 CLI wheel in a clean env + `cli/tests` (steps in `cli-gate.yml`) |
+| `cli-publish.yml` (tag `cli-v*`) | tag equals CLI version, Gate 9, build + `twine check`, publish to PyPI |
 | `e2e.yml` (push + PRs) | E2E |
 
 Mutation testing is a local / on-demand tool, not a gate.
+
+## The assistant's action catalog: classifying an endpoint
+
+Every endpoint under `/api/v1` is either classified in `backend/src/assistant/actions.py` (`CLASSIFICATION`) or lies in an excluded area (`EXCLUDED_AREAS`). `tests/assistant/test_actions.py` fails for a new endpoint until someone decides; an unclassified endpoint is invisible to the assistant. Classify by reading the handler, not the name:
+
+| Class | Means | The assistant |
+|-------|-------|---------------|
+| `read` | Changes nothing and sends nothing out (a POST that only computes may be read; one that writes a row others see, starts a task, costs money or contacts a host the caller names is not) | calls it at once |
+| `change` | Changes something that can be changed back | proposes it; it runs after the user approves it, alone or in a plan |
+| `irreversible` | Deletes, overwrites without a way back, cancels, pushes or publishes to a remote, discards local changes, purges, or sends something outside the instance (a webhook) | proposes it; the user approves it on its own, even inside an approved plan |
+| `excluded` | Sets or returns a secret, grants a role, is a file upload or a binary/HTML download, or is interactive in a view of its own (recorder, debugger); the reason stands beside it | never sees it |
+
+Pinned invariants: every DELETE is `irreversible`, and the non-DELETE irreversible actions are an explicit list in `test_actions.py` (`IRREVERSIBLE_NOT_DELETE`), so a reclassification shows as a diff. A body field that is a secret and that the action works without goes into `WITHHELD` instead of excluding the whole action. A `change` whose values point at a host (an index URL, a Docker image, a Git URL) is listed in `IRREVERSIBLE_WITH` and becomes `irreversible` when it sets them. An excluded area (beside its reason) or an excluded action (`EXCLUDED_VIEWS`) may name the frontend route where a person does it; the assistant then says "not available in the chat; open <route>" and the chat links it. Webhook changes below `/webhooks/hooks` are gated in the chat (`gate`, #108): unavailable while the flag `assistantWebhooks` is off (registered off), and refused and audited below the floor `features.assistantWebhooks.role` (default admin), when proposed and again when approved (`tests/assistant/test_webhook_actions.py`). If the endpoint dispatches a background task, wrap the task function with `@finishes(kind)` (`assistant/operations.py`) and add the kind to `WHAT`: the conversation then waits for exactly the task its action dispatched and continues when it ends. Parity with the endpoint for each role is tested in `tests/assistant/test_open_actions.py`.

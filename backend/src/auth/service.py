@@ -27,9 +27,14 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
 
 
-def create_access_token(user_id: int, role: str) -> str:
-    """Create a JWT access token."""
-    expire = datetime.now(UTC) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+def create_access_token(
+    user_id: int, role: str, minutes: int | None = None, conversation_id: int | None = None
+) -> str:
+    """Create a JWT access token (default lifetime: ACCESS_TOKEN_EXPIRE_MINUTES).
+
+    `conversation_id`: the assistant conversation acting with this token; the
+    audit middleware records it."""
+    expire = datetime.now(UTC) + timedelta(minutes=minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {
         "sub": str(user_id),
         "role": role,
@@ -37,6 +42,8 @@ def create_access_token(user_id: int, role: str) -> str:
         "exp": expire,
         "iat": datetime.now(UTC),
     }
+    if conversation_id is not None:
+        payload["conversation_id"] = conversation_id
     return pyjwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 

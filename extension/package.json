@@ -1,6 +1,6 @@
 {
   "name": "roboscope-recorder",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Record browser interactions and generate Robot Framework test scripts — with optional RoboScope integration",
   "author": "viadee Unternehmensberatung AG",
   "license": "Apache-2.0",

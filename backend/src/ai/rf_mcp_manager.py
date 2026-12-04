@@ -17,6 +17,7 @@ import sys
 import time
 from pathlib import Path
 
+from src.assistant.operations import finishes
 from src.config import settings
 
 logger = logging.getLogger("roboscope.ai.rf_mcp_manager")
@@ -148,6 +149,7 @@ def _start_server_process(port: int, env_site_packages: str | None = None) -> di
         return {"status": "error", "message": str(e)}
 
 
+@finishes("rf-mcp")  # waiting conversations go on (#100)
 def start_bundled(env_id: int | None = None, port: int = 0) -> dict:
     """Start rf-mcp using RoboScope's bundled installation.
 

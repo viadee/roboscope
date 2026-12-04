@@ -24,6 +24,11 @@ class RunType(StrEnum):
     FOLDER = "folder"
     BATCH = "batch"
     SCHEDULED = "scheduled"
+    # The assistant's workspace (#114): staged in the run's own folder when approved,
+    # started only by `assistant.workspace_runs`, never again (POST /runs, retry).
+    WORKSPACE = "workspace"
+    # Started by an inbound Git webhook (#119: it may start an unattended repair).
+    WEBHOOK = "webhook"
 
 
 class RunnerType(StrEnum):

@@ -1,5 +1,193 @@
 # Changelog
 
+## [Unreleased]
+
+Chat-first RoboScope: the agent harness (#72, PR #88), the Assistant in the chat
+(#89, stages C1 and C2) and test building, sessions, publishing and unattended
+repair (#102). Every new switch is off after an upgrade; an instance that turns
+none of them on keeps working as before, except for the changes marked
+**BREAKING** or **Behaviour change** below.
+
+### Added
+
+- **Agent harness CLI `robotframework-roboscope`** (#72, PR #88): a command line
+  tool (`roboscope`) for coding agents such as Claude Code, Copilot, Cursor or
+  Codex, installed into the test project's own Python environment. Sessions
+  against the system under test (`session start/list/close`, `step`), a web page
+  digest with verified unique locators (`observe`, regions, open shadow roots), a
+  database observer with write protection, keyword search (`keywords`), run and
+  dry run answering with a failure digest (`run`, `failures`) including
+  self-healing suggestions, the target map `targets.toml` with allowed addresses
+  and secret names (`targets`, `facts`), secret masking in every output, server
+  mode against a RoboScope server for team environments, team keywords and branch
+  runs, and `roboscope skill`, which writes the agent instructions into the project.
+  It makes no model calls and sends no telemetry.
+- **The CLI on PyPI** (#109): `pip install robotframework-roboscope` once the
+  first release is published. `.github/workflows/cli-publish.yml` publishes on a
+  tag `cli-v*` by PyPI trusted publishing (no stored token); the owner registers
+  the publisher once (release playbook).
+- **The Assistant** (#89 C1, flag `assistant`, off by default): after login the
+  start page shows a prompt, example tiles and the user's recent conversations
+  above the former dashboard. Answers stream, can be stopped, are stored
+  privately per user, can be renamed and deleted, and come in the interface
+  language. The assistant reads the application through a curated action catalog
+  generated from the API schema and shows the application's own building blocks
+  (run card, failure digest, repository, environment) linked to their views.
+  What it may not do (secrets, roles, identity providers, API tokens, the
+  emergency bypass) it answers with the view to open. Token usage per
+  conversation, budgets per conversation and per user and day
+  (`assistant_tokens_per_conversation`, `assistant_tokens_per_user_day`), a role
+  floor (`features.assistant.role`), retention like runs, and a usage table per
+  user for administrators (Settings, AI & Generation).
+- **Model providers for the Assistant**: an administrator opts each provider in
+  ("The assistant may send conversations to this provider"); providers say whether
+  the model can call tools. The loop is our own and speaks the Anthropic and the
+  OpenAI-compatible formats (OpenAI, OpenRouter, Ollama, LiteLLM); outbound calls
+  honour `INSECURE_TLS`.
+- **Plans and approvals** (#89 C2): changing actions wait as pending actions until
+  the user approves them, singly or as a whole plan; values can be edited before
+  approving; deleting and anything irreversible is approved on its own even inside
+  an approved plan. Approval is enforced by the server and carries a digest of what
+  was shown; pending actions survive a reload. Repositories, checkout and sync,
+  environments and packages, runs, schedules and files can be changed through the
+  chat. Long operations (runs, builds, clones) continue the conversation when they
+  end. Every action is in the audit log with its conversation; blocked and
+  declined ones too.
+- **A conversation has a page of its own** (#103): `/assistant/<id>`, full window
+  height; reload, back and forward keep it.
+- **Target map form** (#111): a **Target map** button on each repository edits
+  `targets.toml` in a form; `GET` and `PUT /api/v1/repos/{repo_id}/targets`
+  validate it with the harness's loader and refuse an invalid map with the reason.
+- **Test building in the chat** (#112, #113, #114): the assistant writes in a workspace of its own per conversation and
+  repository (a git worktree on `assistant/c<id>`, or a copy of a local folder),
+  shows the diff as a building block, and the user accepts it with an approval
+  (editor role). It looks at the application in a headless session on the server
+  against a target of the target map, after the user approves the start;
+  observations show a screenshot to the user (never sent to the model). It dry
+  runs what it wrote without asking and runs it after an approval that shows the
+  diff; the run's end continues the conversation. It repairs a failed test the
+  same way, starting from the failure digest. The workspace tools come with the
+  Assistant; sessions, dry runs and runs need the flag `assistantTestBuilding`
+  (off by default, role floor `features.assistantTestBuilding.role`, default
+  editor). Settings `assistant_sessions_max`
+  (3) and `assistant_session_idle_minutes` (15); sessions left by a stopped server
+  are cleaned up at the next start. New tiles "Build a test" and "Repair the last
+  failed run".
+- **Sessions in the tester's browser** (#116, ADR-0009): when the server cannot
+  show or reach a target, a session can run in a tab of the user's own browser
+  through the RoboScope Chrome extension, executing a fixed subset of Browser
+  keywords; the server keeps every guard. Server side: `/api/v1/browser-sessions`
+  and `docs/browser-session-protocol.md`.
+- **Publishing a change as a pull request** (#118): an approved action pushes the
+  workspace branch as `roboscope/assistant-c<id>-<base>` and opens a pull request
+  (GitHub) or merge request (GitLab); without a token it pushes the branch and
+  links the compare page. A per-repository **Hosting** dialog stores the host kind
+  and an access token, encrypted, never shown and never set by the assistant.
+- **Unattended repair** (#119, ADR-0008, flag `assistantUnattendedRepair`, off by
+  default): a failed scheduled or webhook-triggered run of a repository whose
+  editor switched repair on (Hosting dialog) starts a repair in a fixed envelope,
+  as that user. It ends in a pull request, a pushed branch or a proposal waiting
+  in the conversation, and proposes only when the changed test passed; nothing is
+  merged. Limits `assistant_repair_tokens` (200000), `assistant_repairs_per_repo_day`
+  (3), `assistant_repair_minutes` (30). The result arrives as a notification, as
+  a conversation marked **Unattended**, and as the new webhook event
+  `repair.finished`.
+- **Whole-run guard** (#106): a run started through the harness gets a listener
+  that applies the session step guard to every library keyword before it executes;
+  a refusal ends the run naming keyword and address. Locally every real run is
+  guarded; on the server every run whose directory holds a `targets.toml`.
+- **Webhook actions in the chat** (#108): behind their own flag
+  `assistantWebhooks` (off by default) and role floor
+  `features.assistantWebhooks.role` (default admin).
+- **Operations note**: RoboScope runs as exactly one server process (README, "Run
+  as one process"); the conversation lease and stop request are stored in the
+  database and a lease not renewed for three minutes frees itself (#105).
+
+### Changed
+
+- **Behaviour change: the Explorer follows the repository role** (#104). Viewers
+  and runners see no create, rename, delete, save, publish or recorder controls,
+  a read-only banner and read-only editors; the server refuses their file writes
+  (see Security).
+- **Behaviour change: repository names are validated**: one plain folder name,
+  no `* ? " < > |`; a Git repository whose folder another repository already uses
+  is refused with 409.
+- **Behaviour change: `.git` is hidden** in the Explorer tree and can be neither
+  read nor written through the Explorer.
+- **Behaviour change: webhook actions in the chat are off by default**
+  (`assistantWebhooks`); with the flag off the assistant names the Webhooks view.
+- **Behaviour change: runs of a repository with a target map are guarded**: a
+  library keyword that touches an address outside `targets.toml` ends the run.
+  The Docker runner refuses a run whose directory holds a target map, since the
+  container cannot load the guard. Repositories without a map run as before.
+- **Behaviour change: secret values are masked in run artifacts** (#107): after a
+  run, the secret values of its environment (and the hosting tokens) are masked in
+  every text file of its output, and `output.xml`, `log.html` and `report.html`
+  are produced again from the masked output; run and report text endpoints mask
+  on the way out and the live output is masked before it is broadcast.
+- **Behaviour change: the run output endpoint** (`GET /runs/{run_id}/output`)
+  accepts only `stream=stdout` or `stream=stderr` and needs the read role on the
+  run's repository.
+- With the Assistant on and a provider opted in, the start page is the prompt; the
+  dashboard cards stay below it. Without a provider it is the plain dashboard.
+- The CLI's server mode honours `INSECURE_TLS`.
+
+### Fixed
+
+- A branch run (server mode) checks out outside the run output, cleans up, and
+  never records a branch it did not run.
+- A scoped API token no longer demotes its owner in the database (see Security).
+
+### Security
+
+The first seven are also on the hotfix branch `fix/security-hotfix`.
+
+- **Explorer writes need the editor role on the repository**: creating, saving,
+  renaming and deleting a file depended only on a login, so a viewer or runner
+  could change and delete test files.
+- **Path guard by containment**: a string-prefix check let a repository named
+  `orders` reach the files of `orders-prod`.
+- **`.git` can neither be written nor read** through the Explorer: writing
+  `.git/config` could run a command at the next `git status`, reading it showed the
+  remote URL with its credentials. The tree no longer lists folders outside the
+  repository or `.git`.
+- **Repository names cannot place or delete a folder outside the workspace**
+  (absolute names or `../`); a local folder is never removed on delete.
+- **A new Git repository never clones over another repository's folder** (also
+  case-insensitively).
+- **A scoped API token no longer demotes its owner**: an administrator who used a
+  runner-scoped token once was stored as runner.
+- **The old accept job could not write a generated file into `.git`** (the job is
+  removed with the generation in this release).
+- **An API token cannot drive the chat**: every `/assistant` endpoint answers a
+  caller authenticated by API token with 403 (the extension's
+  `/browser-sessions` endpoints take the user's token on purpose).
+- **Secrets never reach the model**: content is masked with every secret the
+  instance holds (environment secrets, webhook signing secrets, provider keys,
+  hosting tokens, credentials in URLs) before it is sent or stored; content from
+  pages, output and files is passed as data, never as instructions.
+- **Run artifacts, run and report endpoints and live output are masked**, and a
+  run's output needs the read role on its repository; the archive upload checks
+  paths by containment (#107).
+- **Harness guard rails**: steps, observations and whole runs reach only the
+  addresses of the target map; arguments are checked as Robot Framework will see
+  them (unescaped); a guarded run on Robot Framework below 7.1 executes nothing;
+  SQL writes only on targets marked `writes`; extended variable syntax refused;
+  the CLI never prints credentials from `ROBOSCOPE_URL` and keeps the API token
+  off redirects and out of the engine.
+
+### Removed
+
+- **BREAKING: the single-prompt generation is gone** (#115). The Generate and
+  Extract Spec dialogs in the Explorer and the endpoints behind them
+  (`POST /ai/generate`, `POST /ai/reverse`, `POST /ai/accept`, `POST /ai/validate`,
+  `GET /ai/drift/{repo_id}`) are removed, as is the Validate button of the
+  `.roboscope` spec editor. Build tests in the chat with the Assistant instead
+  (start it from the start page). Failure analysis, patch application, provider
+  management, keyword knowledge, the spec editor and the Xray bridge are unchanged.
+  Job rows of the old generation stay in the database and still read through
+  `GET /ai/status/{job_id}`.
+
 ## [0.16.2] - 2026-12-02
 
 ### Security

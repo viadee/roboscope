@@ -313,7 +313,7 @@ def git_webhook_inbound(
     run = ExecutionRun(
         repository_id=repo.id,
         environment_id=repo.environment_id,
-        run_type=RunType.BATCH,
+        run_type=RunType.WEBHOOK,
         status=RunStatus.PENDING,
         target_path=".",
         branch=branch or repo.default_branch,

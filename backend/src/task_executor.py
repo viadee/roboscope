@@ -4,9 +4,11 @@ Uses a ThreadPoolExecutor with max_workers=1 so only one task runs at
 a time while additional submissions queue up. No external dependencies
 required.
 
-All task functions are plain Python callables — no decorators needed.
+A task function is a plain Python callable. One whose end continues a
+conversation of the assistant is wrapped with `assistant.operations.finishes`.
 """
 
+import contextvars
 import logging
 import uuid
 from collections.abc import Callable
@@ -54,13 +56,18 @@ def dispatch_task(func: Callable[..., Any], *args: Any, **kwargs: Any) -> TaskRe
             logger.exception("Task '%s' (id=%s) failed", task_name, result.id)
 
     try:
-        _executor.submit(_run)
-        logger.info("Queued task '%s' (id=%s)", task_name, result.id)
-        return result
+        # The task runs in a copy of the dispatching request's context, so it
+        # can tell who started it, and may want to know, in that request, that
+        # it was dispatched (`assistant.operations.finishes`).
+        _executor.submit(contextvars.copy_context().run, _run)
     except Exception as e:
         msg = f"Failed to submit task '{task_name}': {e}"
         logger.error(msg)
         raise TaskDispatchError(msg) from e
+    if note := getattr(func, "dispatched", None):
+        note(*args, **kwargs)
+    logger.info("Queued task '%s' (id=%s)", task_name, result.id)
+    return result
 
 
 def shutdown_executor(wait: bool = True) -> None:

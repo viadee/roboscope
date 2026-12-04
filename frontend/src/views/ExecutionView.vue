@@ -9,7 +9,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useReportsStore } from '@/stores/reports.store'
 import { useToast } from '@/composables/useToast'
 import { extractErrorDetail, extractErrorStatus } from '@/utils/errors'
-import { getRunOutput, runScheduleNow, type RunModifier } from '@/api/execution.api'
+import { getRun, getRunOutput, runScheduleNow, type RunModifier } from '@/api/execution.api'
 import { getRepoTags } from '@/api/explorer.api'
 import { buildDockerImage } from '@/api/environments.api'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -264,7 +264,13 @@ onMounted(async () => {
   const runParam = route.query.run
   if (runParam) {
     const runId = Number(runParam)
-    if (runId && execution.runs.find(r => r.id === runId)) {
+    if (runId && !execution.runs.find(r => r.id === runId)) {
+      // Not on the first page (e.g. a link from the assistant): load it for the detail panel.
+      try {
+        linkedRun.value = await getRun(runId)
+      } catch { /* deleted or not visible: no selection */ }
+    }
+    if (runId && getRunById(runId)) {
       selectedRunId.value = runId
     }
   }
@@ -284,8 +290,15 @@ function toggleRunDetail(run: ExecutionRun) {
   }
 }
 
+/** The run linked by `?run=` when it is not on the loaded page. */
+const linkedRun = ref<ExecutionRun | null>(null)
+
+function getRunById(id: number | null): ExecutionRun | undefined {
+  return execution.runs.find(r => r.id === id) ?? (linkedRun.value?.id === id ? linkedRun.value : undefined)
+}
+
 function getSelectedRun(): ExecutionRun | undefined {
-  return execution.runs.find(r => r.id === selectedRunId.value)
+  return getRunById(selectedRunId.value)
 }
 
 // EXEC.3/EXEC.10: advanced_config as sent on submit (null when no lever is set).

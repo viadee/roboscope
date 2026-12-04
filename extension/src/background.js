@@ -396,6 +396,7 @@ const handlers = {
 // ---------------------------------------------------------------------------
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.operation === 'browser-session') return false; // browser-session.js answers
   (async () => {
     try {
       // Lazy init — only runs once, on first message

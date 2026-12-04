@@ -1,6 +1,17 @@
 # Change Log
 RobotFramework Recorder
 
+## [0.9.0]
+- RoboScope browser sessions: the side panel lists the assistant's sessions that wait for a
+  tab, attaches the active tab on a click when it shows an address of the target, and
+  detaches on a click, when the tab closes or when the server ends the session
+- The attached tab is marked with a badge on the extension icon and a frame in the page
+  that takes no clicks
+- The extension executes the session's steps (Go To, Click, Fill Text, Type Text, Press Keys,
+  Select Options By, Check Checkbox, Hover, Get Text, Get Attribute, Wait For Elements State)
+  and observations (Observe Page, Count Matches, Take Screenshot) in the attached tab, after
+  checking the tab's address against the target's addresses
+
 ## [0.6.2]
 - Remove unused `activeTab` version from extension permissions
 

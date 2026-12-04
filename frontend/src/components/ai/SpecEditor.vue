@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onMounted, nextTick, onUnmounted, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAiStore } from '@/stores/ai.store'
 import { useEnvironmentsStore } from '@/stores/environments.store'
 import { getInstalledPackages } from '@/api/environments.api'
 import { searchKeywords, type RfKeywordResult } from '@/api/ai.api'
@@ -19,6 +18,8 @@ const props = defineProps<{
   content: string
   filePath: string
   repoId?: number
+  /** #104 — viewer/runner on this repo: inputs disabled, code view not editable. */
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -27,7 +28,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const aiStore = useAiStore()
 const envsStore = useEnvironmentsStore()
 
 // --- RF Library Constants ---
@@ -60,8 +60,6 @@ const PYPI_TO_LIBRARY: Record<string, string> = {
 
 // --- State ---
 const activeTab = ref<'visual' | 'yaml'>('visual')
-const validation = ref<{ valid: boolean; errors: string[]; test_count: number } | null>(null)
-const validating = ref(false)
 const parseError = ref<string | null>(null)
 const yamlEditorContainer = ref<HTMLElement | null>(null)
 const yamlEditorView = shallowRef<EditorView | null>(null)
@@ -668,6 +666,8 @@ function initYamlEditor() {
       keymap.of([...defaultKeymap, ...historyKeymap]),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       new LanguageSupport(yamlLanguage()),
+      EditorState.readOnly.of(!!props.readOnly),
+      EditorView.editable.of(!props.readOnly),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           const content = update.state.doc.toString()
@@ -691,6 +691,9 @@ function initYamlEditor() {
   })
 }
 
+// Role can resolve after the YAML view exists (#104): rebuild with the new read-only state.
+watch(() => props.readOnly, () => { if (yamlEditorView.value) initYamlEditor() })
+
 function destroyYamlEditor() {
   if (yamlEditorView.value) {
     yamlEditorView.value.destroy()
@@ -708,19 +711,6 @@ function emitFormContent() {
   emitContent(yamlStr)
 }
 
-// --- Validation ---
-async function handleValidate() {
-  validating.value = true
-  try {
-    const content = activeTab.value === 'yaml' ? getYamlEditorContent() : serializeFormToYaml()
-    validation.value = await aiStore.validateSpec(content)
-  } catch {
-    validation.value = { valid: false, errors: ['Validation request failed'], test_count: 0 }
-  } finally {
-    validating.value = false
-  }
-}
-
 // --- Form watchers (emit on change) ---
 watch(() => form.metadata, () => {
   if (activeTab.value === 'visual') emitFormContent()
@@ -732,11 +722,6 @@ watch(() => form.test_sets, () => {
 
 watch(() => form.version, () => {
   if (activeTab.value === 'visual') emitFormContent()
-})
-
-// Reset validation on content change
-watch(() => props.content, () => {
-  validation.value = null
 })
 
 // --- Libraries ---
@@ -946,15 +931,6 @@ watch(() => props.content, (newContent) => {
         <span v-if="testCount > 0" class="badge badge-info">
           {{ testCount }} {{ t('ai.tests') }}
         </span>
-        <span v-if="validation?.valid" class="badge badge-success">
-          {{ t('ai.valid') }} ({{ validation.test_count }} {{ t('ai.tests') }})
-        </span>
-        <span v-else-if="validation && !validation.valid" class="badge badge-danger">
-          {{ t('ai.invalid') }}
-        </span>
-        <BaseButton size="sm" variant="secondary" :loading="validating" @click="handleValidate">
-          {{ t('ai.validate') }}
-        </BaseButton>
       </div>
     </div>
 
@@ -963,15 +939,9 @@ watch(() => props.content, (newContent) => {
       <span>{{ t('ai.specEditor.parseError') }}:</span> {{ parseError }}
     </div>
 
-    <!-- Validation Errors -->
-    <div v-if="validation && !validation.valid" class="validation-errors">
-      <ul>
-        <li v-for="(err, i) in validation.errors" :key="i">{{ err }}</li>
-      </ul>
-    </div>
-
     <!-- Visual Tab -->
     <div v-show="activeTab === 'visual'" class="visual-editor">
+      <fieldset :disabled="readOnly" class="ro-fieldset">
       <!-- Metadata Section -->
       <div class="editor-section">
         <div class="section-header" @click="metadataCollapsed = !metadataCollapsed">
@@ -1343,6 +1313,7 @@ watch(() => props.content, (newContent) => {
           </div>
         </div>
       </div>
+      </fieldset>
     </div>
 
     <!-- YAML Tab -->
@@ -1424,16 +1395,6 @@ watch(() => props.content, (newContent) => {
   color: var(--color-primary);
 }
 
-.badge-success {
-  background: #e8f5e9;
-  color: var(--color-success);
-}
-
-.badge-danger {
-  background: #fce4e4;
-  color: var(--color-danger);
-}
-
 /* Error banners */
 .parse-error-banner {
   padding: 8px 12px;
@@ -1446,20 +1407,6 @@ watch(() => props.content, (newContent) => {
 
 .parse-error-banner span {
   font-weight: 600;
-}
-
-.validation-errors {
-  padding: 8px 12px;
-  background: #fce4e4;
-  border-bottom: 1px solid var(--color-border);
-  flex-shrink: 0;
-}
-
-.validation-errors ul {
-  margin: 0;
-  padding-left: 20px;
-  font-size: 12px;
-  color: var(--color-danger);
 }
 
 /* Visual Editor */
@@ -1992,4 +1939,5 @@ watch(() => props.content, (newContent) => {
 .yaml-editor :deep(.cm-editor) {
   height: 100%;
 }
+.ro-fieldset { display: contents; }
 </style>

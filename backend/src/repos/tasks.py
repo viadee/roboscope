@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 import src.auth.models  # noqa: F401 — defines 'users' table
+from src.assistant.operations import finishes
 from src.database import get_sync_session
 from src.repos.models import Repository
 from src.repos.service import clone_repository, due_repos, sync_repository
@@ -24,6 +25,7 @@ logger = logging.getLogger("roboscope.repos.tasks")
 _STALE_SYNCING_AFTER_MINUTES = 10
 
 
+@finishes("repo")  # the assistant's conversations waiting for it go on (#99)
 def clone_repo(repo_id: int, max_retries: int = 3) -> dict:
     """Clone a git repository (runs in background thread)."""
     with get_sync_session() as session:
@@ -84,6 +86,7 @@ def clone_repo(repo_id: int, max_retries: int = 3) -> dict:
         return {"status": "error", "message": str(last_exc)}
 
 
+@finishes("repo")
 def sync_repo(repo_id: int, max_retries: int = 3) -> dict:
     """Sync (pull) a git repository (runs in background thread).
 

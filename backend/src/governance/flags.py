@@ -39,6 +39,18 @@ FEATURE_FLAGS: dict[str, bool] = {
     # EXEC.11: runtime user-code listeners (curated listeners need no flag),
     # ADMIN-only, default OFF.
     "executionCustomListenerUserCode": False,
+    # Chat-first (#89): the assistant sends content to a model provider, an
+    # outbound destination the administrator opts into. Default OFF.
+    "assistant": False,
+    # #108: webhook changes through the assistant send run data outside the
+    # instance; off until an administrator switches them on. Default OFF.
+    "assistantWebhooks": False,
+    # #113: the assistant starts sessions on the server that open a browser or a
+    # connection against mapped targets. Default OFF.
+    "assistantTestBuilding": False,
+    # #119: a failing scheduled or webhook run starts a repair with nobody
+    # present (ADR-0008). Default OFF.
+    "assistantUnattendedRepair": False,
 }
 
 SETTINGS_CATEGORY = "features"

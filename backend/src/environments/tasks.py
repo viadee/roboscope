@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 import src.auth.models  # noqa: F401
+from src.assistant.operations import finishes
 from src.database import get_sync_session
 from src.environments.models import Environment, EnvironmentPackage
 from src.environments.venv_utils import (
@@ -61,6 +62,20 @@ _SHIPPED_VENDOR_PACKAGES: dict[str, str] = {
 }
 
 
+def _harness_source() -> Path | None:
+    """The harness `robotframework-roboscope` (top-level `cli/`, ADR-0004) RoboScope
+    runs with, for a session's environment (#113); it is not on PyPI until its
+    owner registers it. Tried in this order: the wheel a bundle ships in
+    `wheels/` beside `src/`; the source tree beside the backend (development,
+    and Docker's `/cli`); else None, and the install asks the index by name."""
+    base = Path(__file__).resolve().parents[2]  # backend/, or a bundle's root
+    wheels = sorted(base.glob("wheels/robotframework_roboscope-*.whl"))
+    if wheels:
+        return wheels[-1]
+    cli = base.parent / "cli"
+    return cli if (cli / "pyproject.toml").is_file() else None
+
+
 def _shipped_vendor_path(package_name: str) -> Path | None:
     """Return the vendored source path for a shipped package, or
     None when the package isn't shipped with RoboScope OR the
@@ -70,6 +85,8 @@ def _shipped_vendor_path(package_name: str) -> Path | None:
     Normalised to lowercase to match `pip`'s case-insensitive
     distribution-name handling.
     """
+    if package_name.lower() == "robotframework-roboscope":
+        return _harness_source()
     vendor_dir = _SHIPPED_VENDOR_PACKAGES.get(package_name.lower())
     if vendor_dir is None:
         return None
@@ -293,6 +310,7 @@ def _run_rfbrowser_init(
         raise
 
 
+@finishes("environment")  # the assistant's conversations waiting for it go on (#99)
 def create_venv(env_id: int) -> dict:
     """Create a virtual environment."""
     from src.environments.venv_utils import PythonVersionError, validate_python_version
@@ -383,6 +401,7 @@ def create_venv(env_id: int) -> dict:
             return {"status": "error", "message": str(exc)}
 
 
+@finishes("package")  # waiting conversations go on (#100)
 def install_package(env_id: int, package_name: str, version: str | None = None) -> dict:
     """Install a pip package in an environment's virtualenv."""
     _active_package_tasks[(env_id, package_name)] = True
@@ -556,6 +575,7 @@ def _install_package_inner(env_id: int, package_name: str, version: str | None =
             return {"status": "error", "message": error_msg}
 
 
+@finishes("package")  # waiting conversations go on (#100)
 def upgrade_package(env_id: int, package_name: str) -> dict:
     """Upgrade a pip package to its latest version."""
     _active_package_tasks[(env_id, package_name)] = True
@@ -746,6 +766,7 @@ def _broadcast_docker_build_log(env_id: int, line: str, done: bool = False) -> N
         logger.warning("No event loop available to broadcast docker build log for env %d", env_id)
 
 
+@finishes("docker")  # waiting conversations go on (#100)
 def build_docker_image(env_id: int) -> dict:
     """Build a Docker image for an environment with all its packages."""
     import io
@@ -921,6 +942,7 @@ def _enrich_docker_error(error: str) -> str:
     return error
 
 
+@finishes("rfbrowser")  # waiting conversations go on (#100)
 def rfbrowser_init_task(env_id: int) -> dict:
     """Run 'rfbrowser init' for an environment (standalone task)."""
     with get_sync_session() as session:
@@ -979,6 +1001,7 @@ def introspect_keywords_task(env_id: int) -> dict:
         return {"status": cache.status, "count": count}
 
 
+@finishes("package")  # waiting conversations go on (#100)
 def uninstall_package(env_id: int, package_name: str) -> dict:
     """Uninstall a pip package from an environment's virtualenv."""
     with get_sync_session() as session:
