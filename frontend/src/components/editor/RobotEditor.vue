@@ -2449,6 +2449,7 @@ watch(() => props.content, (newContent) => {
         :repo-id="props.repoId"
         :file-path="props.filePath"
         :sidecar="sidecar"
+        :read-only="readOnly"
         @update:sidecar="onSidecarUpdated"
         @add-test-case="addTestCase"
         @add-keyword="addKeyword"
