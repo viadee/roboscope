@@ -144,7 +144,7 @@ def upload_archive(
     request: Request,
     file: UploadFile,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    _current_user: User = Depends(require_role(Role.RUNNER)),  # the floor of starting a run
 ):
     """Upload a Robot Framework report ZIP for offline analysis.
 
@@ -397,6 +397,7 @@ def get_report_detail(
     from src.execution.models import ExecutionRun
 
     diagnostic: dict | None = None
+    run = None
     if report.execution_run_id is not None:
         run = db.execute(
             select(ExecutionRun).where(ExecutionRun.id == report.execution_run_id)
@@ -407,6 +408,7 @@ def get_report_detail(
         report=ReportResponse.model_validate(report),
         test_results=[TestResultResponse.model_validate(r) for r in results],
         diagnostic=diagnostic,
+        repository_id=run.repository_id if run else None,
     )
     return mask_json(detail.model_dump(mode="json"), _masker(db, report))
 

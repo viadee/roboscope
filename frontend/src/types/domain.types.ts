@@ -264,6 +264,7 @@ export interface ReportDetail {
   report: Report
   test_results: TestResult[]
   diagnostic?: RunDiagnostic | null
+  repository_id?: number | null
 }
 
 export interface TestHistoryPoint {
