@@ -1657,7 +1657,9 @@ Recording 21
 <ul>
   <li>El contenido de las capturas de pantalla y otros archivos binarios no se enmascara: un secreto visible en una página
       queda en la imagen (no se hace reconocimiento de texto). Mantenga los secretos fuera de la pantalla cuando una prueba
-      toma una captura, por ejemplo tomándola antes de escribir una contraseña.</li>
+      toma una captura, por ejemplo tomándola antes de escribir una contraseña. Un archivo cuyo nombre enmascarado
+      no se puede dar (ya lo tiene otro archivo, o en Windows, donde <code>*</code> no se permite en los nombres) se
+      elimina en lugar de renombrarse.</li>
   <li>La salida guardada antes de esta versión, o antes de que una variable se marcara como secreta, se enmascara al leerla;
       para enmascararla también en disco (incluidos los datos comprimidos de <code>log.html</code>), un administrador llama a
       <code>POST /api/v1/audit/masking/run</code>.</li>
@@ -1670,7 +1672,7 @@ Recording 21
   secreto de la instancia (todos los entornos, secretos de firma de webhooks, claves de proveedores, tokens de alojamiento) y las
   credenciales dentro de URLs. Una ejecución, ejecución en seco o sesión que inicia el Asistente recibe del entorno del
   servidor solo lo que necesita (PATH, HOME, configuración regional, las variables insecure-TLS) y las variables del
-  entorno; una ejecución ordinaria nunca recibe el <code>SECRET_KEY</code> ni el <code>DATABASE_URL</code> de RoboScope.
+  entorno (defina allí un proxy como <code>HTTPS_PROXY</code>: el del servidor no se transmite); una ejecución ordinaria nunca recibe el <code>SECRET_KEY</code> ni el <code>DATABASE_URL</code> de RoboScope.
 </p>`
       }
     ]

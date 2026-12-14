@@ -106,15 +106,18 @@ def _masked_output_xml(data: bytes, mask: Masker) -> bytes:
     return ElementTreeWriter.tostring(root, encoding="UTF-8", xml_declaration=True)
 
 
-def _mask_names(out: Path, mask: Masker) -> None:
+def _mask_names(out: Path, mask: Masker) -> bool:
     """Rename every file and folder whose name holds a secret (a screenshot named after
     a value) to its masked name: the masked references in output.xml point to it again.
-    A name that cannot be given (taken, or `*` on Windows) removes the file or folder."""
+    A name that cannot be given (taken, or `*` on Windows) removes the file or folder.
+    Whether a name held a secret."""
+    changed = False
     for folder, dirs, files in os.walk(out, topdown=False):
         for name in dirs + files:
             masked = mask(name)
             if masked == name:
                 continue
+            changed = True
             path, target = Path(folder, name), Path(folder, masked)
             try:
                 if target.exists():
@@ -126,6 +129,7 @@ def _mask_names(out: Path, mask: Masker) -> None:
                     shutil.rmtree(path) if path.is_dir() else path.unlink()
                 except OSError:
                     logger.error("cannot mask or remove %s", path)
+    return changed
 
 
 def mask_output_dir(output_dir: str, values: list[str], python: str = sys.executable) -> None:
@@ -133,12 +137,13 @@ def mask_output_dir(output_dir: str, values: list[str], python: str = sys.execut
     produce log.html and report.html again from the masked output.xml: log.html holds
     its data compressed, out of reach of a text replace. `python` is the interpreter
     whose Robot Framework wrote output.xml. Fails closed: a log or report that cannot
-    be produced again is removed."""
+    be produced again is removed. Output that held no secret is left as it is (log and
+    report hold nothing output.xml does not)."""
     if not values:
         return
     mask = secrets_masker(values)
     out = Path(output_dir)
-    _mask_names(out, mask)
+    changed = _mask_names(out, mask)
     xml = out / "output.xml"
     pages = [p for p in (out / "log.html", out / "report.html") if p.is_file()]
     for path in [p for p in out.rglob("*") if p.is_file()]:
@@ -148,6 +153,7 @@ def mask_output_dir(output_dir: str, values: list[str], python: str = sys.execut
             data = path.read_bytes()
             masked = (_masked_output_xml if path == xml else mask_bytes)(data, mask)
             if masked != data:
+                changed = True
                 _replace(path, masked)
         except Exception:
             # A file that cannot be rewritten is removed rather than left readable. In a
@@ -160,6 +166,8 @@ def mask_output_dir(output_dir: str, values: list[str], python: str = sys.execut
                 logger.error("cannot mask or remove %s", path)
     # Split logs (`--splitlog`) hold the same compressed data; the log produced again
     # embeds it.
+    if not changed:
+        return
     for split in out.glob("log-*.js"):
         split.unlink()
     if not pages:
@@ -186,7 +194,7 @@ def mask_stored_runs(db: Session) -> int:
     Returns how many run directories were gone through."""
     from src.environments.models import Environment
     from src.environments.venv_utils import get_python_path
-    from src.execution.models import ExecutionRun, RunStatus
+    from src.execution.models import ExecutionRun, RunnerType, RunStatus, RunType
 
     runs = db.scalars(
         select(ExecutionRun).where(
@@ -199,7 +207,14 @@ def mask_stored_runs(db: Session) -> int:
         if not Path(run.output_dir).is_dir():
             continue
         env = db.get(Environment, run.environment_id) if run.environment_id else None
-        venv = env.venv_path if env else None
+        # As `execution.tasks` chose: the environment's Robot Framework for a subprocess
+        # run, the server's for a docker run (ponytail: the venv as it is now, not as it
+        # was at the run; a rebot that fails removes log and report, output.xml stays).
+        docker = run.run_type != RunType.WORKSPACE and RunnerType.DOCKER in (
+            run.runner_type,
+            env and env.default_runner_type,
+        )
+        venv = env.venv_path if env and not docker else None
         python = get_python_path(venv) if venv and Path(venv).exists() else sys.executable
         mask_output_dir(run.output_dir, secret_values(db, run.environment_id), python)
         done += 1

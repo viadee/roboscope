@@ -1625,7 +1625,9 @@ Recording 21
 <ul>
   <li>Der Inhalt von Bildschirmfotos und anderen Binärdateien wird nicht maskiert: Ein auf einer Seite sichtbares
       Geheimnis bleibt im Bild (es gibt keine Texterkennung). Halten Sie Geheimnisse vom Bildschirm fern, wenn ein Test
-      ein Bildschirmfoto macht, etwa indem Sie es vor der Eingabe eines Passworts aufnehmen.</li>
+      ein Bildschirmfoto macht, etwa indem Sie es vor der Eingabe eines Passworts aufnehmen. Eine Datei, deren
+      maskierter Name nicht vergeben werden kann (schon von einer anderen Datei belegt, oder unter Windows, wo
+      <code>*</code> in Namen nicht erlaubt ist), wird entfernt statt umbenannt.</li>
   <li>Ausgabe, die vor dieser Version gespeichert wurde oder bevor eine Variable als geheim markiert war, wird beim
       Auslesen maskiert; um sie auch gespeichert zu maskieren (einschließlich der komprimierten Daten in
       <code>log.html</code>), ruft ein Administrator <code>POST /api/v1/audit/masking/run</code> auf.</li>
@@ -1640,7 +1642,8 @@ Recording 21
   Geheimnis der Instanz (alle Umgebungen, Webhook-Signatur-Geheimnisse, Anbieter-Schlüssel, Hosting-Tokens) und
   Zugangsdaten in URLs. Ein Lauf, Trockenlauf oder eine Sitzung, die der Assistent startet, bekommt von der Umgebung
   des Servers nur, was nötig ist (PATH, HOME, Gebietsschema, die Insecure-TLS-Variablen), dazu die Variablen der
-  Umgebung; ein gewöhnlicher Lauf bekommt nie RoboScopes <code>SECRET_KEY</code> oder <code>DATABASE_URL</code>.
+  Umgebung (setzen Sie einen Proxy wie <code>HTTPS_PROXY</code> dort: der des Servers wird nicht weitergegeben);
+  ein gewöhnlicher Lauf bekommt nie RoboScopes <code>SECRET_KEY</code> oder <code>DATABASE_URL</code>.
 </p>`
       }
     ]

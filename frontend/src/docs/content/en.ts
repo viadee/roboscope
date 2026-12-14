@@ -1658,7 +1658,9 @@ Recording 21
 <ul>
   <li>The content of screenshots and other binary files is not masked: a secret visible on a page
       stays in the image (no text recognition is done). Keep secrets off the screen when a test takes
-      a screenshot, for example by taking it before a password is typed.</li>
+      a screenshot, for example by taking it before a password is typed. A file whose masked name
+      cannot be given (taken by another file, or on Windows, where <code>*</code> is not allowed in
+      names) is removed instead of renamed.</li>
   <li>Output stored before this version, or before a variable was marked secret, is masked on the way
       out; to mask it at rest (including the compressed data inside <code>log.html</code>), an
       administrator calls <code>POST /api/v1/audit/masking/run</code>.</li>
@@ -1672,7 +1674,8 @@ Recording 21
   conversation: every secret of the instance (all environments, webhook signing secrets, provider keys,
   hosting tokens) and credentials inside URLs. A run, dry run or session the Assistant starts gets only
   what it needs of the server's environment (PATH, HOME, locale, the insecure-TLS variables) and the
-  environment's variables; an ordinary run never gets RoboScope's <code>SECRET_KEY</code> or
+  environment's variables (set a proxy such as <code>HTTPS_PROXY</code> there: the server's is not
+  passed on); an ordinary run never gets RoboScope's <code>SECRET_KEY</code> or
   <code>DATABASE_URL</code>.
 </p>`
       }

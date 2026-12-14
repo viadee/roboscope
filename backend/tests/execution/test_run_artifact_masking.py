@@ -390,6 +390,11 @@ def test_an_admin_masks_the_output_of_runs_stored_before_masking(
     assert [n for n, d in files.items() if b"s3cr3t" in d] == []
     assert b"logged:*** short:abc" in files["log.html"]
 
+    # Masked once, left alone: no rebot (it could fail on another Robot Framework).
+    log = (out / "log.html").read_bytes()
+    assert client.post(url, headers=auth_header(admin_user)).json() == {"runs": 1}
+    assert (out / "log.html").read_bytes() == log
+
 
 def test_a_runs_output_is_refused_when_its_repository_is_gone(
     client, db_session, secret_run, admin_user, tmp_path

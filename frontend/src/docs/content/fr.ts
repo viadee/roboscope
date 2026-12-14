@@ -1640,7 +1640,9 @@ Recording 21
 <ul>
   <li>Le contenu des captures d’écran et autres fichiers binaires n’est pas masqué : un secret visible sur une page reste
       dans l’image (aucune reconnaissance de texte n’est faite). Gardez les secrets hors de l’écran quand un test prend une
-      capture, par exemple en la prenant avant la saisie d’un mot de passe.</li>
+      capture, par exemple en la prenant avant la saisie d’un mot de passe. Un fichier dont le nom masqué ne
+      peut pas être donné (déjà pris par un autre fichier, ou sous Windows, où <code>*</code> n’est pas permis
+      dans les noms) est supprimé au lieu d’être renommé.</li>
   <li>Une sortie stockée avant cette version, ou avant qu’une variable ne soit marquée secrète, est masquée à la lecture ;
       pour la masquer aussi au stockage (y compris les données compressées de <code>log.html</code>), un administrateur
       appelle <code>POST /api/v1/audit/masking/run</code>.</li>
@@ -1653,7 +1655,8 @@ Recording 21
   stockée : chaque secret de l’instance (tous les environnements, secrets de signature des webhooks, clés des fournisseurs,
   jetons d’hébergement) et les identifiants contenus dans les URL. Une exécution, une exécution à blanc ou une session
   que l’Assistant lance ne reçoit de l’environnement du serveur que ce dont elle a besoin (PATH, HOME, paramètres
-  régionaux, les variables insecure-TLS), plus les variables de l’environnement ; une exécution ordinaire ne reçoit
+  régionaux, les variables insecure-TLS), plus les variables de l’environnement (définissez-y un proxy comme
+  <code>HTTPS_PROXY</code> : celui du serveur n’est pas transmis) ; une exécution ordinaire ne reçoit
   jamais le <code>SECRET_KEY</code> ni le <code>DATABASE_URL</code> de RoboScope.
 </p>`
       }

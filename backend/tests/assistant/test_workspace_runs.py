@@ -315,7 +315,7 @@ def test_a_workspace_run_gets_a_minimal_environment(
 def test_a_dry_run_gets_a_minimal_environment(
     client, standin, admin_user, building, git_repo, monkeypatch
 ):
-    for key, value in SERVERS.items():
+    for key, value in {**SERVERS, "npm_config_strict_ssl": "false"}.items():
         monkeypatch.setenv(key, value)
     given = []
     real = workspace_runs.harness_run.local
@@ -333,6 +333,7 @@ def test_a_dry_run_gets_a_minimal_environment(
     (options,) = given
     assert not set(SERVERS) & set(options["env"])
     assert options["env"]["SHOP_PW"] == SECRET and "PATH" in options["env"]
+    assert options["env"]["npm_config_strict_ssl"] == "false"  # the insecure-TLS seam's
 
 
 # --- the boundary ------------------------------------------------------------------------------
