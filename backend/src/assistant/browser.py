@@ -619,21 +619,25 @@ def _screenshot(tab: _Tab, args: list[str]) -> dict:
 def _finish(conversation_id: int, tab_id: str, reason: str) -> None:
     """The extension detached: the session ends. Its row and the note to the
     conversation wait while a turn of it runs (the turn's step hears the end;
-    `sessions.reap_idle` ends the row afterwards); the row says it ended, so a
-    restart meanwhile does not bring it back."""
-    if _end(tab_id, reason) is None:
+    `sessions.reap_idle` ends the row afterwards); the row says it ended before
+    the session ends in memory, so a restart from then on does not bring it back,
+    and the step waiting on it goes on only once that is stored."""
+    if not alive({"tab": tab_id}):
         return  # ended already
     try:
         with sessions.SessionLocal() as db:
             row = sessions._row(db, conversation_id)
-            if row is None or row.handle.get("tab") != tab_id:
-                return
-            if lease.held(conversation_id):
+            ours = row is not None and row.handle.get("tab") == tab_id
+            if ours and lease.held(conversation_id):
                 _keep(db, row, ended=reason)
+                _end(tab_id, reason)
+                return
+            if _end(tab_id, reason) is None or not ours:
                 return
             sessions.stop(db, conversation_id)
             tell(db, conversation_id, ended_reason(conversation_id, reason))
     except Exception:
+        _end(tab_id, reason)  # ended in memory whatever the database did
         logger.exception("Ending the browser session of conversation %s failed", conversation_id)
 
 
@@ -854,9 +858,13 @@ def post_result(body: Result, db: Session = Depends(get_db), own=Depends(_own_ta
             raise HTTPException(status_code=409, detail="Unknown or expired command.")
         moved, tab.url = body.url != tab.url, body.url
         command.result = body.model_dump()
+    # Stored before the step goes on: a restart after it checks the next step
+    # against this address. The command is this request's alone once popped.
+    try:
+        if moved:
+            _keep(db, row, url=body.url)
+    finally:
         command.answered.set()
-    if moved:  # the address a restart checks the next step against
-        _keep(db, row, url=body.url)
     return Response(status_code=204)
 
 
