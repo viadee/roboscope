@@ -264,6 +264,8 @@ export default {
       duplicate: 'Le nom de cible « {name} » apparaît deux fois.',
       saveError: 'La carte des cibles n\'a pas pu être enregistrée.',
       replaceBroken: 'Le fichier targets.toml actuel est illisible et sera remplacé par les cibles affichées ici. Son contenu et ses commentaires seront perdus. Le remplacer ?',
+      commentsNote: 'targets.toml contient des commentaires. Enregistrer ce formulaire réécrit le fichier sans eux ; pour les garder, modifiez targets.toml dans l’Explorateur.',
+      dropsComments: 'targets.toml contient des commentaires. Enregistrer le formulaire réécrit le fichier et ils sont perdus. Enregistrer quand même ?',
     },
     members: {
       title: 'Membres',

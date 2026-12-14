@@ -820,7 +820,7 @@ const fr: DocsContent = [
   chargeur du harness et l’écrit dans la copie de travail comme modification non commitée, comme une édition dans
   l’Explorateur. Une carte invalide est refusée avec la raison (par exemple
   <em>shop.addresses: 'http://' is not an address</em>) et rien n’est écrit. Les commentaires d’un fichier écrit à la main ne
-  sont pas conservés. Quand l’assistant propose de remplacer la carte, cela est approuvé séparément.
+  sont pas conservés ; le formulaire avertit avant d’enregistrer, et modifier targets.toml dans l’Explorateur les garde. Quand l’assistant propose de remplacer la carte, cela est approuvé séparément.
 </p>
 <h4>Ce qu’une carte change pour les exécutions</h4>
 <ul>

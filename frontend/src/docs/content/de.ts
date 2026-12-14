@@ -800,7 +800,7 @@ const de: DocsContent = [
   dem Lader der Harness und schreibt sie als nicht committete \u00C4nderung in die Arbeitskopie, wie eine Bearbeitung im
   Explorer. Eine ung\u00FCltige Karte wird mit dem Grund abgelehnt (zum Beispiel
   <em>shop.addresses: 'http://' is not an address</em>), und nichts wird geschrieben. Kommentare einer von Hand
-  geschriebenen Datei bleiben nicht erhalten. Schl\u00E4gt der Assistent vor, die Karte zu ersetzen, wird das einzeln freigegeben.
+  geschriebenen Datei bleiben nicht erhalten; das Formular warnt vor dem Speichern, und wer targets.toml im Explorer bearbeitet, beh\u00E4lt sie. Schl\u00E4gt der Assistent vor, die Karte zu ersetzen, wird das einzeln freigegeben.
 </p>
 <h4>Was eine Karte mit L\u00E4ufen macht</h4>
 <ul>

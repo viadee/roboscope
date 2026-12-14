@@ -299,3 +299,7 @@ class TargetMapUpdate(BaseModel):
 class TargetMapResponse(BaseModel):
     exists: bool = Field(description="Whether the repository has a target map (targets.toml)")
     targets: dict[str, dict] = {}
+    has_comments: bool = Field(
+        default=False,
+        description="The file has comments of its own; replacing the map drops them",
+    )

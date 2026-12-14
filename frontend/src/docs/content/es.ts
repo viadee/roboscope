@@ -819,7 +819,7 @@ const es: DocsContent = [
   <strong>Guardar</strong> (rol Editor en el repositorio; los demás pueden leer el formulario) valida todo el mapa con el cargador
   del harness y lo escribe en la copia de trabajo como cambio sin commit, igual que una edición en el Explorador. Un mapa no
   válido se rechaza con el motivo (por ejemplo <em>shop.addresses: 'http://' is not an address</em>) y no se escribe nada. Los
-  comentarios de un archivo escrito a mano no se conservan. Cuando el asistente propone reemplazar el mapa, se aprueba por separado.
+  comentarios de un archivo escrito a mano no se conservan; el formulario avisa antes de guardar, y editar targets.toml en el Explorador los conserva. Cuando el asistente propone reemplazar el mapa, se aprueba por separado.
 </p>
 <h4>Lo que un mapa cambia en las ejecuciones</h4>
 <ul>

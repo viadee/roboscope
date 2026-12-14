@@ -865,7 +865,7 @@ const en: DocsContent = [
   the harness's own loader and writes it into the working copy as an uncommitted change, like an edit in
   the Explorer. An invalid map is refused with the reason (for example
   <em>shop.addresses: 'http://' is not an address</em>) and nothing is written. Comments in a hand-written
-  file are not kept. When the assistant proposes to replace the map, that is approved on its own.
+  file are not kept; the form warns before it saves such a file, and editing targets.toml in the Explorer keeps them. When the assistant proposes to replace the map, that is approved on its own.
 </p>
 <h4>What a map does to runs</h4>
 <ul>

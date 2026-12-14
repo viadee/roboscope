@@ -264,6 +264,8 @@ export default {
       duplicate: 'El nombre de objetivo «{name}» aparece dos veces.',
       saveError: 'No se pudo guardar el mapa de objetivos.',
       replaceBroken: 'El targets.toml actual no se puede leer y se reemplaza por los objetivos mostrados aquí. Su contenido y sus comentarios se pierden. ¿Reemplazarlo?',
+      commentsNote: 'targets.toml tiene comentarios. Guardar este formulario reescribe el archivo sin ellos; para conservarlos, edite targets.toml en el Explorador.',
+      dropsComments: 'targets.toml tiene comentarios. Guardar el formulario reescribe el archivo y se pierden. ¿Guardar de todos modos?',
     },
     members: {
       title: 'Miembros',
