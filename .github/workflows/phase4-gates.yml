@@ -133,6 +133,27 @@ jobs:
       - name: Frontend unit tests
         run: cd frontend && npm run test:unit -- --run
 
+  # The distribution build (build.yml) tests the backend on Python 3.13 too,
+  # but only after a merge to main. A 3.13-only failure (telnetlib removed,
+  # PR #123) therefore reached main unseen. Same backend suite, here, before.
+  backend-py313:
+    name: Gate 5b — Backend regression (Python 3.13)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v5
+      - name: Install backend deps
+        run: cd backend && uv pip install --system -e ".[dev]"
+      - name: Install Playwright Chromium for backend tests
+        run: cd backend && python -m playwright install --with-deps chromium
+      - name: Backend tests
+        run: cd backend && pytest -v --tb=short
+        env:
+          SECRET_KEY: ci-test-secret-key-do-not-use-in-production
+
   # Gate 6 + 7 — the online distribution ships a generated
   # install-windows.bat plus a vendored robotframework-roboscopeheal
   # wheel in wheels/ (the package is NOT on PyPI). A bug where the
