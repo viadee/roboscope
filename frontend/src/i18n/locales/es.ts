@@ -1302,8 +1302,8 @@ export default {
     denied: 'Las notificaciones del navegador están bloqueadas. Por favor, permítalas en la configuración de su navegador.',
   },
   ai: {
-    settingsTab: 'IA y Generación',
-    settingsTitle: 'Configuración de IA y Generación',
+    settingsTab: 'IA y Asistente',
+    settingsTitle: 'Configuración de proveedores de IA',
     settingsDescription: 'Configure proveedores LLM para el asistente y el análisis de fallos con IA. Conéctese a OpenAI, Anthropic, OpenRouter o instancias locales de Ollama.',
     providers: 'Proveedores LLM',
     addProvider: 'Añadir proveedor',

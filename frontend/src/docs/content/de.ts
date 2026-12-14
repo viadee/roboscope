@@ -550,7 +550,7 @@ const de: DocsContent = [
 </table>
 <h4>Anbieter</h4>
 <ul>
-  <li>Der Modellanbieter ist ein Ziel außerhalb der Instanz. Unter <strong>Einstellungen &gt; KI &amp; Generierung</strong>
+  <li>Der Modellanbieter ist ein Ziel außerhalb der Instanz. Unter <strong>Einstellungen &gt; KI &amp; Assistent</strong>
       gibt ein Administrator jeden Anbieter einzeln frei (<em>Der Assistent darf Gespräche an diesen Anbieter senden</em>).
       Ohne freigegebenen Anbieter ist der Assistent aus.</li>
   <li>Nur ein Modell, das Werkzeuge aufrufen kann, kann den Assistenten antreiben; markieren Sie es
@@ -2865,10 +2865,10 @@ Login Works
       }
     ]
   },
-  // ─── 10. KI & Generierung ──────────────────────────────────────────
+  // ─── 10. KI & Assistent ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'KI & Generierung',
+    title: 'KI & Assistent',
     icon: '🤖',
     subsections: [
       {
@@ -2886,7 +2886,7 @@ Login Works
 </ul>
 <p>
   Alle KI-Funktionen erfordern mindestens einen <strong>LLM-Anbieter</strong> unter
-  <strong>Einstellungen &gt; KI &amp; Generierung</strong>.
+  <strong>Einstellungen &gt; KI &amp; Assistent</strong>.
 </p>`
       },
       {
@@ -2894,7 +2894,7 @@ Login Works
         title: 'LLM-Anbieter konfigurieren',
         content: `
 <p>
-  Navigiere zu <strong>Einstellungen &gt; KI &amp; Generierung</strong> (Admin-Rolle erforderlich)
+  Navigiere zu <strong>Einstellungen &gt; KI &amp; Assistent</strong> (Admin-Rolle erforderlich)
   und klicke auf <strong>Anbieter hinzufügen</strong>. RoboScope unterstützt vier Anbietertypen:
 </p>
 <table>
@@ -2931,7 +2931,7 @@ Login Works
   <li><strong>Prüfen, ob es läuft</strong> &mdash; <code>ollama list</code> zeigt
       installierte Modelle. Die API sollte unter <code>http://localhost:11434</code>
       erreichbar sein.</li>
-  <li><strong>In RoboScope konfigurieren</strong> &mdash; Einstellungen &gt; KI &amp; Generierung,
+  <li><strong>In RoboScope konfigurieren</strong> &mdash; Einstellungen &gt; KI &amp; Assistent,
       Anbieter hinzufügen:
       <ul>
         <li><strong>Anbietertyp:</strong> Ollama (Lokal)</li>

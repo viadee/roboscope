@@ -560,7 +560,7 @@ const es: DocsContent = [
 </table>
 <h4>Proveedores</h4>
 <ul>
-  <li>El proveedor de modelos es un destino saliente. En <strong>Ajustes &gt; IA y Generación</strong> un administrador autoriza cada
+  <li>El proveedor de modelos es un destino saliente. En <strong>Ajustes &gt; IA y Asistente</strong> un administrador autoriza cada
       proveedor (<em>El asistente puede enviar conversaciones a este proveedor</em>). Sin proveedor autorizado, el Asistente está
       desactivado.</li>
   <li>Solo un modelo que pueda llamar a herramientas puede dirigir el Asistente; márquelo (<em>El modelo puede llamar a
@@ -2930,10 +2930,10 @@ Login Works
     ]
   },
 
-  // ─── 10. IA y Generaci\u00F3n ──────────────────────────────────────────
+  // ─── 10. IA y Asistente ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'IA y Generaci\u00F3n',
+    title: 'IA y Asistente',
     icon: '\u{1F916}',
     subsections: [
       {
@@ -2951,7 +2951,7 @@ Login Works
 </ul>
 <p>
   Todas las funciones de IA requieren al menos un <strong>proveedor LLM</strong>
-  configurado en <strong>Ajustes &gt; IA y Generaci\u00F3n</strong>.
+  configurado en <strong>Ajustes &gt; IA y Asistente</strong>.
 </p>`
       },
       {
@@ -2959,7 +2959,7 @@ Login Works
         title: 'Configurar proveedores LLM',
         content: `
 <p>
-  Navega a <strong>Ajustes &gt; IA y Generaci\u00F3n</strong> (rol Admin requerido)
+  Navega a <strong>Ajustes &gt; IA y Asistente</strong> (rol Admin requerido)
   y haz clic en <strong>A\u00F1adir proveedor</strong>. Se soportan cuatro tipos:
 </p>
 <table>
@@ -2990,7 +2990,7 @@ Login Works
       <code>dolphin-mistral</code>, <code>codellama</code>.</li>
   <li><strong>Verificar que funciona</strong> &mdash; <code>ollama list</code> muestra
       los modelos instalados.</li>
-  <li><strong>Configurar en RoboScope</strong> &mdash; Ajustes &gt; IA y Generaci\u00F3n,
+  <li><strong>Configurar en RoboScope</strong> &mdash; Ajustes &gt; IA y Asistente,
       A\u00F1adir proveedor:
       <ul>
         <li><strong>Tipo:</strong> Ollama (Local)</li>

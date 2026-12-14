@@ -84,7 +84,7 @@ for (const lang of LANGUAGES) {
       await page.goto('/settings');
       await page.waitForLoadState('networkidle');
       await page.waitForTimeout(1000);
-      // Click the AI & Generation tab
+      // Click the AI & Assistant tab
       const aiTab = page.locator('button.tab').last();
       await aiTab.click();
       await page.waitForTimeout(1500);

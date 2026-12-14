@@ -1302,8 +1302,8 @@ export default {
     denied: 'Browser-Benachrichtigungen sind blockiert. Bitte erlauben Sie Benachrichtigungen in Ihren Browser-Einstellungen.',
   },
   ai: {
-    settingsTab: 'KI & Generierung',
-    settingsTitle: 'KI- & Generierungs-Einstellungen',
+    settingsTab: 'KI & Assistent',
+    settingsTitle: 'KI-Anbieter-Einstellungen',
     settingsDescription: 'Konfigurieren Sie LLM-Anbieter für den Assistenten und die KI-Fehleranalyse. Verbinden Sie sich mit OpenAI, Anthropic, OpenRouter oder lokalen Ollama-Instanzen.',
     providers: 'LLM-Anbieter',
     addProvider: 'Anbieter hinzufügen',

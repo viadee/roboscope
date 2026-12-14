@@ -1047,7 +1047,7 @@ function formatSize(bytes: number): string {
       </div>
     </template>
 
-    <!-- AI & Generation Tab -->
+    <!-- AI & Assistant Tab -->
     <template v-else-if="activeTab === 'ai'">
       <div v-if="assistantUsage" class="card mb-4" data-testid="assistant-usage-card">
         <div class="card-header">

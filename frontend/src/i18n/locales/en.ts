@@ -1302,8 +1302,8 @@ export default {
     denied: 'Browser notifications are blocked. Please allow notifications in your browser settings.',
   },
   ai: {
-    settingsTab: 'AI & Generation',
-    settingsTitle: 'AI & Generation Settings',
+    settingsTab: 'AI & Assistant',
+    settingsTitle: 'AI Provider Settings',
     settingsDescription: 'Configure LLM providers for the assistant and AI failure analysis. Connect to OpenAI, Anthropic, OpenRouter, or local Ollama instances.',
     providers: 'LLM Providers',
     addProvider: 'Add Provider',
