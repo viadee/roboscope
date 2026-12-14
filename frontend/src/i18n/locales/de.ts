@@ -264,6 +264,8 @@ export default {
       duplicate: 'Der Zielname „{name}“ kommt zweimal vor.',
       saveError: 'Die Zielkarte konnte nicht gespeichert werden.',
       replaceBroken: 'Die aktuelle targets.toml ist nicht lesbar und wird durch die hier gezeigten Ziele ersetzt. Ihr Inhalt und ihre Kommentare gehen verloren. Ersetzen?',
+      commentsNote: 'targets.toml enthält Kommentare. Speichern über dieses Formular schreibt die Datei ohne sie neu; um sie zu behalten, bearbeiten Sie targets.toml im Explorer.',
+      dropsComments: 'targets.toml enthält Kommentare. Speichern über das Formular schreibt die Datei neu, die Kommentare gehen verloren. Trotzdem speichern?',
     },
     members: {
       title: 'Mitglieder',
@@ -498,6 +500,7 @@ export default {
       rebuildBeforeRun: 'Docker-Image vor dem Start neu bauen',
     },
     outputTitle: 'Output — Run #{id}',
+    liveOutput: 'Live-Ausgabe',
     noOutput: '(Keine {stream}-Ausgabe vorhanden)',
     outputError: '(Fehler beim Laden der Ausgabe)',
     toasts: {
@@ -1302,8 +1305,8 @@ export default {
     denied: 'Browser-Benachrichtigungen sind blockiert. Bitte erlauben Sie Benachrichtigungen in Ihren Browser-Einstellungen.',
   },
   ai: {
-    settingsTab: 'KI & Generierung',
-    settingsTitle: 'KI- & Generierungs-Einstellungen',
+    settingsTab: 'KI & Assistent',
+    settingsTitle: 'KI-Anbieter-Einstellungen',
     settingsDescription: 'Konfigurieren Sie LLM-Anbieter für den Assistenten und die KI-Fehleranalyse. Verbinden Sie sich mit OpenAI, Anthropic, OpenRouter oder lokalen Ollama-Instanzen.',
     providers: 'LLM-Anbieter',
     addProvider: 'Anbieter hinzufügen',
@@ -1356,6 +1359,9 @@ export default {
       stopFailed: 'rf-mcp Server konnte nicht gestoppt werden',
     },
     tests: 'Tests',
+    validate: 'Validieren',
+    valid: 'Gültig',
+    invalid: 'Ungültig',
     optional: 'optional',
     specEditor: {
       visualTab: 'Visueller Editor',

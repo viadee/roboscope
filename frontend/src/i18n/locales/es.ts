@@ -264,6 +264,8 @@ export default {
       duplicate: 'El nombre de objetivo «{name}» aparece dos veces.',
       saveError: 'No se pudo guardar el mapa de objetivos.',
       replaceBroken: 'El targets.toml actual no se puede leer y se reemplaza por los objetivos mostrados aquí. Su contenido y sus comentarios se pierden. ¿Reemplazarlo?',
+      commentsNote: 'targets.toml tiene comentarios. Guardar este formulario reescribe el archivo sin ellos; para conservarlos, edite targets.toml en el Explorador.',
+      dropsComments: 'targets.toml tiene comentarios. Guardar el formulario reescribe el archivo y se pierden. ¿Guardar de todos modos?',
     },
     members: {
       title: 'Miembros',
@@ -498,6 +500,7 @@ export default {
       rebuildBeforeRun: 'Reconstruir imagen Docker antes de ejecutar',
     },
     outputTitle: 'Salida — Run #{id}',
+    liveOutput: 'Salida en directo',
     noOutput: '(No hay salida {stream} disponible)',
     outputError: '(Error al cargar la salida)',
     toasts: {
@@ -1302,8 +1305,8 @@ export default {
     denied: 'Las notificaciones del navegador están bloqueadas. Por favor, permítalas en la configuración de su navegador.',
   },
   ai: {
-    settingsTab: 'IA y Generación',
-    settingsTitle: 'Configuración de IA y Generación',
+    settingsTab: 'IA y Asistente',
+    settingsTitle: 'Configuración de proveedores de IA',
     settingsDescription: 'Configure proveedores LLM para el asistente y el análisis de fallos con IA. Conéctese a OpenAI, Anthropic, OpenRouter o instancias locales de Ollama.',
     providers: 'Proveedores LLM',
     addProvider: 'Añadir proveedor',
@@ -1356,6 +1359,9 @@ export default {
       stopFailed: 'No se pudo detener el servidor rf-mcp',
     },
     tests: 'tests',
+    validate: 'Validar',
+    valid: 'Válido',
+    invalid: 'Inválido',
     optional: 'opcional',
     specEditor: {
       visualTab: 'Editor visual',

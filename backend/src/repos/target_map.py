@@ -4,6 +4,7 @@ map the harness cannot read. The format is the harness's; see that module."""
 
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -16,6 +17,21 @@ def read(root: str) -> dict | None:
     """The map, or None when there is none. Raises targets.MapError."""
     _safe_resolve(root, str(targets.MAP))  # a link out of the repository: ValueError
     return targets.load(root)
+
+
+_STRINGS = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'')
+
+
+def has_comments(root: str) -> bool:
+    """Whether the map has comments of its own (not the generated header), which
+    `replace` would drop. ponytail: line scan with one-line strings removed; a `#`
+    inside a multi-line string reads as a comment (only an extra warning)."""
+    try:
+        text = _safe_resolve(root, str(targets.MAP)).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    text = text.removeprefix(targets.HEADER)
+    return any("#" in _STRINGS.sub("", line) for line in text.splitlines())
 
 
 def replace(root: str, new: dict[str, dict]) -> dict:

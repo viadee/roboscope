@@ -560,7 +560,7 @@ const es: DocsContent = [
 </table>
 <h4>Proveedores</h4>
 <ul>
-  <li>El proveedor de modelos es un destino saliente. En <strong>Ajustes &gt; IA y Generación</strong> un administrador autoriza cada
+  <li>El proveedor de modelos es un destino saliente. En <strong>Ajustes &gt; IA y Asistente</strong> un administrador autoriza cada
       proveedor (<em>El asistente puede enviar conversaciones a este proveedor</em>). Sin proveedor autorizado, el Asistente está
       desactivado.</li>
   <li>Solo un modelo que pueda llamar a herramientas puede dirigir el Asistente; márquelo (<em>El modelo puede llamar a
@@ -819,7 +819,7 @@ const es: DocsContent = [
   <strong>Guardar</strong> (rol Editor en el repositorio; los demás pueden leer el formulario) valida todo el mapa con el cargador
   del harness y lo escribe en la copia de trabajo como cambio sin commit, igual que una edición en el Explorador. Un mapa no
   válido se rechaza con el motivo (por ejemplo <em>shop.addresses: 'http://' is not an address</em>) y no se escribe nada. Los
-  comentarios de un archivo escrito a mano no se conservan. Cuando el asistente propone reemplazar el mapa, se aprueba por separado.
+  comentarios de un archivo escrito a mano no se conservan; el formulario avisa antes de guardar, y editar targets.toml en el Explorador los conserva. Cuando el asistente propone reemplazar el mapa, se aprueba por separado.
 </p>
 <h4>Lo que un mapa cambia en las ejecuciones</h4>
 <ul>
@@ -2930,10 +2930,10 @@ Login Works
     ]
   },
 
-  // ─── 10. IA y Generaci\u00F3n ──────────────────────────────────────────
+  // ─── 10. IA y Asistente ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'IA y Generaci\u00F3n',
+    title: 'IA y Asistente',
     icon: '\u{1F916}',
     subsections: [
       {
@@ -2951,7 +2951,7 @@ Login Works
 </ul>
 <p>
   Todas las funciones de IA requieren al menos un <strong>proveedor LLM</strong>
-  configurado en <strong>Ajustes &gt; IA y Generaci\u00F3n</strong>.
+  configurado en <strong>Ajustes &gt; IA y Asistente</strong>.
 </p>`
       },
       {
@@ -2959,7 +2959,7 @@ Login Works
         title: 'Configurar proveedores LLM',
         content: `
 <p>
-  Navega a <strong>Ajustes &gt; IA y Generaci\u00F3n</strong> (rol Admin requerido)
+  Navega a <strong>Ajustes &gt; IA y Asistente</strong> (rol Admin requerido)
   y haz clic en <strong>A\u00F1adir proveedor</strong>. Se soportan cuatro tipos:
 </p>
 <table>
@@ -2990,7 +2990,7 @@ Login Works
       <code>dolphin-mistral</code>, <code>codellama</code>.</li>
   <li><strong>Verificar que funciona</strong> &mdash; <code>ollama list</code> muestra
       los modelos instalados.</li>
-  <li><strong>Configurar en RoboScope</strong> &mdash; Ajustes &gt; IA y Generaci\u00F3n,
+  <li><strong>Configurar en RoboScope</strong> &mdash; Ajustes &gt; IA y Asistente,
       A\u00F1adir proveedor:
       <ul>
         <li><strong>Tipo:</strong> Ollama (Local)</li>
@@ -3016,7 +3016,7 @@ Login Works
         content: `
 <p>
   La generaci\u00F3n con un \u00FAnico prompt se ha <strong>eliminado</strong>: los di\u00E1logos <strong>Generar</strong> y <strong>Extraer
-  spec</strong> del Explorador, el bot\u00F3n Validar del editor de specs y los endpoints correspondientes ya no existen. Las pruebas se
+  spec</strong> del Explorador y los endpoints correspondientes ya no existen. Las pruebas se
   construyen en una conversaci\u00F3n con el <strong>Asistente</strong>, que mira la aplicaci\u00F3n real, muestra cada cambio como diff y no
   escribe nada en el proyecto sin su aprobaci\u00F3n (vea <em>Construir y reparar pruebas en el chat</em>).
 </p>

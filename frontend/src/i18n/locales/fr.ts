@@ -264,6 +264,8 @@ export default {
       duplicate: 'Le nom de cible « {name} » apparaît deux fois.',
       saveError: 'La carte des cibles n\'a pas pu être enregistrée.',
       replaceBroken: 'Le fichier targets.toml actuel est illisible et sera remplacé par les cibles affichées ici. Son contenu et ses commentaires seront perdus. Le remplacer ?',
+      commentsNote: 'targets.toml contient des commentaires. Enregistrer ce formulaire réécrit le fichier sans eux ; pour les garder, modifiez targets.toml dans l’Explorateur.',
+      dropsComments: 'targets.toml contient des commentaires. Enregistrer le formulaire réécrit le fichier et ils sont perdus. Enregistrer quand même ?',
     },
     members: {
       title: 'Membres',
@@ -498,6 +500,7 @@ export default {
       rebuildBeforeRun: "Reconstruire l'image Docker avant l'exécution",
     },
     outputTitle: 'Sortie — Run #{id}',
+    liveOutput: 'Sortie en direct',
     noOutput: '(Aucune sortie {stream} disponible)',
     outputError: '(Erreur lors du chargement de la sortie)',
     toasts: {
@@ -1302,8 +1305,8 @@ export default {
     denied: 'Les notifications navigateur sont bloquées. Veuillez les autoriser dans les paramètres de votre navigateur.',
   },
   ai: {
-    settingsTab: 'IA & Génération',
-    settingsTitle: 'Paramètres IA & Génération',
+    settingsTab: 'IA & Assistant',
+    settingsTitle: 'Paramètres des fournisseurs IA',
     settingsDescription: 'Configurez les fournisseurs LLM pour l\'assistant et l\'analyse d\'échecs par IA. Connectez-vous à OpenAI, Anthropic, OpenRouter ou des instances Ollama locales.',
     providers: 'Fournisseurs LLM',
     addProvider: 'Ajouter un fournisseur',
@@ -1356,6 +1359,9 @@ export default {
       stopFailed: "Impossible d'arrêter le serveur rf-mcp",
     },
     tests: 'tests',
+    validate: 'Valider',
+    valid: 'Valide',
+    invalid: 'Invalide',
     optional: 'optionnel',
     specEditor: {
       visualTab: 'Éditeur visuel',

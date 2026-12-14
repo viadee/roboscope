@@ -550,7 +550,7 @@ const de: DocsContent = [
 </table>
 <h4>Anbieter</h4>
 <ul>
-  <li>Der Modellanbieter ist ein Ziel außerhalb der Instanz. Unter <strong>Einstellungen &gt; KI &amp; Generierung</strong>
+  <li>Der Modellanbieter ist ein Ziel außerhalb der Instanz. Unter <strong>Einstellungen &gt; KI &amp; Assistent</strong>
       gibt ein Administrator jeden Anbieter einzeln frei (<em>Der Assistent darf Gespräche an diesen Anbieter senden</em>).
       Ohne freigegebenen Anbieter ist der Assistent aus.</li>
   <li>Nur ein Modell, das Werkzeuge aufrufen kann, kann den Assistenten antreiben; markieren Sie es
@@ -800,7 +800,7 @@ const de: DocsContent = [
   dem Lader der Harness und schreibt sie als nicht committete \u00C4nderung in die Arbeitskopie, wie eine Bearbeitung im
   Explorer. Eine ung\u00FCltige Karte wird mit dem Grund abgelehnt (zum Beispiel
   <em>shop.addresses: 'http://' is not an address</em>), und nichts wird geschrieben. Kommentare einer von Hand
-  geschriebenen Datei bleiben nicht erhalten. Schl\u00E4gt der Assistent vor, die Karte zu ersetzen, wird das einzeln freigegeben.
+  geschriebenen Datei bleiben nicht erhalten; das Formular warnt vor dem Speichern, und wer targets.toml im Explorer bearbeitet, beh\u00E4lt sie. Schl\u00E4gt der Assistent vor, die Karte zu ersetzen, wird das einzeln freigegeben.
 </p>
 <h4>Was eine Karte mit L\u00E4ufen macht</h4>
 <ul>
@@ -2865,10 +2865,10 @@ Login Works
       }
     ]
   },
-  // ─── 10. KI & Generierung ──────────────────────────────────────────
+  // ─── 10. KI & Assistent ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'KI & Generierung',
+    title: 'KI & Assistent',
     icon: '🤖',
     subsections: [
       {
@@ -2886,7 +2886,7 @@ Login Works
 </ul>
 <p>
   Alle KI-Funktionen erfordern mindestens einen <strong>LLM-Anbieter</strong> unter
-  <strong>Einstellungen &gt; KI &amp; Generierung</strong>.
+  <strong>Einstellungen &gt; KI &amp; Assistent</strong>.
 </p>`
       },
       {
@@ -2894,7 +2894,7 @@ Login Works
         title: 'LLM-Anbieter konfigurieren',
         content: `
 <p>
-  Navigiere zu <strong>Einstellungen &gt; KI &amp; Generierung</strong> (Admin-Rolle erforderlich)
+  Navigiere zu <strong>Einstellungen &gt; KI &amp; Assistent</strong> (Admin-Rolle erforderlich)
   und klicke auf <strong>Anbieter hinzufügen</strong>. RoboScope unterstützt vier Anbietertypen:
 </p>
 <table>
@@ -2931,7 +2931,7 @@ Login Works
   <li><strong>Prüfen, ob es läuft</strong> &mdash; <code>ollama list</code> zeigt
       installierte Modelle. Die API sollte unter <code>http://localhost:11434</code>
       erreichbar sein.</li>
-  <li><strong>In RoboScope konfigurieren</strong> &mdash; Einstellungen &gt; KI &amp; Generierung,
+  <li><strong>In RoboScope konfigurieren</strong> &mdash; Einstellungen &gt; KI &amp; Assistent,
       Anbieter hinzufügen:
       <ul>
         <li><strong>Anbietertyp:</strong> Ollama (Lokal)</li>
@@ -2959,7 +2959,7 @@ Login Works
         content: `
 <p>
   Die Generierung aus einem einzelnen Prompt wurde <strong>entfernt</strong>: Die Dialoge <strong>Generieren</strong> und
-  <strong>Spec extrahieren</strong> des Explorers, der Validieren-Button des Spec-Editors und die Endpunkte dahinter gibt es
+  <strong>Spec extrahieren</strong> des Explorers und die Endpunkte dahinter gibt es
   nicht mehr. Tests entstehen in einer Unterhaltung mit dem <strong>Assistenten</strong>, der sich die echte Anwendung
   ansieht, jede Änderung als Diff zeigt und ohne Ihre Freigabe nichts ins Projekt schreibt (siehe
   <em>Tests im Chat bauen und reparieren</em>).

@@ -17,6 +17,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import ReportXmlView from '@/components/report/ReportXmlView.vue'
 import RunPendingActivity from '@/components/execution/RunPendingActivity.vue'
+import RunLiveOutput from '@/components/execution/RunLiveOutput.vue'
 import RunSelectorHealth from '@/components/execution/RunSelectorHealth.vue'
 import RunHealReport from '@/components/execution/RunHealReport.vue'
 import AnalysisPatches from '@/components/ai/AnalysisPatches.vue'
@@ -322,6 +323,9 @@ watch(() => props.run.status, (newStatus, oldStatus) => {
 
       <!-- Pending-activity panel (Story EXEC-1) -->
       <RunPendingActivity :run-id="run.id" :status="run.status" />
+
+      <!-- Live output of an active run (masked server-side) -->
+      <RunLiveOutput :run-id="run.id" :status="run.status" />
 
       <!-- Selector-health diagnosis for failed runs (Story SH-1) -->
       <RunSelectorHealth :run-id="run.id" :status="run.status" />

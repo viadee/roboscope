@@ -54,7 +54,7 @@ def url(repo):
 def test_reading_without_a_map_says_there_is_none(client, viewer_user, repo):
     r = client.get(url(repo), headers=auth_header(viewer_user))
     assert r.status_code == 200
-    assert r.json() == {"exists": False, "targets": {}}
+    assert r.json() == {"exists": False, "targets": {}, "has_comments": False}
 
 
 def test_reading_returns_the_map(client, viewer_user, repo, tmp_path):
@@ -62,6 +62,7 @@ def test_reading_returns_the_map(client, viewer_user, repo, tmp_path):
     r = client.get(url(repo), headers=auth_header(viewer_user))
     assert r.json() == {
         "exists": True,
+        "has_comments": True,  # "# hand-written": saving the form would drop it
         "targets": {
             "shop": {
                 "technology": "web",
@@ -71,6 +72,27 @@ def test_reading_returns_the_map(client, viewer_user, repo, tmp_path):
             }
         },
     }
+
+
+@pytest.mark.parametrize(
+    ("text", "has"),
+    [
+        ('[shop]\naddresses = ["https://shop.test.local/#top"]  # inline\n', True),
+        ("[shop]\naddresses = [\"https://shop.test.local/#top\", 'a#b']\n", False),
+        ("  # indented\n[shop]\n", True),
+    ],
+)
+def test_reading_says_whether_the_file_has_comments(client, viewer_user, repo, tmp_path, text, has):
+    (tmp_path / "targets.toml").write_text(text)
+    assert client.get(url(repo), headers=auth_header(viewer_user)).json()["has_comments"] is has
+
+
+def test_the_generated_header_is_not_a_users_comment(client, editor_user, repo):
+    new = {"shop": {"addresses": ["shop.test.local"]}}
+    put = client.put(url(repo), json={"targets": new}, headers=auth_header(editor_user))
+    assert put.status_code == 200
+    assert put.json()["has_comments"] is False
+    assert client.get(url(repo), headers=auth_header(editor_user)).json()["has_comments"] is False
 
 
 def test_reading_a_broken_map_names_the_loaders_reason(client, viewer_user, repo, tmp_path):

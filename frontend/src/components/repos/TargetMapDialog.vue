@@ -5,15 +5,18 @@
  * is valid; its reason is shown here. Secrets are environment variable NAMES:
  * no field here takes a secret value.
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { getTargetMap, replaceTargetMap, type Target } from '@/api/repos.api'
+import { useCanEdit } from '@/composables/useCanEdit'
 
-const props = defineProps<{ modelValue: boolean; repoId: number; canEdit: boolean }>()
+const props = defineProps<{ modelValue: boolean; repoId: number }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const { t } = useI18n()
+// Writes need EDITOR on this repository (#104), not the global role.
+const { canEdit } = useCanEdit(computed(() => props.repoId))
 
 /** A target as the form edits it: lists as one entry per line. */
 interface Row {
@@ -33,6 +36,8 @@ const saving = ref(false)
 const error = ref('')
 /** The map on disk could not be read: saving replaces its content. */
 const broken = ref(false)
+/** The file has comments the form cannot keep: saving drops them. */
+const hasComments = ref(false)
 
 const toRow = (name: string, x: Target): Row => ({
   name,
@@ -71,10 +76,12 @@ async function load() {
   loading.value = true
   error.value = ''
   broken.value = false
+  hasComments.value = false
   rows.value = []
   try {
     const map = await getTargetMap(props.repoId)
     exists.value = map.exists
+    hasComments.value = !!map.has_comments
     rows.value = Object.entries(map.targets).map(([n, x]) => toRow(n, x))
   } catch (e) {
     error.value = reason(e) // a broken map: saving the form replaces it
@@ -102,6 +109,7 @@ async function save() {
     return
   }
   if (broken.value && !window.confirm(t('repos.targetMap.replaceBroken'))) return
+  if (hasComments.value && !window.confirm(t('repos.targetMap.dropsComments'))) return
   saving.value = true
   error.value = ''
   try {
@@ -111,6 +119,7 @@ async function save() {
     )
     exists.value = map.exists
     broken.value = false
+    hasComments.value = false
     rows.value = Object.entries(map.targets).map(([n, x]) => toRow(n, x))
   } catch (e) {
     error.value = reason(e)
@@ -130,6 +139,9 @@ async function save() {
     <div data-testid="target-map-form">
       <p class="text-sm text-muted">{{ t('repos.targetMap.intro') }}</p>
       <p class="text-sm tm-guard" data-testid="target-map-guard-note">{{ t('repos.targetMap.guardNote') }}</p>
+      <p v-if="hasComments && canEdit" class="text-sm tm-guard" data-testid="target-map-comments-note">
+        {{ t('repos.targetMap.commentsNote') }}
+      </p>
       <p v-if="loading" class="text-muted">{{ t('common.loading') }}</p>
       <p v-else-if="!exists && !rows.length && !error" class="text-muted" data-testid="target-map-none">
         {{ t('repos.targetMap.none') }}

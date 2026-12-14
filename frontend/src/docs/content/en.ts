@@ -563,7 +563,7 @@ const en: DocsContent = [
 </table>
 <h4>Providers</h4>
 <ul>
-  <li>The model provider is an outbound destination. Under <strong>Settings &gt; AI &amp; Generation</strong>
+  <li>The model provider is an outbound destination. Under <strong>Settings &gt; AI &amp; Assistant</strong>
       an administrator opts each provider in (<em>The assistant may send conversations to this provider</em>).
       Without an opted-in provider the Assistant is off.</li>
   <li>Only a model that can call tools can drive the Assistant; mark it (<em>Model can call tools</em>).
@@ -865,7 +865,7 @@ const en: DocsContent = [
   the harness's own loader and writes it into the working copy as an uncommitted change, like an edit in
   the Explorer. An invalid map is refused with the reason (for example
   <em>shop.addresses: 'http://' is not an address</em>) and nothing is written. Comments in a hand-written
-  file are not kept. When the assistant proposes to replace the map, that is approved on its own.
+  file are not kept; the form warns before it saves such a file, and editing targets.toml in the Explorer keeps them. When the assistant proposes to replace the map, that is approved on its own.
 </p>
 <h4>What a map does to runs</h4>
 <ul>
@@ -2964,10 +2964,10 @@ Login Works
     ]
   },
 
-  // ─── 10. AI & Generation ──────────────────────────────────────────
+  // ─── 10. AI & Assistant ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'AI & Generation',
+    title: 'AI & Assistant',
     icon: '🤖',
     subsections: [
       {
@@ -2985,7 +2985,7 @@ Login Works
 </ul>
 <p>
   All AI features require at least one <strong>LLM provider</strong> to be configured in
-  <strong>Settings &gt; AI &amp; Generation</strong>.
+  <strong>Settings &gt; AI &amp; Assistant</strong>.
 </p>`
       },
       {
@@ -2993,7 +2993,7 @@ Login Works
         title: 'Configuring LLM Providers',
         content: `
 <p>
-  Navigate to <strong>Settings &gt; AI &amp; Generation</strong> (Admin role required)
+  Navigate to <strong>Settings &gt; AI &amp; Assistant</strong> (Admin role required)
   and click <strong>Add Provider</strong>. RoboScope supports four provider types:
 </p>
 <table>
@@ -3053,7 +3053,7 @@ Login Works
   <li><strong>Verify it&rsquo;s running</strong> &mdash; Run <code>ollama list</code> to see
       your installed models. The Ollama API should be accessible at
       <code>http://localhost:11434</code>.</li>
-  <li><strong>Add provider in RoboScope</strong> &mdash; Go to Settings &gt; AI &amp; Generation,
+  <li><strong>Add provider in RoboScope</strong> &mdash; Go to Settings &gt; AI &amp; Assistant,
       click Add Provider:
       <ul>
         <li><strong>Provider Type:</strong> Ollama (Local)</li>
@@ -3085,7 +3085,7 @@ Login Works
         content: `
 <p>
   The single-prompt generation has been <strong>removed</strong>: the <strong>Generate</strong> and
-  <strong>Extract Spec</strong> dialogs of the Explorer, the Validate button of the spec editor and the
+  <strong>Extract Spec</strong> dialogs of the Explorer and the
   endpoints behind them no longer exist. Tests are built in a conversation with the
   <strong>Assistant</strong>, which looks at the real application, shows each change as a diff and writes
   nothing into the project without your approval (see <em>Building and Repairing Tests in the Chat</em>).

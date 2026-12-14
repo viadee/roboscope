@@ -1,7 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { loginAndGoToDashboard } from '../helpers';
+import { API, loginAndGoToDashboard } from '../helpers';
 
-const API = 'http://localhost:8000/api/v1';
 const EMAIL = 'admin@roboscope.local';
 const PASSWORD = 'admin123';
 
@@ -13,7 +12,7 @@ async function getAuthToken(page: Page): Promise<string> {
   return body.access_token;
 }
 
-/** Click the AI tab on the settings page (DE: "KI & Generierung", EN: "AI & Generation") */
+/** Click the AI tab on the settings page (DE: "KI & Assistent", EN: "AI & Assistant") */
 async function clickAiTab(page: Page) {
   // The tab is the 7th .tab button (General, Users, Docker, API Tokens, Webhooks, Audit, AI)
   const tabs = page.locator('.tab');

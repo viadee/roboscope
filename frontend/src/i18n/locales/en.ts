@@ -264,6 +264,8 @@ export default {
       duplicate: 'The target name "{name}" is used twice.',
       saveError: 'The target map could not be saved.',
       replaceBroken: 'The current targets.toml cannot be read and is replaced by the targets shown here. Its content and comments are lost. Replace it?',
+      commentsNote: 'targets.toml has comments. Saving this form rewrites the file without them; to keep them, edit targets.toml in the Explorer.',
+      dropsComments: 'targets.toml has comments. Saving the form rewrites the file and they are lost. Save anyway?',
     },
     members: {
       title: 'Members',
@@ -498,6 +500,7 @@ export default {
       rebuildBeforeRun: 'Rebuild Docker image before running',
     },
     outputTitle: 'Output — Run #{id}',
+    liveOutput: 'Live output',
     noOutput: '(No {stream} output available)',
     outputError: '(Error loading output)',
     toasts: {
@@ -1302,8 +1305,8 @@ export default {
     denied: 'Browser notifications are blocked. Please allow notifications in your browser settings.',
   },
   ai: {
-    settingsTab: 'AI & Generation',
-    settingsTitle: 'AI & Generation Settings',
+    settingsTab: 'AI & Assistant',
+    settingsTitle: 'AI Provider Settings',
     settingsDescription: 'Configure LLM providers for the assistant and AI failure analysis. Connect to OpenAI, Anthropic, OpenRouter, or local Ollama instances.',
     providers: 'LLM Providers',
     addProvider: 'Add Provider',
@@ -1356,6 +1359,9 @@ export default {
       stopFailed: 'Failed to stop rf-mcp server',
     },
     tests: 'tests',
+    validate: 'Validate',
+    valid: 'Valid',
+    invalid: 'Invalid',
     optional: 'optional',
     specEditor: {
       visualTab: 'Visual Editor',

@@ -565,7 +565,7 @@ const fr: DocsContent = [
 </table>
 <h4>Fournisseurs</h4>
 <ul>
-  <li>Le fournisseur de modèle est une destination sortante. Sous <strong>Paramètres &gt; IA &amp; Génération</strong>, un
+  <li>Le fournisseur de modèle est une destination sortante. Sous <strong>Paramètres &gt; IA &amp; Assistant</strong>, un
       administrateur autorise chaque fournisseur (<em>L’assistant peut envoyer les conversations à ce fournisseur</em>). Sans
       fournisseur autorisé, l’Assistant est désactivé.</li>
   <li>Seul un modèle capable d’appeler des outils peut piloter l’Assistant ; cochez-le (<em>Le modèle peut appeler des
@@ -820,7 +820,7 @@ const fr: DocsContent = [
   chargeur du harness et l’écrit dans la copie de travail comme modification non commitée, comme une édition dans
   l’Explorateur. Une carte invalide est refusée avec la raison (par exemple
   <em>shop.addresses: 'http://' is not an address</em>) et rien n’est écrit. Les commentaires d’un fichier écrit à la main ne
-  sont pas conservés. Quand l’assistant propose de remplacer la carte, cela est approuvé séparément.
+  sont pas conservés ; le formulaire avertit avant d’enregistrer, et modifier targets.toml dans l’Explorateur les garde. Quand l’assistant propose de remplacer la carte, cela est approuvé séparément.
 </p>
 <h4>Ce qu’une carte change pour les exécutions</h4>
 <ul>
@@ -2905,10 +2905,10 @@ Login Works
     ]
   },
 
-  // ─── 10. IA & G\u00E9n\u00E9ration ──────────────────────────────────────────
+  // ─── 10. IA & Assistant ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'IA & G\u00E9n\u00E9ration',
+    title: 'IA & Assistant',
     icon: '\u{1F916}',
     subsections: [
       {
@@ -2926,7 +2926,7 @@ Login Works
 </ul>
 <p>
   Toutes les fonctionnalit\u00E9s IA n\u00E9cessitent au moins un <strong>fournisseur LLM</strong>
-  configur\u00E9 dans <strong>Param\u00E8tres &gt; IA &amp; G\u00E9n\u00E9ration</strong>.
+  configur\u00E9 dans <strong>Param\u00E8tres &gt; IA &amp; Assistant</strong>.
 </p>`
       },
       {
@@ -2934,7 +2934,7 @@ Login Works
         title: 'Configuration des fournisseurs LLM',
         content: `
 <p>
-  Naviguez vers <strong>Param\u00E8tres &gt; IA &amp; G\u00E9n\u00E9ration</strong> (r\u00F4le Admin requis)
+  Naviguez vers <strong>Param\u00E8tres &gt; IA &amp; Assistant</strong> (r\u00F4le Admin requis)
   et cliquez sur <strong>Ajouter un fournisseur</strong>. Quatre types sont support\u00E9s :
 </p>
 <table>
@@ -2965,7 +2965,7 @@ Login Works
       <code>dolphin-mistral</code>, <code>codellama</code>.</li>
   <li><strong>V\u00E9rifier le fonctionnement</strong> &mdash; <code>ollama list</code> affiche
       les mod\u00E8les install\u00E9s.</li>
-  <li><strong>Configurer dans RoboScope</strong> &mdash; Param\u00E8tres &gt; IA &amp; G\u00E9n\u00E9ration,
+  <li><strong>Configurer dans RoboScope</strong> &mdash; Param\u00E8tres &gt; IA &amp; Assistant,
       Ajouter un fournisseur :
       <ul>
         <li><strong>Type :</strong> Ollama (Local)</li>
@@ -2991,7 +2991,7 @@ Login Works
         content: `
 <p>
   La g\u00E9n\u00E9ration en un seul prompt a \u00E9t\u00E9 <strong>supprim\u00E9e</strong> : les dialogues <strong>G\u00E9n\u00E9rer</strong> et
-  <strong>Extraire la spec</strong> de l\u2019Explorateur, le bouton Valider de l\u2019\u00E9diteur de spec et les endpoints associ\u00E9s
+  <strong>Extraire la spec</strong> de l\u2019Explorateur et les endpoints associ\u00E9s
   n\u2019existent plus. Les tests se construisent dans une conversation avec l\u2019<strong>Assistant</strong>, qui regarde la vraie
   application, montre chaque modification sous forme de diff et n\u2019\u00E9crit rien dans le projet sans votre approbation (voir
   <em>Construire et r\u00E9parer des tests dans le chat</em>).
