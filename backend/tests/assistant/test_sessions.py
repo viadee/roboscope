@@ -206,6 +206,8 @@ def test_start_with_approval_then_step_and_observe_without(
     assert out["go"] == "PASS"
     assert out["o"].startswith('page "Orders for ***"') and 'role=button[name="Save"]' in out["o"]
     assert out["o"].endswith("A screenshot of the page is shown to the user (not to you).")
+    # The harness's last line names the full page file: a server path the model cannot read.
+    assert "full page:" not in out["o"] and settings.WORKSPACE_DIR not in out["o"]
     assert "Error:" in out["k"] and "keyword list" in out["k"]  # none built yet
     # Nothing waited for an approval but the start.
     actions = client.get(
@@ -261,6 +263,11 @@ def test_a_headed_browser_is_refused(client, standin, admin_user, building, repo
         )
     )
     assert all(v.startswith("Error:") and "headless" in v for v in out.values()), out
+    # Found in the real-path trial (macOS): with Playwright's default headless shell every
+    # Click and the observation's screenshot time out; the full Chromium works headless.
+    form = "New Browser chromium headless=True channel=chromium"
+    assert all(form in v for v in out.values()), out
+    assert "channel=chromium" in sessions.TOOLS["session_step"].description
 
 
 def test_without_a_live_session_steps_are_refused(client, standin, admin_user, building, repo):

@@ -75,13 +75,16 @@ NAME = "chat"  # the harness's name of the session, inside its own state directo
 REPO_ROLE = Role.RUNNER  # on the repository: a session runs keywords like a run does
 BROWSER = "src.assistant.browser"  # the engine of a session in the user's browser (#116)
 
+# As the harness's skill says: Playwright's default headless shell can hang every Click
+# (and the observation's screenshot) on "stable" (seen on macOS); the full Chromium does not.
+BROWSER_FORM = "New Browser chromium headless=True channel=chromium"
 NO_SESSION = (
     "There is no session in this conversation. Propose one with propose_session_start; "
     "it starts when the user approves it."
 )
 HEADED = (
     "{keyword} would open a browser window on the server: a session here is headless. "
-    "Use New Browser without headless=, then New Page."
+    f"Use {BROWSER_FORM}, then New Page."
 )
 _TRUE = {"true", "${true}", "1", "yes", "on"}
 _NAMED = re.compile(r"\s*([A-Za-z_]\w*)\s*=(.*)", re.DOTALL)
@@ -358,11 +361,18 @@ def observe(ctx: ToolContext, region: str | None = None, target: str | None = No
     """The digest of the open page (or of a region of it), or of a database target.
     A page's screenshot is stored for the user, under the observing call's id."""
     row, engine, handle, _, values = _live(ctx)
+
+    def digest(text: str) -> str:
+        # The harness's last line names the full file: a server path the model cannot read.
+        return text.rsplit("\n", 1)[0]
+
     if target:
-        return _masked(ctx, row, values, lambda: databases.observe(engine, handle, target)[1])
+        return _masked(
+            ctx, row, values, lambda: digest(databases.observe(engine, handle, target)[1])
+        )
 
     def page() -> str:
-        text = observer.page(engine, handle, region)[1]
+        text = digest(observer.page(engine, handle, region)[1])
         shot = screenshot(ctx.conversation.id, ctx.call_id)
         shot.parent.mkdir(parents=True, exist_ok=True)
         # Forward slashes: Robot Framework reads a backslash as an escape.
@@ -674,8 +684,9 @@ for _tool in (
     Tool(
         "session_step",
         "Execute one Robot Framework keyword in this conversation's session, e.g. Go To, "
-        "Click, Fill Text. Only addresses of the target map are allowed. Pass a secret by name "
-        "as %{NAME}. Returns PASS or FAIL with a short result.",
+        f"Click, Fill Text. For a web page: Import Library Browser, {BROWSER_FORM}, New Page "
+        "URL. Only addresses of the target map are allowed. Pass a secret by name as %{NAME}. "
+        "Returns PASS or FAIL with a short result.",
         _params(
             ["keyword"],
             keyword=_STR,
