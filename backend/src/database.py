@@ -303,6 +303,10 @@ _PLAN_COLUMNS = (
     # and the failed run an unattended conversation repairs
     ("repositories", "repair_user_id", "INTEGER"),
     ("assistant_conversations", "repair_run_id", "INTEGER"),
+    # autonomous building (ADR-0010): switched on for a conversation, and an
+    # action run without the user's click
+    ("assistant_conversations", "autonomous", "BOOLEAN"),
+    ("assistant_actions", "automatic", "BOOLEAN"),
 )
 _EXEC_COLUMNS = (
     ("execution_runs", "advanced_config"),

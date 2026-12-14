@@ -22,7 +22,8 @@ stand-in of the tests), so another engine plugs in as another module.
   the state and served to the conversation's owner only (`screenshot`).
 - A session ends on stop, after the idle time (`reap_idle`, every minute), when
   its conversation is deleted, at shutdown (`stop_all`), and at the next start
-  for what a stopped process left (`clean_leftovers`).
+  for what a stopped process left (`clean_leftovers`). A session in the user's
+  browser outlives a restart instead: the next start restores it from its row.
 """
 
 import hashlib
@@ -60,6 +61,7 @@ from src.environments.venv_utils import check_rfbrowser_initialized, get_python_
 from src.execution.masking import secret_values
 from src.governance.dependencies import _role_at_least
 from src.governance.flags import resolve_flag
+from src.insecure_tls import CHILD_ENV
 from src.repos.models import Repository
 from src.settings.service import get_setting_value
 
@@ -75,19 +77,43 @@ NAME = "chat"  # the harness's name of the session, inside its own state directo
 REPO_ROLE = Role.RUNNER  # on the repository: a session runs keywords like a run does
 BROWSER = "src.assistant.browser"  # the engine of a session in the user's browser (#116)
 
+# As the harness's skill says: Playwright's default headless shell can hang every Click
+# (and the observation's screenshot) on "stable" (seen on macOS); the full Chromium does not.
+BROWSER_FORM = "New Browser chromium headless=True channel=chromium"
 NO_SESSION = (
     "There is no session in this conversation. Propose one with propose_session_start; "
     "it starts when the user approves it."
 )
 HEADED = (
     "{keyword} would open a browser window on the server: a session here is headless. "
-    "Use New Browser without headless=, then New Page."
+    f"Use {BROWSER_FORM}, then New Page."
 )
 _TRUE = {"true", "${true}", "1", "yes", "on"}
 _NAMED = re.compile(r"\s*([A-Za-z_]\w*)\s*=(.*)", re.DOTALL)
-# RoboScope's own configuration (SECRET_KEY, DATABASE_URL, ...) never reaches an
-# engine a model steers; the insecure-TLS switch does (the harness honours it).
-_OWN = {name.upper() for name in type(settings).model_fields} - {"INSECURE_TLS"}
+# Of the server's environment, an engine, a dry run or a run the model steers gets only
+# what it needs: an allow-list, so neither RoboScope's own configuration (SECRET_KEY,
+# DATABASE_URL, ...) nor anything else the server process holds (tokens, cloud
+# profiles) reaches it. The insecure-TLS switch and its variables do (the harness and
+# its tools honour them); LC_* by prefix. Proxies are not taken: set them on the
+# environment (a proxy URL may carry a password).
+_NEEDED = {
+    "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP", "TZ", "LANG", "LANGUAGE",
+    "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY",  # a headed browser
+    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA",
+    "LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA", "NUMBER_OF_PROCESSORS",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",  # a CA
+    "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO",
+    "PLAYWRIGHT_BROWSERS_PATH", "INSECURE_TLS", *(k.upper() for k in CHILD_ENV),
+}  # fmt: skip
+
+
+def server_env() -> dict[str, str]:
+    """The part of the server's environment a child the model steers gets (`_NEEDED`)."""
+    return {
+        k: v for k, v in os.environ.items() if k.upper() in _NEEDED or k.upper().startswith("LC_")
+    }
+
+
 # Which harness packages the environment's own Python has (not the server's).
 _PROBE = (
     "import importlib.util as u, json; "
@@ -155,10 +181,9 @@ def environment_of(db: Session, repo: Repository) -> Environment:
 
 
 def _child_env(db: Session, environment_id: int) -> dict[str, str]:
-    """The engine's whole environment: the server's (PATH, the insecure-TLS seam's
-    variables) without RoboScope's own settings, plus the environment's variables."""
-    own = {k: v for k, v in os.environ.items() if k.upper() not in _OWN}
-    return {**own, **resolve_env_vars(db, environment_id)}
+    """The engine's whole environment: what it needs of the server's (`server_env`),
+    plus the environment's variables."""
+    return {**server_env(), **resolve_env_vars(db, environment_id)}
 
 
 def _secrets(db: Session, environment_id: int, root: Path, env: dict) -> frozenset[str]:
@@ -358,11 +383,18 @@ def observe(ctx: ToolContext, region: str | None = None, target: str | None = No
     """The digest of the open page (or of a region of it), or of a database target.
     A page's screenshot is stored for the user, under the observing call's id."""
     row, engine, handle, _, values = _live(ctx)
+
+    def digest(text: str) -> str:
+        # The harness's last line names the full file: a server path the model cannot read.
+        return text.rsplit("\n", 1)[0]
+
     if target:
-        return _masked(ctx, row, values, lambda: databases.observe(engine, handle, target)[1])
+        return _masked(
+            ctx, row, values, lambda: digest(databases.observe(engine, handle, target)[1])
+        )
 
     def page() -> str:
-        text = observer.page(engine, handle, region)[1]
+        text = digest(observer.page(engine, handle, region)[1])
         shot = screenshot(ctx.conversation.id, ctx.call_id)
         shot.parent.mkdir(parents=True, exist_ok=True)
         # Forward slashes: Robot Framework reads a backslash as an escape.
@@ -466,7 +498,8 @@ def reap_idle() -> None:
     its conversation runs now (a step's use is stored only with the turn's
     step); and every session once test building is switched off. A browser
     session waits for its tab for the idle time too, and one whose extension
-    went away while a turn ran ends now; its conversation is told why."""
+    detached while a turn ran, or whose command stream stayed closed for
+    `browser.RECONNECT_SECONDS`, ends now; its conversation is told why."""
     with SessionLocal() as db:
         off = not resolve_flag(db, FLAG).value
         minutes = _int_setting(db, IDLE_KEY, 15)
@@ -476,7 +509,7 @@ def reap_idle() -> None:
             for r in db.scalars(select(AssistantSession)).all()
         ]
         for cid, idle, engine, handle in rows:
-            gone = engine == BROWSER and not browser.alive(handle)
+            gone = engine == BROWSER and (not browser.alive(handle) or browser.lost(handle))
             if not (off or idle or gone) or (not off and lease.held(cid)):
                 continue
             why = "off" if off else "lost" if gone else None
@@ -488,16 +521,50 @@ def reap_idle() -> None:
 
 
 def stop_all() -> None:
-    """At shutdown: no session outlives the application."""
+    """At shutdown: no session on the server outlives the application; one in the
+    user's browser does (`restore_browser_sessions`)."""
     with SessionLocal() as db:
-        for cid in db.scalars(select(AssistantSession.conversation_id)).all():
+        query = select(AssistantSession.conversation_id).where(AssistantSession.engine != BROWSER)
+        for cid in db.scalars(query).all():
             stop(db, cid)
 
 
+def restore_browser_sessions() -> None:
+    """At startup: the browser sessions the previous process left go on, with the
+    environment as a start would give it now; one that cannot ends, and its
+    conversation is told. An attached one whose turn was running (its lease is
+    still held) is told too: a step running at the restart was lost (it is never
+    sent again)."""
+    browser = _engine(BROWSER)
+    with SessionLocal() as db:
+        query = select(AssistantSession).where(AssistantSession.engine == BROWSER)
+        for row in db.scalars(query).all():  # all listed first: each stop commits
+            cid = row.conversation_id
+            try:
+                repo = db.get(Repository, row.repo_id)
+                env = _child_env(db, row.environment_id)
+                values = _secrets(db, row.environment_id, Path(repo.local_path), env)
+                ended = browser.restore(row.handle, cid, row.target, env=env, secret_values=values)
+            except Exception:
+                logger.warning("Restoring the browser session of %s failed", cid, exc_info=True)
+                ended = "lost"
+            try:  # one row that fails does not keep the others from going on
+                if ended:
+                    stop(db, cid)
+                    browser.tell(db, cid, ended)
+                elif row.handle.get("attachment") and lease.held(cid):
+                    browser.tell(db, cid, "restarted")  # the lease of a turn that died with it
+            except Exception:
+                db.rollback()
+                logger.warning("Ending the browser session of %s failed", cid, exc_info=True)
+
+
 def clean_leftovers() -> None:
-    """At startup: end the sessions the previous process left, and remove the
-    folders of conversations deleted meanwhile."""
+    """At startup: end the sessions on the server the previous process left, restore
+    those in the user's browser, and remove the folders of conversations deleted
+    meanwhile."""
     stop_all()
+    restore_browser_sessions()
     folder = Path(settings.WORKSPACE_DIR) / ROOT
     with SessionLocal() as db:
         for f in folder.glob("c*") if folder.is_dir() else ():
@@ -622,6 +689,10 @@ def _step_tool(args: dict, ctx: ToolContext) -> str:
         raise ValueError("keyword must be the name of a Robot Framework keyword")
     if not (isinstance(arguments, list) and all(isinstance(a, str) for a in arguments)):
         raise ValueError("args must be a list of strings, one per argument")
+    from src.assistant import autonomous
+
+    if why := autonomous.step_refusal(ctx, keyword.strip(), arguments):
+        return why
     return step(ctx, keyword.strip(), arguments)
 
 
@@ -674,8 +745,9 @@ for _tool in (
     Tool(
         "session_step",
         "Execute one Robot Framework keyword in this conversation's session, e.g. Go To, "
-        "Click, Fill Text. Only addresses of the target map are allowed. Pass a secret by name "
-        "as %{NAME}. Returns PASS or FAIL with a short result.",
+        f"Click, Fill Text. For a web page: Import Library Browser, {BROWSER_FORM}, New Page "
+        "URL. Only addresses of the target map are allowed. Pass a secret by name as %{NAME}. "
+        "Returns PASS or FAIL with a short result.",
         _params(
             ["keyword"],
             keyword=_STR,

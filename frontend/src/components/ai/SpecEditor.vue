@@ -6,6 +6,7 @@ import { getInstalledPackages } from '@/api/environments.api'
 import { searchKeywords, type RfKeywordResult } from '@/api/ai.api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import * as yaml from 'js-yaml'
+import { validateSpec, type SpecValidation } from '@/utils/validateSpec'
 
 // CodeMirror imports
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightSpecialChars } from '@codemirror/view'
@@ -61,6 +62,7 @@ const PYPI_TO_LIBRARY: Record<string, string> = {
 // --- State ---
 const activeTab = ref<'visual' | 'yaml'>('visual')
 const parseError = ref<string | null>(null)
+const validation = ref<SpecValidation | null>(null)
 const yamlEditorContainer = ref<HTMLElement | null>(null)
 const yamlEditorView = shallowRef<EditorView | null>(null)
 const internalYaml = ref('')
@@ -711,6 +713,11 @@ function emitFormContent() {
   emitContent(yamlStr)
 }
 
+function handleValidate() {
+  validation.value = validateSpec(activeTab.value === 'yaml' ? getYamlEditorContent() : serializeFormToYaml())
+}
+watch(() => props.content, () => { validation.value = null })
+
 // --- Form watchers (emit on change) ---
 watch(() => form.metadata, () => {
   if (activeTab.value === 'visual') emitFormContent()
@@ -931,12 +938,25 @@ watch(() => props.content, (newContent) => {
         <span v-if="testCount > 0" class="badge badge-info">
           {{ testCount }} {{ t('ai.tests') }}
         </span>
+        <span v-if="validation?.valid" class="badge badge-success">
+          {{ t('ai.valid') }} ({{ validation.test_count }} {{ t('ai.tests') }})
+        </span>
+        <span v-else-if="validation" class="badge badge-danger">{{ t('ai.invalid') }}</span>
+        <BaseButton size="sm" variant="secondary" data-testid="spec-validate" @click="handleValidate">
+          {{ t('ai.validate') }}
+        </BaseButton>
       </div>
     </div>
 
     <!-- Parse Error Banner -->
     <div v-if="parseError" class="parse-error-banner">
       <span>{{ t('ai.specEditor.parseError') }}:</span> {{ parseError }}
+    </div>
+
+    <div v-if="validation && !validation.valid" class="validation-errors">
+      <ul>
+        <li v-for="(err, i) in validation.errors" :key="i">{{ err }}</li>
+      </ul>
     </div>
 
     <!-- Visual Tab -->
@@ -1393,6 +1413,30 @@ watch(() => props.content, (newContent) => {
 .badge-info {
   background: #e8f0fe;
   color: var(--color-primary);
+}
+
+.badge-success {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.badge-danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.validation-errors {
+  padding: 8px 12px;
+  background: var(--color-danger-bg);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.validation-errors ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12px;
+  color: var(--color-danger);
 }
 
 /* Error banners */

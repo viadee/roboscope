@@ -230,8 +230,13 @@ const de: DocsContent = [
   <li>Eine Kachel <em>füllt</em> nur die Eingabe; Sie passen den Wunsch an und senden ihn selbst.</li>
   <li>Letzte Unterhaltungen lassen sich öffnen, umbenennen und löschen. Eine unbeaufsichtigte Reparatur
       erscheint dort mit der Markierung <strong>Unbeaufsichtigt</strong>.</li>
-  <li>Ohne freigegebenen Anbieter ist die Startseite das bisherige Dashboard; ein Administrator sieht einen
-      Hinweis mit Link zu den Anbieter-Einstellungen.</li>
+  <li>Solange der Assistent nicht bereit ist, zeigt die Startseite über dem Dashboard die Karte
+      <strong>Assistenten einrichten</strong>. Ein Administrator sieht die drei Schritte (einschalten, KI-Anbieter
+      hinzufügen, einen Anbieter, der Werkzeuge aufrufen kann, für den Assistenten freigeben), welche erledigt sind,
+      und je Schritt eine Schaltfläche, die genau diese Einstellung öffnet. Alle anderen lesen, dass ein Administrator
+      ihn einschalten muss. <em>Nicht mehr anzeigen</em> blendet die Karte für Sie in diesem Browser aus.</li>
+  <li>Ist der Assistent bereit, führt der Eintrag <strong>Assistent</strong> in der Seitenleiste von überall zur
+      Eingabe.</li>
 </ul>
 <h4>Gesprächsseite</h4>
 <ul>
@@ -401,7 +406,9 @@ const de: DocsContent = [
   <li>Der entstehende Test ist gewöhnliches Robot Framework und läuft später auf dem Server. Das Verhalten in der
       Erweiterung kann in Randfällen von der Browser-Library abweichen; bestätigen Sie den Test daher mit einem Lauf,
       bevor Sie ihn übernehmen.</li>
-  <li>Eine wartende oder unbenutzte Sitzung endet nach der Leerlaufzeit; ein Neustart des Servers beendet alle Browser-Sitzungen.</li>
+  <li>Eine wartende oder unbenutzte Sitzung endet nach der Leerlaufzeit. Eine Browser-Sitzung geht nach einem Neustart des
+      Servers oder einer Netzwerkunterbrechung weiter: Die Erweiterung verbindet sich eine Minute lang selbst neu; ein Schritt,
+      der in diesem Moment lief, wird nicht beendet. Verbindet sie sich nicht neu, endet die Sitzung.</li>
 </ul>`
       },
       {
@@ -497,6 +504,56 @@ const de: DocsContent = [
 </p>`
       },
       {
+        id: 'assistant-autonomous-building',
+        title: 'Autonomes Bauen',
+        content: `
+<p>
+  Einen Test zu bauen kostet viele Freigaben: die Sitzung, jeden Lauf des geänderten Tests. Ist
+  <strong>autonomes Bauen</strong> für eine Unterhaltung eingeschaltet, baut der Assistent den Test selbst und
+  fragt dich einmal, beim Diff.
+</p>
+<h4>Was ohne Nachfrage läuft</h4>
+<ul>
+  <li>Starten und Beenden einer Sitzung gegen ein Ziel der Zielkarte des Repositorys, ihre Schritte und Beobachtungen.</li>
+  <li>Dateien des Arbeitsbereichs schreiben, Probeläufe, den Diff zeigen.</li>
+  <li>Läufe des Arbeitsbereichs, nach der Änderungsprüfung der unbeaufsichtigten Reparatur: kein neuer Import,
+      kein Schlüsselwort, das Ausdrücke auswertet oder Code, Dateien oder Prozesse ausführt, kein zur Laufzeit
+      gewähltes Schlüsselwort, kein Inline-Python. Eine Änderung, die die Prüfung nicht besteht, läuft nicht:
+      ihr Lauf wartet auf deine Freigabe, und die Karte sagt, warum. In einer Sitzung wird ein Schritt mit
+      einem solchen Schlüsselwort abgelehnt.</li>
+  <li>Ein Plan, dessen Schritte alle zu dieser Liste gehören.</li>
+</ul>
+<p>
+  Jede andere Prüfung gilt weiter: die Zielkarte, das Maskieren von Geheimnissen, die erlaubten Dateiarten,
+  die Budgets, die Schritte pro Antwort, die Sitzungsgrenze und die Rollen. Eine solche Aktion steht in der
+  Unterhaltung als <em>Automatisch ausgeführt</em> und im Audit-Log als von dir freigegeben, automatisch.
+</p>
+<h4>Was immer fragt</h4>
+<ul>
+  <li>Das Übernehmen des Arbeitsbereichs ins Projekt und das Veröffentlichen als Pull Request.</li>
+  <li>Alles Unumkehrbare und jede andere Aktion: Einstellungen, Webhooks, Repositorys, Umgebungen,
+      Paketinstallationen, Läufe des Repositorys selbst.</li>
+</ul>
+<p>
+  Das Ergebnis ist also ein fertiger Test, dessen letzter Lauf bestanden hat, im Arbeitsbereich; du liest den
+  Diff und gibst ihn einmal frei.
+</p>
+<h4>Ein- und ausschalten</h4>
+<ul>
+  <li>Ein Administrator schaltet das Flag <code>assistantAutonomousBuilding</code> ein (Testbau muss auch an
+      sein). Die nötige Rolle legt <code>features.assistantAutonomousBuilding.role</code> fest (Standard
+      <strong>Editor</strong>).</li>
+  <li>In einer Unterhaltung setzt du über der Eingabe das Häkchen <strong>Autonom bauen</strong>. Jede neue
+      Unterhaltung beginnt ohne; der Assistent selbst kann es nie einschalten.</li>
+  <li>Solange es an ist, steht über der Eingabe ein Hinweis mit <strong>Ausschalten</strong>: ab der nächsten
+      Aktion wird wieder gefragt. <strong>Stopp</strong> beendet die Antwort wie immer.</li>
+</ul>
+<p>
+  <strong>Grenze:</strong> Die Änderungsprüfung ist statisch (siehe <em>Unbeaufsichtigte Reparatur</em>); der
+  Wächter über den ganzen Lauf und dein Lesen des Diffs vor dem Übernehmen bleiben als Schutz.
+</p>`
+      },
+      {
         id: 'assistant-webhooks',
         title: 'Webhook-Aktionen im Chat',
         content: `
@@ -519,7 +576,7 @@ const de: DocsContent = [
         content: `
 <p>
   Jeder Teil des Assistenten liegt hinter einem Feature-Flag, das nach Installation oder Update <strong>aus</strong> ist.
-  Setzen Sie sie unter <strong>Einstellungen &gt; Allgemein</strong> (Kategorie <code>features</code>) oder sperren Sie sie
+  Setzen Sie sie unter <strong>Einstellungen &gt; KI &amp; Assistent</strong>, wo auf jeden Schalter seine Mindestrolle und seine Grenzen folgen, oder sperren Sie sie
   mit einer Umgebungsvariablen (siehe <em>Feature Governance</em>).
 </p>
 <table>
@@ -529,6 +586,7 @@ const de: DocsContent = [
     <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Webhook-Aktionen im Chat</td></tr>
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Sitzungen auf dem Server und im Browser, Probeläufe und Läufe des Arbeitsbereichs</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>keine; der Schalter je Repository braucht einen Editor</td><td>Unbeaufsichtigte Reparatur</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Autonomes Bauen in einer Unterhaltung: Sitzungen und Läufe des Arbeitsbereichs ohne einzelne Freigabe</td></tr>
   </tbody>
 </table>
 <p>
@@ -541,6 +599,7 @@ const de: DocsContent = [
   <tbody>
     <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Token-Budget einer Unterhaltung (0 = kein Limit)</td></tr>
     <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Tokens je Benutzer und Tag, UTC (0 = kein Limit)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Modellaufrufe je Antwort, bevor der Assistent stoppt</td></tr>
     <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Gleichzeitige Sitzungen auf der ganzen Instanz</td></tr>
     <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minuten, nach denen eine unbenutzte Sitzung endet</td></tr>
     <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Token-Budget einer unbeaufsichtigten Reparatur</td></tr>
@@ -550,7 +609,7 @@ const de: DocsContent = [
 </table>
 <h4>Anbieter</h4>
 <ul>
-  <li>Der Modellanbieter ist ein Ziel außerhalb der Instanz. Unter <strong>Einstellungen &gt; KI &amp; Generierung</strong>
+  <li>Der Modellanbieter ist ein Ziel außerhalb der Instanz. Unter <strong>Einstellungen &gt; KI &amp; Assistent</strong>
       gibt ein Administrator jeden Anbieter einzeln frei (<em>Der Assistent darf Gespräche an diesen Anbieter senden</em>).
       Ohne freigegebenen Anbieter ist der Assistent aus.</li>
   <li>Nur ein Modell, das Werkzeuge aufrufen kann, kann den Assistenten antreiben; markieren Sie es
@@ -800,7 +859,7 @@ const de: DocsContent = [
   dem Lader der Harness und schreibt sie als nicht committete \u00C4nderung in die Arbeitskopie, wie eine Bearbeitung im
   Explorer. Eine ung\u00FCltige Karte wird mit dem Grund abgelehnt (zum Beispiel
   <em>shop.addresses: 'http://' is not an address</em>), und nichts wird geschrieben. Kommentare einer von Hand
-  geschriebenen Datei bleiben nicht erhalten. Schl\u00E4gt der Assistent vor, die Karte zu ersetzen, wird das einzeln freigegeben.
+  geschriebenen Datei bleiben nicht erhalten; das Formular warnt vor dem Speichern, und wer targets.toml im Explorer bearbeitet, beh\u00E4lt sie. Schl\u00E4gt der Assistent vor, die Karte zu ersetzen, wird das einzeln freigegeben.
 </p>
 <h4>Was eine Karte mit L\u00E4ufen macht</h4>
 <ul>
@@ -1611,7 +1670,8 @@ Recording 21
   Hosting-Tokens der Repositorys werden überall durch <code>***</code> ersetzt, wo man die Ergebnisse eines Laufs lesen kann:
 </p>
 <ul>
-  <li>Nach einem Lauf in jeder Textdatei seiner Ausgabe; <code>output.xml</code>, <code>log.html</code> und
+  <li>Nach einem Lauf, ob Subprocess oder Docker, in jeder Textdatei seiner Ausgabe und in ihren Dateinamen (ein nach
+      einem Geheimnis benanntes Bildschirmfoto wird umbenannt, der Verweis im Log folgt); <code>output.xml</code>, <code>log.html</code> und
       <code>report.html</code> werden aus der maskierten Ausgabe neu erzeugt, und die für Reports und Statistik
       gespeicherten Ergebnisse stammen daraus.</li>
   <li>In den Lauf- und Report-Ansichten, Downloads und Exporten, auch für früher gespeicherte Läufe.</li>
@@ -1622,8 +1682,16 @@ Recording 21
 </p>
 <h4>Grenzen</h4>
 <ul>
-  <li>Bildschirmfotos und andere Binärdateien werden nicht maskiert: Ein auf einer Seite sichtbares Geheimnis bleibt im Bild.</li>
-  <li>Die komprimierten Daten in einem <code>log.html</code>, das vor dieser Version gespeichert wurde, werden nicht erreicht.</li>
+  <li>Der Inhalt von Bildschirmfotos und anderen Binärdateien wird nicht maskiert: Ein auf einer Seite sichtbares
+      Geheimnis bleibt im Bild (es gibt keine Texterkennung). Halten Sie Geheimnisse vom Bildschirm fern, wenn ein Test
+      ein Bildschirmfoto macht, etwa indem Sie es vor der Eingabe eines Passworts aufnehmen. Eine Datei, deren
+      maskierter Name nicht vergeben werden kann (schon von einer anderen Datei belegt, oder unter Windows, wo
+      <code>*</code> in Namen nicht erlaubt ist), wird entfernt statt umbenannt.</li>
+  <li>Ausgabe, die vor dieser Version gespeichert wurde oder bevor eine Variable als geheim markiert war, wird beim
+      Auslesen maskiert; um sie auch gespeichert zu maskieren (einschließlich der komprimierten Daten in
+      <code>log.html</code>), ruft ein Administrator <code>POST /api/v1/audit/masking/run</code> auf.</li>
+  <li>Eine Datei, die der Docker-Container in einem Ordner hinterlassen hat, den der Server nicht beschreiben kann, wird
+      nur beim Auslesen maskiert.</li>
   <li>Erkannt wird nur der gespeicherte Wert selbst: Ein Geheimnis mit weniger als vier Zeichen, ein kodiertes (etwa
       Base64), geteiltes oder vom Test umgeformtes wird nicht maskiert, ebenso wenig ein Wert in einer Variablen, die
       nicht als geheim markiert ist.</li>
@@ -1631,7 +1699,10 @@ Recording 21
 <p>
   Der <strong>Assistent</strong> maskiert weiter, bevor etwas das Modell oder die gespeicherte Unterhaltung erreicht: jedes
   Geheimnis der Instanz (alle Umgebungen, Webhook-Signatur-Geheimnisse, Anbieter-Schlüssel, Hosting-Tokens) und
-  Zugangsdaten in URLs.
+  Zugangsdaten in URLs. Ein Lauf, Trockenlauf oder eine Sitzung, die der Assistent startet, bekommt von der Umgebung
+  des Servers nur, was nötig ist (PATH, HOME, Gebietsschema, die Insecure-TLS-Variablen), dazu die Variablen der
+  Umgebung (setzen Sie einen Proxy wie <code>HTTPS_PROXY</code> dort: der des Servers wird nicht weitergegeben);
+  ein gewöhnlicher Lauf bekommt nie RoboScopes <code>SECRET_KEY</code> oder <code>DATABASE_URL</code>.
 </p>`
       }
     ]
@@ -2426,6 +2497,16 @@ Login Works
 <p>
   In der Navigation wird der Men\u00FCpunkt nur angezeigt, wenn der angemeldete
   Benutzer die Rolle <em>Admin</em> besitzt.
+</p>
+<h4>Wie Einstellungen angezeigt werden</h4>
+<p>
+  Die Reiter <strong>Allgemein</strong> und <strong>KI &amp; Assistent</strong> gruppieren die Einstellungen nach
+  Thema: Zuerst kommt jeweils der Funktionsschalter, darunter, was von ihm abhängt (wer ihn nutzen darf, seine
+  Grenzen); die Schalter, die Code in Läufe laden, stehen zuletzt. Jede Einstellung hat einen Namen und eine kurze
+  Beschreibung; ihr technischer Schlüssel (zum Beispiel <code>features.assistant</code>) steht klein darunter, weil
+  die API und diese Dokumentation ihn verwenden. Ein Funktionsschalter nennt außerdem seine Umgebungsvariable (zum
+  Beispiel <code>ROBOSCOPE_FEATURE_ASSISTANT</code>); ein so gesetzter Schalter lässt sich hier nicht ändern.
+  Einstellungen <em>Wer … darf</em> sind Rollenauswahlen.
 </p>`
       },
       {
@@ -2850,7 +2931,7 @@ Login Works
         content: `<p>Bei einer gemeinsam genutzten oder entfernten Installation, bei der die Python-Umgebungen zentral verwaltet werden, können Sie die <strong>Paketverwaltung</strong> deaktivieren, sodass Endnutzer in der verwalteten Umgebung keine Pakete installieren, deinstallieren oder aktualisieren, keine Docker-Images bauen und kein <code>rfbrowser init</code> ausführen können.</p>
 <h4>So deaktivieren Sie die Funktion</h4>
 <ul>
-  <li><strong>Über die Oberfläche</strong> &mdash; setzen Sie unter <strong>Einstellungen &gt; Allgemein &gt; features</strong> die Option <code>features.packageManagement</code> auf <em>Nein</em>.</li>
+  <li><strong>Über die Oberfläche</strong> &mdash; schalten Sie unter <strong>Einstellungen &gt; Allgemein &gt; Paketverwaltung</strong> den Schalter <em>Paketverwaltung erlauben</em> (<code>features.packageManagement</code>) aus.</li>
   <li><strong>Über das Deployment</strong> (harte Sperre) &mdash; setzen Sie die Umgebungsvariable <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> auf dem Server. Diese hat Vorrang vor dem In-App-Schalter und zeigt ihn als 🔒 gesperrt (nicht editierbar) an. Eine Änderung der Umgebungsvariable wird beim nächsten Neustart wirksam.</li>
 </ul>
 <p>Die Auflösungsreihenfolge ist <strong>Umgebungsvariable &rarr; Datenbank-Einstellung &rarr; Standard (aktiviert)</strong>.</p>
@@ -2865,10 +2946,10 @@ Login Works
       }
     ]
   },
-  // ─── 10. KI & Generierung ──────────────────────────────────────────
+  // ─── 10. KI & Assistent ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'KI & Generierung',
+    title: 'KI & Assistent',
     icon: '🤖',
     subsections: [
       {
@@ -2886,7 +2967,7 @@ Login Works
 </ul>
 <p>
   Alle KI-Funktionen erfordern mindestens einen <strong>LLM-Anbieter</strong> unter
-  <strong>Einstellungen &gt; KI &amp; Generierung</strong>.
+  <strong>Einstellungen &gt; KI &amp; Assistent</strong>.
 </p>`
       },
       {
@@ -2894,7 +2975,7 @@ Login Works
         title: 'LLM-Anbieter konfigurieren',
         content: `
 <p>
-  Navigiere zu <strong>Einstellungen &gt; KI &amp; Generierung</strong> (Admin-Rolle erforderlich)
+  Navigiere zu <strong>Einstellungen &gt; KI &amp; Assistent</strong> (Admin-Rolle erforderlich)
   und klicke auf <strong>Anbieter hinzufügen</strong>. RoboScope unterstützt vier Anbietertypen:
 </p>
 <table>
@@ -2931,7 +3012,7 @@ Login Works
   <li><strong>Prüfen, ob es läuft</strong> &mdash; <code>ollama list</code> zeigt
       installierte Modelle. Die API sollte unter <code>http://localhost:11434</code>
       erreichbar sein.</li>
-  <li><strong>In RoboScope konfigurieren</strong> &mdash; Einstellungen &gt; KI &amp; Generierung,
+  <li><strong>In RoboScope konfigurieren</strong> &mdash; Einstellungen &gt; KI &amp; Assistent,
       Anbieter hinzufügen:
       <ul>
         <li><strong>Anbietertyp:</strong> Ollama (Lokal)</li>
@@ -2959,7 +3040,7 @@ Login Works
         content: `
 <p>
   Die Generierung aus einem einzelnen Prompt wurde <strong>entfernt</strong>: Die Dialoge <strong>Generieren</strong> und
-  <strong>Spec extrahieren</strong> des Explorers, der Validieren-Button des Spec-Editors und die Endpunkte dahinter gibt es
+  <strong>Spec extrahieren</strong> des Explorers und die Endpunkte dahinter gibt es
   nicht mehr. Tests entstehen in einer Unterhaltung mit dem <strong>Assistenten</strong>, der sich die echte Anwendung
   ansieht, jede Änderung als Diff zeigt und ohne Ihre Freigabe nichts ins Projekt schreibt (siehe
   <em>Tests im Chat bauen und reparieren</em>).

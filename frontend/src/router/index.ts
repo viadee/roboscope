@@ -66,6 +66,11 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      // The sidebar's Assistant entry: the chat is on the start page.
+      path: '/assistant',
+      redirect: '/dashboard',
+    },
+    {
       path: '/assistant/:id(\\d+)',
       name: 'assistant-conversation',
       component: () => import('@/views/AssistantConversationView.vue'),

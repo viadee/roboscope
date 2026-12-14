@@ -182,6 +182,8 @@ export interface Target {
 export interface TargetMap {
   exists: boolean
   targets: Record<string, Target>
+  /** The file has comments of its own; saving the form drops them. */
+  has_comments?: boolean
 }
 
 export async function getTargetMap(id: number): Promise<TargetMap> {

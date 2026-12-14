@@ -238,7 +238,41 @@ async function saveEdit() {
 </script>
 
 <template>
+  <!-- Run without a click by autonomous building: one compact line, never a card that waits. -->
   <div
+    v-if="action.automatic"
+    class="pending-action pending-action--automatic"
+    :class="`pending-action--${action.state}`"
+    role="group"
+    :aria-label="title"
+    data-testid="assistant-action-automatic"
+  >
+    <p class="pending-action__title">
+      {{ title }}
+      <code v-if="!named" class="pending-action__api">{{ action.action }}</code>
+    </p>
+    <p class="pending-action__state" data-testid="assistant-action-state">
+      {{ t('assistant.action.automatic') }} {{ t(`assistant.action.state.${stateKey}`) }}
+    </p>
+    <AssistantBlock v-if="operation" :key="`${action.id}-${action.state}`" :block="operation" />
+    <details v-if="action.outcome" class="pending-action__outcome">
+      <summary>{{ t('assistant.action.outcome') }}</summary>
+      <pre>{{ action.outcome }}</pre>
+    </details>
+    <!-- A plan step waiting for the steps before it can still be stopped. -->
+    <BaseButton
+      v-if="action.state === 'accepted'"
+      type="button"
+      variant="secondary"
+      size="sm"
+      :disabled="disabled"
+      @click="emit('decline')"
+    >
+      {{ t('assistant.action.decline') }}
+    </BaseButton>
+  </div>
+  <div
+    v-else
     class="pending-action"
     :class="`pending-action--${action.state}`"
     role="group"
@@ -302,7 +336,15 @@ async function saveEdit() {
         {{ t('assistant.action.openLink') }}: {{ link }}
       </a>
     </p>
-    <details v-if="action.outcome" class="pending-action__outcome">
+    <!-- Pending with a note: why autonomous building asks for this one after all. -->
+    <p
+      v-if="action.state === 'pending' && action.outcome"
+      class="pending-action__note"
+      data-testid="assistant-action-note"
+    >
+      {{ action.outcome }}
+    </p>
+    <details v-else-if="action.outcome" class="pending-action__outcome">
       <summary>{{ t('assistant.action.outcome') }}</summary>
       <pre>{{ action.outcome }}</pre>
     </details>
@@ -362,6 +404,14 @@ async function saveEdit() {
   border-radius: 8px;
   background: var(--color-bg-card, #fff);
   white-space: normal;
+}
+.pending-action--automatic {
+  padding: 6px 10px;
+  border-style: dashed;
+}
+.pending-action--automatic .pending-action__title {
+  margin-bottom: 2px;
+  font-size: 13px;
 }
 .pending-action--executed {
   border-color: var(--color-success, #2e7d32);

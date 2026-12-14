@@ -3,11 +3,13 @@
  * The assistant's prompt; with `page`, the open conversation above it, at the
  * height of the window (#103). Tiles and recent conversations are in AssistantStart.
  */
+import { renderMarkdown } from '@/utils/renderMarkdown'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAssistant } from '@/composables/useAssistant'
 import type { AssistantMessage, PendingAction } from '@/api/assistant.api'
+import AssistantAutonomous from './AssistantAutonomous.vue'
 import AssistantBlock from './AssistantBlock.vue'
 import AssistantBrowserSession from './AssistantBrowserSession.vue'
 import AssistantPendingAction from './AssistantPendingAction.vue'
@@ -31,6 +33,7 @@ const {
   approveWholePlan,
   decline,
   edit,
+  setAutonomous,
 } = useAssistant()
 const blocks = computed(() => blocksOf(current.value?.messages ?? []))
 const views = computed(() => viewsOf(current.value?.messages ?? []))
@@ -130,7 +133,14 @@ function onKeydown(e: KeyboardEvent) {
           :class="`assistant__msg--${m.role}`"
         >
           <span class="sr-only">{{ m.role === 'user' ? t('assistant.you') : t('assistant.title') }}:</span>
-          <span v-if="m.content" class="assistant__text">{{ m.content }}</span>
+          <!-- The model's text as markdown (escaped first, see renderMarkdown);
+               the user's own text stays as typed. -->
+          <div
+            v-if="m.content && m.role === 'assistant'"
+            class="assistant__text assistant__md"
+            v-html="renderMarkdown(m.content)"
+          ></div>
+          <span v-else-if="m.content" class="assistant__text">{{ m.content }}</span>
           <template v-for="c in m.tool_calls ?? []" :key="c.id">
             <span class="assistant__tool">{{ t('assistant.usedTool', { name: c.name }) }}</span>
             <AssistantPendingAction
@@ -194,6 +204,12 @@ function onKeydown(e: KeyboardEvent) {
       {{ error || t('assistant.failed') }}
     </p>
 
+    <AssistantAutonomous
+      v-if="page && current"
+      :on="!!current.autonomous"
+      :available="!!current.autonomous_available"
+      :toggle="setAutonomous"
+    />
     <p v-if="provider" class="text-muted text-sm" data-testid="assistant-provider">
       {{ t('assistant.providerInUse', { name: provider.name, model: provider.model_name }) }}
     </p>
@@ -251,6 +267,64 @@ function onKeydown(e: KeyboardEvent) {
 .assistant__text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.assistant__md {
+  white-space: normal;
+}
+.assistant__md :deep(p) {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+}
+.assistant__md :deep(> :last-child) {
+  margin-bottom: 0;
+}
+.assistant__md :deep(h1),
+.assistant__md :deep(h2),
+.assistant__md :deep(h3),
+.assistant__md :deep(h4) {
+  margin: 12px 0 6px;
+  font-size: 1em;
+  font-weight: 600;
+}
+.assistant__md :deep(> :first-child) {
+  margin-top: 0;
+}
+.assistant__md :deep(ul),
+.assistant__md :deep(ol) {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+.assistant__md :deep(code) {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.92em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-text, #1a2d50) 8%, transparent);
+}
+.assistant__md :deep(pre) {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  overflow-x: auto;
+  background: color-mix(in srgb, var(--color-text, #1a2d50) 8%, transparent);
+}
+.assistant__md :deep(pre code) {
+  padding: 0;
+  background: none;
+  white-space: pre;
+}
+.assistant__md :deep(table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0 0 8px;
+  border-collapse: collapse;
+}
+.assistant__md :deep(th),
+.assistant__md :deep(td) {
+  padding: 4px 10px;
+  border: 1px solid var(--color-border, #d9dee7);
+  text-align: left;
 }
 .assistant__msg--user {
   align-self: flex-end;

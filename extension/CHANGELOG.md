@@ -1,6 +1,11 @@
 # Change Log
 RobotFramework Recorder
 
+## [0.9.1]
+- RoboScope browser sessions: a command stream that breaks (the server restarts, the network
+  goes away) is opened again with the attachment for up to a minute, so the session goes on;
+  the tab is unmarked only when it cannot reconnect or the server has ended the session
+
 ## [0.9.0]
 - RoboScope browser sessions: the side panel lists the assistant's sessions that wait for a
   tab, attaches the active tab on a click when it shows an address of the target, and

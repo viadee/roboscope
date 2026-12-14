@@ -1,6 +1,7 @@
 """The tool-calling loop through the chat's HTTP API, with the stand-in as the model."""
 
-from src.assistant import loop
+from src.assistant import budget, loop
+from src.settings.models import AppSetting
 from tests.assistant.conftest import call, new_conversation, say
 from tests.conftest import auth_header
 
@@ -145,17 +146,19 @@ def test_a_failing_or_unknown_tool_is_reported_back_to_the_model(
 
 
 def test_a_turn_stops_after_a_fixed_number_of_model_calls(client, admin_user, standin, echo_tool):
-    standin.replies = [[call(f"c{i}", "again")] for i in range(loop.MAX_MODEL_CALLS + 1)]
+    standin.replies = [
+        [call(f"c{i}", "again")] for i in range(budget.DEFAULTS[budget.STEPS_KEY] + 1)
+    ]
     cid = new_conversation(client, admin_user)
 
     events = say(client, admin_user, cid, "Loop forever")
 
-    assert len(standin.calls) == loop.MAX_MODEL_CALLS
+    assert len(standin.calls) == budget.DEFAULTS[budget.STEPS_KEY]
     assert events[-1][0] == "error"
     assert "steps" in events[-1][1]["detail"]
     # Everything done so far is stored, every call with its result.
     stored = _stored(client, admin_user, cid)
-    assert [r for r, *_ in stored].count("tool") == loop.MAX_MODEL_CALLS
+    assert [r for r, *_ in stored].count("tool") == budget.DEFAULTS[budget.STEPS_KEY]
 
 
 def test_the_user_can_stop_a_running_answer(client, admin_user, standin, echo_tool):
@@ -277,3 +280,17 @@ def test_a_provider_that_cannot_call_tools_is_marked_and_refused(client, admin_u
     assert r.status_code == 400
     assert "cannot call tools" in r.json()["detail"]
     assert _stored(client, admin_user, cid) == []
+
+
+def test_the_number_of_model_calls_per_answer_is_a_setting(
+    client, admin_user, standin, echo_tool, db_session
+):
+    db_session.add(AppSetting(key=budget.STEPS_KEY, value="2", value_type="int", category="test"))
+    db_session.flush()
+    standin.replies = [[call(f"c{i}", "again")] for i in range(3)]
+    cid = new_conversation(client, admin_user)
+
+    events = say(client, admin_user, cid, "Loop forever")
+
+    assert len(standin.calls) == 2
+    assert "more than 2 steps" in events[-1][1]["detail"]

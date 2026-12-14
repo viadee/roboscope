@@ -471,7 +471,7 @@ async def lifespan(app: FastAPI):
     try:
         from src.assistant.sessions import stop_all
 
-        stop_all()  # no assistant session outlives the application
+        stop_all()  # no server session outlives the application; browser ones are restored
     except Exception:  # noqa: BLE001
         logger.exception("Failed to end assistant sessions")
 

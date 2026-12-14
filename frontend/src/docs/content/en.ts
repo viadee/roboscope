@@ -240,8 +240,13 @@ const en: DocsContent = [
   <li>A tile only <em>fills</em> the prompt; you adjust the wish and send it yourself.</li>
   <li>Recent conversations can be opened, renamed and deleted. An unattended repair appears
       here marked <strong>Unattended</strong>.</li>
-  <li>Without an opted-in provider the start page is the plain dashboard; an administrator sees
-      a hint with a link to the provider settings.</li>
+  <li>While the Assistant is not ready, the start page shows a card <strong>Set up the assistant</strong> above
+      the dashboard. An administrator sees the three steps (switch it on, add an AI provider, allow a provider
+      that can call tools for the assistant), which are done, and a button per step that opens the exact
+      setting. Everyone else reads that an administrator has to switch it on. <em>Don't show again</em> hides
+      the card for you in this browser.</li>
+  <li>Once the Assistant is ready, the sidebar has an <strong>Assistant</strong> entry that leads to the prompt
+      from anywhere.</li>
 </ul>
 <h4>Conversation page</h4>
 <ul>
@@ -413,7 +418,9 @@ const en: DocsContent = [
   <li>The test that is written is ordinary Robot Framework and runs on the server later. Behaviour in
       the extension can differ from the Browser library in edge cases, so confirm the test with a run
       before you accept it.</li>
-  <li>A waiting or idle session ends after the idle time; a server restart ends every browser session.</li>
+  <li>A waiting or idle session ends after the idle time. A browser session goes on after a server restart or a
+      network break: the extension reconnects by itself for a minute; a step that was running at that moment does
+      not finish. If it does not reconnect, the session ends.</li>
 </ul>`
       },
       {
@@ -510,6 +517,54 @@ const en: DocsContent = [
 </p>`
       },
       {
+        id: 'assistant-autonomous-building',
+        title: 'Autonomous Building',
+        content: `
+<p>
+  Building a test takes many approvals: the session, every run of the changed test. With
+  <strong>autonomous building</strong> switched on for one conversation, the assistant builds the test
+  on its own and asks you once, on the diff.
+</p>
+<h4>What runs without asking</h4>
+<ul>
+  <li>Starting and ending a session on a target of the repository's target map, its steps and observations.</li>
+  <li>Writing files of the workspace, dry runs, showing the diff.</li>
+  <li>Runs of the workspace, after the change check of the unattended repair: no added import, no keyword
+      that evaluates expressions or runs code, files or processes, no keyword chosen at run time, no inline
+      Python. A change that fails the check is not run: its run waits for your approval, and the card says why.
+      In a session, a step with such a keyword is refused.</li>
+  <li>A plan whose steps all belong to this list.</li>
+</ul>
+<p>
+  Every other check still holds: the target map, masking of secrets, the allowed file types, the budgets,
+  the steps per answer, the session limit and the roles. Such an action shows in the conversation as
+  <em>Done automatically</em> and is in the Audit Log as approved by you, automatically.
+</p>
+<h4>What still asks, always</h4>
+<ul>
+  <li>Accepting the workspace into the project and publishing it as a pull request.</li>
+  <li>Everything irreversible, and every other action: settings, webhooks, repositories, environments,
+      package installs, runs of the repository itself.</li>
+</ul>
+<p>
+  So the result is a finished test whose last run passed, in the workspace; you read the diff and approve it once.
+</p>
+<h4>Switching it on and off</h4>
+<ul>
+  <li>An administrator switches on the flag <code>assistantAutonomousBuilding</code> (test building must be on
+      too). The role needed is set by <code>features.assistantAutonomousBuilding.role</code> (default
+      <strong>Editor</strong>).</li>
+  <li>In a conversation, tick <strong>Build autonomously</strong> above the prompt. Every new conversation
+      starts with it off; the assistant itself can never switch it.</li>
+  <li>While it is on, a notice stays above the prompt with <strong>Switch off</strong>: from the next action on
+      it asks again. <strong>Stop</strong> ends the answer as always.</li>
+</ul>
+<p>
+  <strong>Limit:</strong> the change check is static (see <em>Unattended Repair</em>); the whole-run guard and
+  your reading of the diff before you accept it are the remaining safeguards.
+</p>`
+      },
+      {
         id: 'assistant-webhooks',
         title: 'Webhook Actions in the Chat',
         content: `
@@ -532,7 +587,7 @@ const en: DocsContent = [
         content: `
 <p>
   Every part of the Assistant is behind a feature flag that is <strong>off</strong> after installation
-  or upgrade. Set them under <strong>Settings &gt; General</strong> (category <code>features</code>) or
+  or upgrade. Set them under <strong>Settings &gt; AI &amp; Assistant</strong>, where each switch is followed by its role floor and limits, or
   lock them with an environment variable (see <em>Feature Governance</em>).
 </p>
 <table>
@@ -542,6 +597,7 @@ const en: DocsContent = [
     <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Webhook actions in the chat</td></tr>
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Sessions on the server and in the browser, dry runs and runs of the workspace</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>none; the per-repository switch needs an editor</td><td>Unattended repair</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Autonomous building in a conversation: sessions and runs of the workspace without an approval each</td></tr>
   </tbody>
 </table>
 <p>
@@ -554,6 +610,7 @@ const en: DocsContent = [
   <tbody>
     <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Token budget of one conversation (0 = no limit)</td></tr>
     <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Tokens per user and day, UTC (0 = no limit)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Model calls per answer before the assistant stops</td></tr>
     <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Sessions at the same time on the whole instance</td></tr>
     <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minutes after which an unused session ends</td></tr>
     <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Token budget of one unattended repair</td></tr>
@@ -563,7 +620,7 @@ const en: DocsContent = [
 </table>
 <h4>Providers</h4>
 <ul>
-  <li>The model provider is an outbound destination. Under <strong>Settings &gt; AI &amp; Generation</strong>
+  <li>The model provider is an outbound destination. Under <strong>Settings &gt; AI &amp; Assistant</strong>
       an administrator opts each provider in (<em>The assistant may send conversations to this provider</em>).
       Without an opted-in provider the Assistant is off.</li>
   <li>Only a model that can call tools can drive the Assistant; mark it (<em>Model can call tools</em>).
@@ -865,7 +922,7 @@ const en: DocsContent = [
   the harness's own loader and writes it into the working copy as an uncommitted change, like an edit in
   the Explorer. An invalid map is refused with the reason (for example
   <em>shop.addresses: 'http://' is not an address</em>) and nothing is written. Comments in a hand-written
-  file are not kept. When the assistant proposes to replace the map, that is approved on its own.
+  file are not kept; the form warns before it saves such a file, and editing targets.toml in the Explorer keeps them. When the assistant proposes to replace the map, that is approved on its own.
 </p>
 <h4>What a map does to runs</h4>
 <ul>
@@ -1644,9 +1701,10 @@ Recording 21
   repositories' hosting tokens are replaced by <code>***</code> wherever a run's results can be read:
 </p>
 <ul>
-  <li>After a run, in every text file of its output; <code>output.xml</code>, <code>log.html</code> and
-      <code>report.html</code> are produced again from the masked output, and the results stored for
-      reports and statistics come from it.</li>
+  <li>After a run, subprocess or Docker, in every text file of its output and in its file names (a
+      screenshot named after a secret is renamed, and the log's reference to it follows);
+      <code>output.xml</code>, <code>log.html</code> and <code>report.html</code> are produced again
+      from the masked output, and the results stored for reports and statistics come from it.</li>
   <li>In the run and report views, downloads and exports, also for runs stored earlier.</li>
   <li>In the <strong>live output</strong> of a running test, before it reaches a browser.</li>
 </ul>
@@ -1655,8 +1713,15 @@ Recording 21
 </p>
 <h4>Limits</h4>
 <ul>
-  <li>Screenshots and other binary files are not masked: a secret visible on a page stays in the image.</li>
-  <li>The compressed data inside a <code>log.html</code> stored before this version is not reached.</li>
+  <li>The content of screenshots and other binary files is not masked: a secret visible on a page
+      stays in the image (no text recognition is done). Keep secrets off the screen when a test takes
+      a screenshot, for example by taking it before a password is typed. A file whose masked name
+      cannot be given (taken by another file, or on Windows, where <code>*</code> is not allowed in
+      names) is removed instead of renamed.</li>
+  <li>Output stored before this version, or before a variable was marked secret, is masked on the way
+      out; to mask it at rest (including the compressed data inside <code>log.html</code>), an
+      administrator calls <code>POST /api/v1/audit/masking/run</code>.</li>
+  <li>A file the Docker container left in a folder the server cannot write is masked only on the way out.</li>
   <li>Only the stored value itself is recognised: a secret shorter than four characters, encoded
       (for example Base64), split or transformed by the test is not masked, nor is a value in a
       variable that is not marked secret.</li>
@@ -1664,7 +1729,11 @@ Recording 21
 <p>
   The <strong>Assistant</strong> masks more widely before anything reaches the model or the stored
   conversation: every secret of the instance (all environments, webhook signing secrets, provider keys,
-  hosting tokens) and credentials inside URLs.
+  hosting tokens) and credentials inside URLs. A run, dry run or session the Assistant starts gets only
+  what it needs of the server's environment (PATH, HOME, locale, the insecure-TLS variables) and the
+  environment's variables (set a proxy such as <code>HTTPS_PROXY</code> there: the server's is not
+  passed on); an ordinary run never gets RoboScope's <code>SECRET_KEY</code> or
+  <code>DATABASE_URL</code>.
 </p>`
       }
     ]
@@ -2521,6 +2590,15 @@ Login Works
   Non-admin users will not see the Settings entry in the sidebar navigation.
   Attempting to access the settings URL directly with insufficient permissions
   results in a redirect to the Dashboard.
+</p>
+<h4>How settings are shown</h4>
+<p>
+  The <strong>General</strong> and <strong>AI &amp; Assistant</strong> tabs group the settings by topic: each
+  feature switch comes first, followed by what depends on it (who may use it, its limits); the switches that
+  load code into runs are last. Every setting has a name and a short description; its technical key (for example
+  <code>features.assistant</code>) stands small underneath, because the API and this documentation use it. A
+  feature switch also names its environment variable (for example <code>ROBOSCOPE_FEATURE_ASSISTANT</code>); a
+  switch set that way cannot be changed here. <em>Who may …</em> settings are role pickers.
 </p>`
       },
       {
@@ -2942,7 +3020,7 @@ Login Works
 </p>
 <h4>How to disable it</h4>
 <ul>
-  <li><strong>From the UI</strong> &mdash; under <strong>Settings &gt; General &gt; features</strong>, set <code>features.packageManagement</code> to <em>No</em>.</li>
+  <li><strong>From the UI</strong> &mdash; under <strong>Settings &gt; General &gt; Package management</strong>, switch off <em>Allow package management</em> (<code>features.packageManagement</code>).</li>
   <li><strong>From the deployment</strong> (hard lock) &mdash; set the environment variable <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> on the server. This wins over the in-app toggle and shows it as 🔒 locked (non-editable). Changing an environment variable takes effect on the next restart.</li>
 </ul>
 <p>
@@ -2964,10 +3042,10 @@ Login Works
     ]
   },
 
-  // ─── 10. AI & Generation ──────────────────────────────────────────
+  // ─── 10. AI & Assistant ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'AI & Generation',
+    title: 'AI & Assistant',
     icon: '🤖',
     subsections: [
       {
@@ -2985,7 +3063,7 @@ Login Works
 </ul>
 <p>
   All AI features require at least one <strong>LLM provider</strong> to be configured in
-  <strong>Settings &gt; AI &amp; Generation</strong>.
+  <strong>Settings &gt; AI &amp; Assistant</strong>.
 </p>`
       },
       {
@@ -2993,7 +3071,7 @@ Login Works
         title: 'Configuring LLM Providers',
         content: `
 <p>
-  Navigate to <strong>Settings &gt; AI &amp; Generation</strong> (Admin role required)
+  Navigate to <strong>Settings &gt; AI &amp; Assistant</strong> (Admin role required)
   and click <strong>Add Provider</strong>. RoboScope supports four provider types:
 </p>
 <table>
@@ -3053,7 +3131,7 @@ Login Works
   <li><strong>Verify it&rsquo;s running</strong> &mdash; Run <code>ollama list</code> to see
       your installed models. The Ollama API should be accessible at
       <code>http://localhost:11434</code>.</li>
-  <li><strong>Add provider in RoboScope</strong> &mdash; Go to Settings &gt; AI &amp; Generation,
+  <li><strong>Add provider in RoboScope</strong> &mdash; Go to Settings &gt; AI &amp; Assistant,
       click Add Provider:
       <ul>
         <li><strong>Provider Type:</strong> Ollama (Local)</li>
@@ -3085,7 +3163,7 @@ Login Works
         content: `
 <p>
   The single-prompt generation has been <strong>removed</strong>: the <strong>Generate</strong> and
-  <strong>Extract Spec</strong> dialogs of the Explorer, the Validate button of the spec editor and the
+  <strong>Extract Spec</strong> dialogs of the Explorer and the
   endpoints behind them no longer exist. Tests are built in a conversation with the
   <strong>Assistant</strong>, which looks at the real application, shows each change as a diff and writes
   nothing into the project without your approval (see <em>Building and Repairing Tests in the Chat</em>).

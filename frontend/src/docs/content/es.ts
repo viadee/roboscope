@@ -251,8 +251,13 @@ const es: DocsContent = [
   <li>Un mosaico solo <em>rellena</em> la entrada; usted ajusta el deseo y lo envía.</li>
   <li>Las conversaciones recientes se pueden abrir, renombrar y eliminar. Una reparación desatendida aparece ahí marcada
       como <strong>Desatendida</strong>.</li>
-  <li>Sin proveedor autorizado, la página de inicio es el panel de siempre; un administrador ve un aviso con un enlace a
-      los ajustes de proveedores.</li>
+  <li>Mientras el Asistente no está listo, la página de inicio muestra sobre el panel la tarjeta
+      <strong>Configurar el asistente</strong>. Un administrador ve los tres pasos (activarlo, añadir un proveedor de IA,
+      autorizar para el asistente un proveedor que pueda llamar herramientas), cuáles están hechos y, por paso, un botón
+      que abre exactamente ese ajuste. Los demás leen que un administrador debe activarlo. <em>No volver a mostrar</em>
+      oculta la tarjeta para usted en este navegador.</li>
+  <li>Cuando el Asistente está listo, la entrada <strong>Asistente</strong> de la barra lateral lleva a la entrada de
+      texto desde cualquier lugar.</li>
 </ul>
 <h4>Página de conversación</h4>
 <ul>
@@ -415,8 +420,9 @@ const es: DocsContent = [
       el secreto en la pestaña.</li>
   <li>La prueba escrita es Robot Framework normal y se ejecuta después en el servidor. El comportamiento en la extensión puede
       diferir de la Browser library en casos límite; confirme la prueba con una ejecución antes de aceptarla.</li>
-  <li>Una sesión en espera o inactiva termina tras el tiempo de inactividad; un reinicio del servidor termina todas las sesiones
-      de navegador.</li>
+  <li>Una sesión en espera o inactiva termina tras el tiempo de inactividad. Una sesión de navegador continúa tras un reinicio
+      del servidor o un corte de red: la extensión se reconecta sola durante un minuto; un paso que se ejecutaba en ese momento
+      no termina. Si no se reconecta, la sesión termina.</li>
 </ul>`
       },
       {
@@ -507,6 +513,57 @@ const es: DocsContent = [
 </p>`
       },
       {
+        id: 'assistant-autonomous-building',
+        title: 'Construcción autónoma',
+        content: `
+<p>
+  Construir una prueba pide muchas aprobaciones: la sesión, cada ejecución de la prueba cambiada. Con la
+  <strong>construcción autónoma</strong> activada para una conversación, el asistente construye la prueba solo
+  y te pregunta una vez, sobre el diff.
+</p>
+<h4>Lo que se ejecuta sin preguntar</h4>
+<ul>
+  <li>Iniciar y terminar una sesión contra un objetivo del mapa de objetivos del repositorio, sus pasos y observaciones.</li>
+  <li>Escribir archivos del espacio de trabajo, ejecuciones en seco, mostrar el diff.</li>
+  <li>Ejecuciones del espacio de trabajo, tras la comprobación de cambios de la reparación desatendida: ningún
+      import añadido, ninguna palabra clave que evalúe expresiones o ejecute código, archivos o procesos,
+      ninguna palabra clave elegida en tiempo de ejecución, nada de Python en línea. Un cambio que no pasa la
+      comprobación no se ejecuta: su ejecución espera tu aprobación y la tarjeta dice por qué. En una sesión,
+      un paso con una palabra clave así se rechaza.</li>
+  <li>Un plan cuyos pasos pertenecen todos a esta lista.</li>
+</ul>
+<p>
+  Todas las demás comprobaciones siguen: el mapa de objetivos, el enmascarado de secretos, los tipos de archivo
+  permitidos, los presupuestos, los pasos por respuesta, el límite de sesiones y los roles. Una acción así
+  aparece en la conversación como <em>Hecho automáticamente</em> y en el registro de auditoría como aprobada por
+  ti, automáticamente.
+</p>
+<h4>Lo que siempre pregunta</h4>
+<ul>
+  <li>Aceptar el espacio de trabajo en el proyecto y publicarlo como pull request.</li>
+  <li>Todo lo irreversible y cualquier otra acción: ajustes, webhooks, repositorios, entornos, instalaciones de
+      paquetes, ejecuciones del propio repositorio.</li>
+</ul>
+<p>
+  El resultado es, por tanto, una prueba terminada cuya última ejecución pasó, en el espacio de trabajo; lees el
+  diff y lo apruebas una vez.
+</p>
+<h4>Activar y desactivar</h4>
+<ul>
+  <li>Un administrador activa el flag <code>assistantAutonomousBuilding</code> (la construcción de pruebas también
+      debe estar activa). El rol necesario lo fija <code>features.assistantAutonomousBuilding.role</code>
+      (<strong>Editor</strong> por defecto).</li>
+  <li>En una conversación, marca <strong>Construir de forma autónoma</strong> encima de la entrada. Cada
+      conversación nueva empieza desactivada; el asistente nunca puede activarla por sí mismo.</li>
+  <li>Mientras está activa, un aviso permanece encima de la entrada con <strong>Desactivar</strong>: desde la
+      siguiente acción vuelve a preguntar. <strong>Detener</strong> termina la respuesta como siempre.</li>
+</ul>
+<p>
+  <strong>Límite:</strong> la comprobación de cambios es estática (ver <em>Reparación desatendida</em>); el guardián
+  de toda la ejecución y tu lectura del diff antes de aceptarlo siguen siendo las protecciones.
+</p>`
+      },
+      {
         id: 'assistant-webhooks',
         title: 'Acciones de webhook en el chat',
         content: `
@@ -529,7 +586,7 @@ const es: DocsContent = [
         content: `
 <p>
   Cada parte del Asistente está detrás de un feature flag <strong>desactivado</strong> tras la instalación o la actualización.
-  Configúrelos en <strong>Ajustes &gt; General</strong> (categoría <code>features</code>) o bloquéelos con una variable de entorno
+  Configúrelos en <strong>Ajustes &gt; IA y Asistente</strong>, donde a cada interruptor le siguen su rol mínimo y sus límites, o bloquéelos con una variable de entorno
   (vea <em>Gobernanza de funciones</em>).
 </p>
 <table>
@@ -539,6 +596,7 @@ const es: DocsContent = [
     <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Las acciones de webhook en el chat</td></tr>
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Las sesiones en el servidor y en el navegador, ejecuciones en seco y ejecuciones del espacio de trabajo</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>ninguno; el interruptor por repositorio necesita un editor</td><td>La reparación desatendida</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Construcción autónoma en una conversación: sesiones y ejecuciones del espacio de trabajo sin aprobación individual</td></tr>
   </tbody>
 </table>
 <p>
@@ -551,6 +609,7 @@ const es: DocsContent = [
   <tbody>
     <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Presupuesto de tokens de una conversación (0 = sin límite)</td></tr>
     <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Tokens por usuario y día, UTC (0 = sin límite)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Llamadas al modelo por respuesta antes de que el asistente se detenga</td></tr>
     <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Sesiones simultáneas en toda la instancia</td></tr>
     <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minutos tras los que termina una sesión sin uso</td></tr>
     <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Presupuesto de tokens de una reparación desatendida</td></tr>
@@ -560,7 +619,7 @@ const es: DocsContent = [
 </table>
 <h4>Proveedores</h4>
 <ul>
-  <li>El proveedor de modelos es un destino saliente. En <strong>Ajustes &gt; IA y Generación</strong> un administrador autoriza cada
+  <li>El proveedor de modelos es un destino saliente. En <strong>Ajustes &gt; IA y Asistente</strong> un administrador autoriza cada
       proveedor (<em>El asistente puede enviar conversaciones a este proveedor</em>). Sin proveedor autorizado, el Asistente está
       desactivado.</li>
   <li>Solo un modelo que pueda llamar a herramientas puede dirigir el Asistente; márquelo (<em>El modelo puede llamar a
@@ -819,7 +878,7 @@ const es: DocsContent = [
   <strong>Guardar</strong> (rol Editor en el repositorio; los demás pueden leer el formulario) valida todo el mapa con el cargador
   del harness y lo escribe en la copia de trabajo como cambio sin commit, igual que una edición en el Explorador. Un mapa no
   válido se rechaza con el motivo (por ejemplo <em>shop.addresses: 'http://' is not an address</em>) y no se escribe nada. Los
-  comentarios de un archivo escrito a mano no se conservan. Cuando el asistente propone reemplazar el mapa, se aprueba por separado.
+  comentarios de un archivo escrito a mano no se conservan; el formulario avisa antes de guardar, y editar targets.toml en el Explorador los conserva. Cuando el asistente propone reemplazar el mapa, se aprueba por separado.
 </p>
 <h4>Lo que un mapa cambia en las ejecuciones</h4>
 <ul>
@@ -1642,7 +1701,9 @@ Recording 21
   ejecución:
 </p>
 <ul>
-  <li>Tras una ejecución, en cada archivo de texto de su salida; <code>output.xml</code>, <code>log.html</code> y
+  <li>Tras una ejecución, subprocess o Docker, en cada archivo de texto de su salida y en sus nombres de archivo (una
+      captura de pantalla con el nombre de un secreto se renombra, y la referencia del log la sigue);
+      <code>output.xml</code>, <code>log.html</code> y
       <code>report.html</code> se generan de nuevo a partir de la salida enmascarada, y los resultados guardados para informes y
       estadísticas proceden de ella.</li>
   <li>En las vistas de ejecución e informe, descargas y exportaciones, también para ejecuciones guardadas antes.</li>
@@ -1653,15 +1714,24 @@ Recording 21
 </p>
 <h4>Límites</h4>
 <ul>
-  <li>Las capturas de pantalla y otros archivos binarios no se enmascaran: un secreto visible en una página queda en la imagen.</li>
-  <li>Los datos comprimidos dentro de un <code>log.html</code> guardado antes de esta versión no se alcanzan.</li>
+  <li>El contenido de las capturas de pantalla y otros archivos binarios no se enmascara: un secreto visible en una página
+      queda en la imagen (no se hace reconocimiento de texto). Mantenga los secretos fuera de la pantalla cuando una prueba
+      toma una captura, por ejemplo tomándola antes de escribir una contraseña. Un archivo cuyo nombre enmascarado
+      no se puede dar (ya lo tiene otro archivo, o en Windows, donde <code>*</code> no se permite en los nombres) se
+      elimina en lugar de renombrarse.</li>
+  <li>La salida guardada antes de esta versión, o antes de que una variable se marcara como secreta, se enmascara al leerla;
+      para enmascararla también en disco (incluidos los datos comprimidos de <code>log.html</code>), un administrador llama a
+      <code>POST /api/v1/audit/masking/run</code>.</li>
+  <li>Un archivo que el contenedor Docker dejó en una carpeta donde el servidor no puede escribir solo se enmascara al leerlo.</li>
   <li>Solo se reconoce el valor guardado tal cual: un secreto de menos de cuatro caracteres, codificado (por ejemplo en Base64),
       partido o transformado por la prueba no se enmascara, ni un valor en una variable que no esté marcada como secreta.</li>
 </ul>
 <p>
   El <strong>Asistente</strong> enmascara más ampliamente antes de que algo llegue al modelo o a la conversación guardada: cada
   secreto de la instancia (todos los entornos, secretos de firma de webhooks, claves de proveedores, tokens de alojamiento) y las
-  credenciales dentro de URLs.
+  credenciales dentro de URLs. Una ejecución, ejecución en seco o sesión que inicia el Asistente recibe del entorno del
+  servidor solo lo que necesita (PATH, HOME, configuración regional, las variables insecure-TLS) y las variables del
+  entorno (defina allí un proxy como <code>HTTPS_PROXY</code>: el del servidor no se transmite); una ejecución ordinaria nunca recibe el <code>SECRET_KEY</code> ni el <code>DATABASE_URL</code> de RoboScope.
 </p>`
       }
     ]
@@ -2485,6 +2555,15 @@ Login Works
   Los usuarios sin rol de administrador no ver\u00E1n la entrada de Ajustes en la
   navegaci\u00F3n de la barra lateral. Intentar acceder a la URL de ajustes directamente
   con permisos insuficientes resulta en una redirecci\u00F3n al Panel de control.
+</p>
+<h4>Cómo se muestran los ajustes</h4>
+<p>
+  Las pestañas <strong>General</strong> e <strong>IA y Asistente</strong> agrupan los ajustes por tema: primero va cada
+  interruptor de función y debajo lo que depende de él (quién puede usarlo, sus límites); los interruptores que cargan
+  código en las ejecuciones van al final. Cada ajuste tiene un nombre y una breve descripción; su clave técnica (por
+  ejemplo <code>features.assistant</code>) aparece en pequeño debajo, porque la API y esta documentación la usan. Un
+  interruptor de función nombra además su variable de entorno (por ejemplo <code>ROBOSCOPE_FEATURE_ASSISTANT</code>);
+  un interruptor fijado así no se puede cambiar aquí. Los ajustes <em>Quién puede …</em> son selectores de rol.
 </p>`
       },
       {
@@ -2914,7 +2993,7 @@ Login Works
 <p>En una instalación compartida o remota donde los entornos de Python se administran de forma centralizada, puede desactivar la <strong>gestión de paquetes</strong> para que los usuarios finales no puedan instalar, desinstalar ni actualizar paquetes, crear imágenes de Docker ni ejecutar <code>rfbrowser init</code> sobre el entorno gestionado.</p>
 <h4>Cómo desactivarla</h4>
 <ul>
-  <li><strong>Desde la interfaz</strong> &mdash; en <strong>Ajustes &gt; General &gt; features</strong>, establezca <code>features.packageManagement</code> en <em>No</em>.</li>
+  <li><strong>Desde la interfaz</strong> &mdash; en <strong>Ajustes &gt; General &gt; Gestión de paquetes</strong>, desactive <em>Permitir la gestión de paquetes</em> (<code>features.packageManagement</code>).</li>
   <li><strong>Desde el despliegue</strong> (bloqueo permanente) &mdash; establezca la variable de entorno <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> en el servidor. Esta tiene prioridad sobre el conmutador de la aplicación y la muestra como 🔒 bloqueada (no editable). Cambiar una variable de entorno surte efecto en el siguiente reinicio.</li>
 </ul>
 <p>El orden de prioridad de resolución es <strong>variable de entorno &rarr; ajuste de la base de datos &rarr; valor predeterminado (habilitado)</strong>.</p>
@@ -2930,10 +3009,10 @@ Login Works
     ]
   },
 
-  // ─── 10. IA y Generaci\u00F3n ──────────────────────────────────────────
+  // ─── 10. IA y Asistente ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'IA y Generaci\u00F3n',
+    title: 'IA y Asistente',
     icon: '\u{1F916}',
     subsections: [
       {
@@ -2951,7 +3030,7 @@ Login Works
 </ul>
 <p>
   Todas las funciones de IA requieren al menos un <strong>proveedor LLM</strong>
-  configurado en <strong>Ajustes &gt; IA y Generaci\u00F3n</strong>.
+  configurado en <strong>Ajustes &gt; IA y Asistente</strong>.
 </p>`
       },
       {
@@ -2959,7 +3038,7 @@ Login Works
         title: 'Configurar proveedores LLM',
         content: `
 <p>
-  Navega a <strong>Ajustes &gt; IA y Generaci\u00F3n</strong> (rol Admin requerido)
+  Navega a <strong>Ajustes &gt; IA y Asistente</strong> (rol Admin requerido)
   y haz clic en <strong>A\u00F1adir proveedor</strong>. Se soportan cuatro tipos:
 </p>
 <table>
@@ -2990,7 +3069,7 @@ Login Works
       <code>dolphin-mistral</code>, <code>codellama</code>.</li>
   <li><strong>Verificar que funciona</strong> &mdash; <code>ollama list</code> muestra
       los modelos instalados.</li>
-  <li><strong>Configurar en RoboScope</strong> &mdash; Ajustes &gt; IA y Generaci\u00F3n,
+  <li><strong>Configurar en RoboScope</strong> &mdash; Ajustes &gt; IA y Asistente,
       A\u00F1adir proveedor:
       <ul>
         <li><strong>Tipo:</strong> Ollama (Local)</li>
@@ -3016,7 +3095,7 @@ Login Works
         content: `
 <p>
   La generaci\u00F3n con un \u00FAnico prompt se ha <strong>eliminado</strong>: los di\u00E1logos <strong>Generar</strong> y <strong>Extraer
-  spec</strong> del Explorador, el bot\u00F3n Validar del editor de specs y los endpoints correspondientes ya no existen. Las pruebas se
+  spec</strong> del Explorador y los endpoints correspondientes ya no existen. Las pruebas se
   construyen en una conversaci\u00F3n con el <strong>Asistente</strong>, que mira la aplicaci\u00F3n real, muestra cada cambio como diff y no
   escribe nada en el proyecto sin su aprobaci\u00F3n (vea <em>Construir y reparar pruebas en el chat</em>).
 </p>

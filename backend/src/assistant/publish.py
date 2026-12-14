@@ -249,14 +249,27 @@ def publish(
         raise ValueError("The workspace changed while it was published. Nothing was pushed.")
 
     branch = remote_branch(conversation_id, meta["base"])
+    env = _push_env(h, tok, target.url)
     try:
-        with work.git.custom_environment(**_push_env(h, tok, target.url)):
+        with work.git.custom_environment(**env):
             work.git.push(target.name, f"HEAD:refs/heads/{branch}")
     except GitCommandError as e:
+        why = (e.stderr or str(e)).strip()
+        # A refused token reads, in git's words, as if none were sent (git asks for a
+        # user name after the 401, and may not prompt): say what happened.
+        refused = "GIT_CONFIG_KEY_0" in env and any(
+            s in why for s in ("could not read Username", "Authentication failed", "error: 403")
+        )
         raise ValueError(
-            f"Pushing the branch {branch} failed: {mask((e.stderr or str(e)).strip()[:1000])} "
-            "Nothing was pushed; the commit stays in the workspace with its message, and "
-            "publishing again retries the push."
+            f"Pushing the branch {branch} failed: "
+            + (
+                "The host refused the hosting token: it is wrong, expired, or may not push "
+                "to this repository; set it again in the repository's settings. "
+                if refused
+                else ""
+            )
+            + f"{mask(why[:1000])} Nothing was pushed; the commit stays in the workspace with "
+            "its message, and publishing again retries the push."
         ) from None
 
     shared = workspace._git(repo.local_path)

@@ -187,6 +187,17 @@ def diff(home: Path) -> str:
     return "\n".join(out)
 
 
+def changed(home: Path) -> list[str]:
+    """The paths the workspace changes against its base, as git names them (the
+    diff's headers quote unusual names and leave out binary files' lines)."""
+    if _meta(home)["kind"] != "git":
+        return _changed(home)
+    work = Repo(home / "work")
+    work.git.add("-A")
+    out = work.git.diff("--cached", "--name-only", "-z", "--no-renames", _meta(home)["base"])
+    return sorted(p for p in out.split("\0") if p)
+
+
 def state(conversation_id: int, repo_id: int) -> dict:
     """What the diff block shows: kind, branch, diff and its digest."""
     home = _home(conversation_id, repo_id)

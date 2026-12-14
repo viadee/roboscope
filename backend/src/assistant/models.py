@@ -43,6 +43,9 @@ class Conversation(Base, TimestampMixin):
     # An unattended repair (#119, `repair`): the failed run it repairs. Set only
     # by the repair's trigger; the owner is the user who switched repair on.
     repair_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # Autonomous building (ADR-0010, `autonomous`): set only by the owner through
+    # its endpoint, outside the action catalog; off for every new conversation.
+    autonomous: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
 
 
 class Message(Base, TimestampMixin):
@@ -105,6 +108,9 @@ class PendingAction(Base, TimestampMixin):
     # steps' references (`actions.execute`); `outcome` is masked and may be cut.
     result_fields: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     operation: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    # Approved automatically as the conversation's owner (autonomous building,
+    # ADR-0010), not by a click.
+    automatic: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
 
 
 class UsageDay(Base):

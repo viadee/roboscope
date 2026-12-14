@@ -496,15 +496,18 @@ def get_target_map(
     """Read the target map (targets.toml) of the repository: per target its technology,
     access, library, allowed addresses and the NAMES of its secrets. `exists` is false
     when the repository has none. 422 with the harness's reason for a broken map."""
+    root = _map_root(db, repo_id)
     try:
-        data = target_map.read(_map_root(db, repo_id))
+        data = target_map.read(root)
     except targets.MapError as e:
         raise HTTPException(422, detail=str(e)) from None
     except ValueError:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, detail="Path traversal not allowed"
         ) from None
-    return TargetMapResponse(exists=data is not None, targets=data or {})
+    return TargetMapResponse(
+        exists=data is not None, targets=data or {}, has_comments=target_map.has_comments(root)
+    )
 
 
 @router.put("/{repo_id}/targets", response_model=TargetMapResponse)

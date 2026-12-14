@@ -83,6 +83,16 @@ export function useTour() {
       },
     })
 
+    // The assistant on the start page: its prompt, or the setup card while it
+    // is not ready (centered when neither is shown).
+    steps.push({
+      element: '[data-tour="assistant"]:not(:empty)',
+      popover: {
+        title: t('tour.assistant.title'),
+        description: t('tour.assistant.description'),
+      },
+    })
+
     // Step 5: Dashboard navigation cards (post-0.9.0 dashboard rebuild —
     // the previous .kpi-card and .data-table selectors are gone; the
     // new dashboard is a card grid into every nav section).
@@ -206,6 +216,7 @@ export function useTour() {
         title === t('tour.navigation.title') ||
         title === t('tour.header.title') ||
         title === t('tour.langSwitcher.title') ||
+        title === t('tour.assistant.title') ||
         title === t('tour.dashboard.title') ||
         title === t('tour.dashboardRuns.title')) {
       return '/dashboard'

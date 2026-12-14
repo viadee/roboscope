@@ -18,7 +18,9 @@ from src.settings.service import get_setting_value
 
 CONVERSATION_KEY = "assistant_tokens_per_conversation"
 DAY_KEY = "assistant_tokens_per_user_day"
-DEFAULTS = {CONVERSATION_KEY: 200_000, DAY_KEY: 1_000_000}
+# Model calls in one answer: each tool call the model makes costs one.
+STEPS_KEY = "assistant_steps_per_answer"
+DEFAULTS = {CONVERSATION_KEY: 200_000, DAY_KEY: 1_000_000, STEPS_KEY: 40}
 # Fallback when a provider reports no usage: ~4 characters per token over
 # everything sent and received in the step.
 CHARS_PER_TOKEN = 4

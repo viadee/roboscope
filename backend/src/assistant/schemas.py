@@ -46,8 +46,22 @@ class ConversationSummary(BaseModel):
     tokens_used: int
     tokens_estimated: bool = False
     repair_run_id: int | None = None  # an unattended repair of this run (#119)
+    autonomous: bool = False  # autonomous building switched on (ADR-0010)
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("autonomous", mode="before")
+    @classmethod
+    def _off(cls, v) -> bool:
+        return bool(v)  # a conversation from before the column: off
+
+
+class AutonomousSwitch(BaseModel):
+    """The owner's switch of autonomous building for one conversation (ADR-0010)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    on: bool
 
 
 class ActionResponse(BaseModel):
@@ -69,6 +83,7 @@ class ActionResponse(BaseModel):
     plan_id: int | None = None  # the plan it is a step of
     step: int | None = None  # its place in the plan, from 1
     operation: str | None = None  # the long operation it started, e.g. "run:12"
+    automatic: bool = False  # run without a click, autonomous building (ADR-0010)
     created_at: datetime
     updated_at: datetime
     # From the API schema, for the card: the action's summary and its fields' titles.
@@ -82,6 +97,11 @@ class ActionResponse(BaseModel):
     resolved: dict = Field(default_factory=dict)
     result_fields: dict | None = Field(default=None, exclude=True)
     link: str | None = None
+
+    @field_validator("automatic", mode="before")
+    @classmethod
+    def _manual(cls, v) -> bool:
+        return bool(v)
 
     @field_validator("operation")
     @classmethod
@@ -134,6 +154,8 @@ class ConversationResponse(ConversationSummary):
     actions: list[ActionResponse] = []
     # A turn runs now: the user's, or one continued after a long operation.
     working: bool = False
+    # The owner may switch autonomous building on now (its flags and floors).
+    autonomous_available: bool = False
 
 
 class ProviderInUse(BaseModel):

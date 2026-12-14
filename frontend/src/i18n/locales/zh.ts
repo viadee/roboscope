@@ -891,16 +891,6 @@ const overrides: Dict = {
       rowHint: '未保存的更改',
       leaveConfirm: '您有未保存的更改。要不保存就离开吗？',
     },
-    categories: {
-      execution: '执行',
-      git: 'Git',
-      retention: '保留',
-      general: '常规',
-      docker: 'Docker',
-      ai: 'AI',
-      auth: '身份验证',
-      features: '功能',
-    },
     descriptions: {
       defaultRunner: '默认运行器类型（subprocess 或 Docker）。',
       defaultTimeout: '运行的默认超时（秒）。',
@@ -1174,8 +1164,8 @@ const overrides: Dict = {
     denied: '浏览器通知已被阻止。请在浏览器设置中允许通知。',
   },
   ai: {
-    settingsTab: 'AI 与生成',
-    settingsTitle: 'AI 与生成设置',
+    settingsTab: 'AI 与助手',
+    settingsTitle: 'AI 提供商设置',
     settingsDescription: '配置 LLM 提供商以用于助手和 AI 失败分析。可连接到 OpenAI、Anthropic、OpenRouter 或本地 Ollama 实例。',
     providers: 'LLM 提供商',
     addProvider: '添加提供商',

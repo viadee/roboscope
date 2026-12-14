@@ -247,8 +247,13 @@ const fr: DocsContent = [
   <li>Une tuile <em>remplit</em> seulement la saisie ; vous ajustez le souhait et l’envoyez vous-même.</li>
   <li>Les conversations récentes peuvent être ouvertes, renommées et supprimées. Une réparation sans surveillance y
       apparaît avec la marque <strong>Sans surveillance</strong>.</li>
-  <li>Sans fournisseur autorisé, la page d’accueil est le tableau de bord habituel ; un administrateur voit une
-      indication avec un lien vers les paramètres des fournisseurs.</li>
+  <li>Tant que l’Assistant n’est pas prêt, la page d’accueil affiche au-dessus du tableau de bord la carte
+      <strong>Configurer l’assistant</strong>. Un administrateur y voit les trois étapes (l’activer, ajouter un
+      fournisseur d’IA, autoriser pour l’assistant un fournisseur capable d’appeler des outils), celles qui sont faites,
+      et pour chaque étape un bouton qui ouvre exactement le paramètre. Les autres utilisateurs lisent qu’un
+      administrateur doit l’activer. <em>Ne plus afficher</em> masque la carte pour vous dans ce navigateur.</li>
+  <li>Une fois l’Assistant prêt, l’entrée <strong>Assistant</strong> de la barre latérale mène à la saisie depuis
+      n’importe où.</li>
 </ul>
 <h4>Page de conversation</h4>
 <ul>
@@ -415,8 +420,9 @@ const fr: DocsContent = [
       refusée ; tapez le secret vous-même dans l’onglet.</li>
   <li>Le test écrit est du Robot Framework ordinaire et s’exécute plus tard sur le serveur. Le comportement dans l’extension
       peut différer de la Browser library dans des cas limites ; confirmez donc le test par une exécution avant de l’accepter.</li>
-  <li>Une session en attente ou inactive se termine après le délai d’inactivité ; un redémarrage du serveur termine toutes les
-      sessions de navigateur.</li>
+  <li>Une session en attente ou inactive se termine après le délai d’inactivité. Une session de navigateur continue après un
+      redémarrage du serveur ou une coupure réseau : l’extension se reconnecte d’elle-même pendant une minute ; une étape en
+      cours à ce moment-là ne se termine pas. Si elle ne se reconnecte pas, la session se termine.</li>
 </ul>`
       },
       {
@@ -512,6 +518,58 @@ const fr: DocsContent = [
 </p>`
       },
       {
+        id: 'assistant-autonomous-building',
+        title: 'Construction autonome',
+        content: `
+<p>
+  Construire un test demande beaucoup d’approbations : la session, chaque exécution du test modifié. Avec la
+  <strong>construction autonome</strong> activée pour une conversation, l’assistant construit le test seul et
+  vous demande une fois, sur le diff.
+</p>
+<h4>Ce qui s’exécute sans demander</h4>
+<ul>
+  <li>Démarrer et terminer une session vers une cible de la carte des cibles du dépôt, ses étapes et observations.</li>
+  <li>Écrire des fichiers de l’espace de travail, les exécutions à blanc, afficher le diff.</li>
+  <li>Les exécutions de l’espace de travail, après la vérification des modifications de la réparation sans
+      surveillance : aucun import ajouté, aucun mot-clé qui évalue des expressions ou exécute du code, des
+      fichiers ou des processus, aucun mot-clé choisi à l’exécution, pas de Python en ligne. Une modification
+      refusée par la vérification n’est pas exécutée : son exécution attend votre approbation, et la carte
+      dit pourquoi. Dans une session, une étape avec un tel mot-clé est refusée.</li>
+  <li>Un plan dont toutes les étapes appartiennent à cette liste.</li>
+</ul>
+<p>
+  Toutes les autres vérifications restent : la carte des cibles, le masquage des secrets, les types de fichiers
+  autorisés, les budgets, les étapes par réponse, la limite de sessions et les rôles. Une telle action apparaît
+  dans la conversation comme <em>Fait automatiquement</em> et dans le journal d’audit comme approuvée par vous,
+  automatiquement.
+</p>
+<h4>Ce qui demande toujours</h4>
+<ul>
+  <li>Accepter l’espace de travail dans le projet et le publier en pull request.</li>
+  <li>Tout ce qui est irréversible, et toute autre action : paramètres, webhooks, dépôts, environnements,
+      installations de paquets, exécutions du dépôt lui-même.</li>
+</ul>
+<p>
+  Le résultat est donc un test terminé dont la dernière exécution a réussi, dans l’espace de travail ; vous lisez
+  le diff et l’approuvez une fois.
+</p>
+<h4>Activer et désactiver</h4>
+<ul>
+  <li>Un administrateur active le flag <code>assistantAutonomousBuilding</code> (la construction de tests doit
+      aussi être active). Le rôle requis est fixé par <code>features.assistantAutonomousBuilding.role</code>
+      (<strong>Editor</strong> par défaut).</li>
+  <li>Dans une conversation, cochez <strong>Construire en autonomie</strong> au-dessus de la saisie. Chaque
+      nouvelle conversation commence désactivée ; l’assistant ne peut jamais l’activer lui-même.</li>
+  <li>Tant qu’elle est active, un avis reste au-dessus de la saisie avec <strong>Désactiver</strong> : dès
+      l’action suivante, il demande de nouveau. <strong>Arrêter</strong> termine la réponse comme toujours.</li>
+</ul>
+<p>
+  <strong>Limite :</strong> la vérification des modifications est statique (voir <em>Réparation sans
+  surveillance</em>) ; le garde sur toute l’exécution et votre lecture du diff avant de l’accepter restent les
+  protections.
+</p>`
+      },
+      {
         id: 'assistant-webhooks',
         title: 'Actions de webhook dans le chat',
         content: `
@@ -534,7 +592,7 @@ const fr: DocsContent = [
         content: `
 <p>
   Chaque partie de l’Assistant est derrière un feature flag <strong>désactivé</strong> après l’installation ou la mise à jour.
-  Réglez-les sous <strong>Paramètres &gt; Général</strong> (catégorie <code>features</code>) ou verrouillez-les par une variable
+  Réglez-les sous <strong>Paramètres &gt; IA &amp; Assistant</strong>, où chaque interrupteur est suivi de son rôle minimal et de ses limites, ou verrouillez-les par une variable
   d’environnement (voir <em>Gouvernance des fonctionnalités</em>).
 </p>
 <table>
@@ -544,6 +602,7 @@ const fr: DocsContent = [
     <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Les actions de webhook dans le chat</td></tr>
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Les sessions sur le serveur et dans le navigateur, exécutions à blanc et exécutions de l’espace de travail</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>aucun ; l’interrupteur par dépôt demande un éditeur</td><td>La réparation sans surveillance</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Construction autonome dans une conversation : sessions et exécutions de l’espace de travail sans approbation individuelle</td></tr>
   </tbody>
 </table>
 <p>
@@ -556,6 +615,7 @@ const fr: DocsContent = [
   <tbody>
     <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Budget de jetons d’une conversation (0 = sans limite)</td></tr>
     <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Jetons par utilisateur et par jour, UTC (0 = sans limite)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Appels au modèle par réponse avant l’arrêt de l’assistant</td></tr>
     <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Sessions simultanées sur toute l’instance</td></tr>
     <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minutes après lesquelles une session inutilisée se termine</td></tr>
     <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Budget de jetons d’une réparation sans surveillance</td></tr>
@@ -565,7 +625,7 @@ const fr: DocsContent = [
 </table>
 <h4>Fournisseurs</h4>
 <ul>
-  <li>Le fournisseur de modèle est une destination sortante. Sous <strong>Paramètres &gt; IA &amp; Génération</strong>, un
+  <li>Le fournisseur de modèle est une destination sortante. Sous <strong>Paramètres &gt; IA &amp; Assistant</strong>, un
       administrateur autorise chaque fournisseur (<em>L’assistant peut envoyer les conversations à ce fournisseur</em>). Sans
       fournisseur autorisé, l’Assistant est désactivé.</li>
   <li>Seul un modèle capable d’appeler des outils peut piloter l’Assistant ; cochez-le (<em>Le modèle peut appeler des
@@ -820,7 +880,7 @@ const fr: DocsContent = [
   chargeur du harness et l’écrit dans la copie de travail comme modification non commitée, comme une édition dans
   l’Explorateur. Une carte invalide est refusée avec la raison (par exemple
   <em>shop.addresses: 'http://' is not an address</em>) et rien n’est écrit. Les commentaires d’un fichier écrit à la main ne
-  sont pas conservés. Quand l’assistant propose de remplacer la carte, cela est approuvé séparément.
+  sont pas conservés ; le formulaire avertit avant d’enregistrer, et modifier targets.toml dans l’Explorateur les garde. Quand l’assistant propose de remplacer la carte, cela est approuvé séparément.
 </p>
 <h4>Ce qu’une carte change pour les exécutions</h4>
 <ul>
@@ -1625,7 +1685,9 @@ Recording 21
   d’hébergement des dépôts sont remplacés par <code>***</code> partout où l’on peut lire les résultats d’une exécution :
 </p>
 <ul>
-  <li>Après une exécution, dans chaque fichier texte de sa sortie ; <code>output.xml</code>, <code>log.html</code> et
+  <li>Après une exécution, subprocess ou Docker, dans chaque fichier texte de sa sortie et dans ses noms de fichiers
+      (une capture d’écran nommée d’après un secret est renommée, et la référence du journal suit) ;
+      <code>output.xml</code>, <code>log.html</code> et
       <code>report.html</code> sont régénérés à partir de la sortie masquée, et les résultats stockés pour les rapports et
       statistiques en proviennent.</li>
   <li>Dans les vues d’exécution et de rapport, les téléchargements et exports, y compris pour les exécutions stockées auparavant.</li>
@@ -1636,15 +1698,26 @@ Recording 21
 </p>
 <h4>Limites</h4>
 <ul>
-  <li>Les captures d’écran et autres fichiers binaires ne sont pas masqués : un secret visible sur une page reste dans l’image.</li>
-  <li>Les données compressées dans un <code>log.html</code> stocké avant cette version ne sont pas atteintes.</li>
+  <li>Le contenu des captures d’écran et autres fichiers binaires n’est pas masqué : un secret visible sur une page reste
+      dans l’image (aucune reconnaissance de texte n’est faite). Gardez les secrets hors de l’écran quand un test prend une
+      capture, par exemple en la prenant avant la saisie d’un mot de passe. Un fichier dont le nom masqué ne
+      peut pas être donné (déjà pris par un autre fichier, ou sous Windows, où <code>*</code> n’est pas permis
+      dans les noms) est supprimé au lieu d’être renommé.</li>
+  <li>Une sortie stockée avant cette version, ou avant qu’une variable ne soit marquée secrète, est masquée à la lecture ;
+      pour la masquer aussi au stockage (y compris les données compressées de <code>log.html</code>), un administrateur
+      appelle <code>POST /api/v1/audit/masking/run</code>.</li>
+  <li>Un fichier que le conteneur Docker a laissé dans un dossier où le serveur ne peut pas écrire n’est masqué qu’à la lecture.</li>
   <li>Seule la valeur stockée elle-même est reconnue : un secret de moins de quatre caractères, encodé (par exemple en
       Base64), découpé ou transformé par le test n’est pas masqué, pas plus qu’une valeur dans une variable non marquée secrète.</li>
 </ul>
 <p>
   L’<strong>Assistant</strong> masque plus largement avant que quoi que ce soit n’atteigne le modèle ou la conversation
   stockée : chaque secret de l’instance (tous les environnements, secrets de signature des webhooks, clés des fournisseurs,
-  jetons d’hébergement) et les identifiants contenus dans les URL.
+  jetons d’hébergement) et les identifiants contenus dans les URL. Une exécution, une exécution à blanc ou une session
+  que l’Assistant lance ne reçoit de l’environnement du serveur que ce dont elle a besoin (PATH, HOME, paramètres
+  régionaux, les variables insecure-TLS), plus les variables de l’environnement (définissez-y un proxy comme
+  <code>HTTPS_PROXY</code> : celui du serveur n’est pas transmis) ; une exécution ordinaire ne reçoit
+  jamais le <code>SECRET_KEY</code> ni le <code>DATABASE_URL</code> de RoboScope.
 </p>`
       }
     ]
@@ -2463,6 +2536,16 @@ Login Works
   Les utilisateurs non-admin ne verront pas l\u2019entr\u00E9e Param\u00E8tres dans la barre lat\u00E9rale.
   Tenter d\u2019acc\u00E9der directement \u00E0 l\u2019URL des param\u00E8tres avec des permissions insuffisantes
   entra\u00EEne une redirection vers le Tableau de bord.
+</p>
+<h4>Affichage des paramètres</h4>
+<p>
+  Les onglets <strong>Général</strong> et <strong>IA &amp; Assistant</strong> regroupent les paramètres par thème :
+  chaque interrupteur de fonction vient en premier, suivi de ce qui en dépend (qui peut l’utiliser, ses limites) ;
+  les interrupteurs qui chargent du code dans les exécutions viennent en dernier. Chaque paramètre a un nom et une
+  courte description ; sa clé technique (par exemple <code>features.assistant</code>) figure en petit dessous, car
+  l’API et cette documentation l’utilisent. Un interrupteur de fonction indique aussi sa variable d’environnement
+  (par exemple <code>ROBOSCOPE_FEATURE_ASSISTANT</code>) ; un interrupteur ainsi fixé ne peut pas être modifié ici.
+  Les paramètres <em>Qui peut …</em> sont des sélecteurs de rôle.
 </p>`
       },
       {
@@ -2889,7 +2972,7 @@ Login Works
         content: `<p>Sur une installation partagée ou distante où les environnements Python sont administrés de manière centralisée, vous pouvez désactiver la <strong>gestion des paquets</strong> afin que les utilisateurs finaux ne puissent pas installer, désinstaller ou mettre à niveau des paquets, construire des images Docker, ni exécuter <code>rfbrowser init</code> sur l’environnement géré.</p>
 <h4>Comment la désactiver</h4>
 <ul>
-  <li><strong>Depuis l’interface</strong> — sous <strong>Paramètres &gt; Général &gt; features</strong>, réglez <code>features.packageManagement</code> sur <em>Non</em>.</li>
+  <li><strong>Depuis l’interface</strong> — sous <strong>Paramètres &gt; Général &gt; Gestion des paquets</strong>, désactivez <em>Autoriser la gestion des paquets</em> (<code>features.packageManagement</code>).</li>
   <li><strong>Depuis le déploiement</strong> (verrouillage strict) — définissez la variable d’environnement <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> sur le serveur. Elle l’emporte sur la bascule intégrée à l’application et l’affiche comme 🔒 verrouillée (non modifiable). La modification d’une variable d’environnement prend effet au prochain redémarrage.</li>
 </ul>
 <p>L’ordre de résolution est <strong>variable d’environnement &rarr; paramètre de la base de données &rarr; valeur par défaut (activé)</strong>.</p>
@@ -2905,10 +2988,10 @@ Login Works
     ]
   },
 
-  // ─── 10. IA & G\u00E9n\u00E9ration ──────────────────────────────────────────
+  // ─── 10. IA & Assistant ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'IA & G\u00E9n\u00E9ration',
+    title: 'IA & Assistant',
     icon: '\u{1F916}',
     subsections: [
       {
@@ -2926,7 +3009,7 @@ Login Works
 </ul>
 <p>
   Toutes les fonctionnalit\u00E9s IA n\u00E9cessitent au moins un <strong>fournisseur LLM</strong>
-  configur\u00E9 dans <strong>Param\u00E8tres &gt; IA &amp; G\u00E9n\u00E9ration</strong>.
+  configur\u00E9 dans <strong>Param\u00E8tres &gt; IA &amp; Assistant</strong>.
 </p>`
       },
       {
@@ -2934,7 +3017,7 @@ Login Works
         title: 'Configuration des fournisseurs LLM',
         content: `
 <p>
-  Naviguez vers <strong>Param\u00E8tres &gt; IA &amp; G\u00E9n\u00E9ration</strong> (r\u00F4le Admin requis)
+  Naviguez vers <strong>Param\u00E8tres &gt; IA &amp; Assistant</strong> (r\u00F4le Admin requis)
   et cliquez sur <strong>Ajouter un fournisseur</strong>. Quatre types sont support\u00E9s :
 </p>
 <table>
@@ -2965,7 +3048,7 @@ Login Works
       <code>dolphin-mistral</code>, <code>codellama</code>.</li>
   <li><strong>V\u00E9rifier le fonctionnement</strong> &mdash; <code>ollama list</code> affiche
       les mod\u00E8les install\u00E9s.</li>
-  <li><strong>Configurer dans RoboScope</strong> &mdash; Param\u00E8tres &gt; IA &amp; G\u00E9n\u00E9ration,
+  <li><strong>Configurer dans RoboScope</strong> &mdash; Param\u00E8tres &gt; IA &amp; Assistant,
       Ajouter un fournisseur :
       <ul>
         <li><strong>Type :</strong> Ollama (Local)</li>
@@ -2991,7 +3074,7 @@ Login Works
         content: `
 <p>
   La g\u00E9n\u00E9ration en un seul prompt a \u00E9t\u00E9 <strong>supprim\u00E9e</strong> : les dialogues <strong>G\u00E9n\u00E9rer</strong> et
-  <strong>Extraire la spec</strong> de l\u2019Explorateur, le bouton Valider de l\u2019\u00E9diteur de spec et les endpoints associ\u00E9s
+  <strong>Extraire la spec</strong> de l\u2019Explorateur et les endpoints associ\u00E9s
   n\u2019existent plus. Les tests se construisent dans une conversation avec l\u2019<strong>Assistant</strong>, qui regarde la vraie
   application, montre chaque modification sous forme de diff et n\u2019\u00E9crit rien dans le projet sans votre approbation (voir
   <em>Construire et r\u00E9parer des tests dans le chat</em>).

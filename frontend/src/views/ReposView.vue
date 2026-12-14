@@ -773,7 +773,6 @@ async function removeMember(member: ProjectMember) {
       v-if="targetMapRepoId !== null"
       :model-value="true"
       :repo-id="targetMapRepoId"
-      :can-edit="auth.hasMinRole('editor')"
       @update:model-value="targetMapRepoId = null"
     />
 
