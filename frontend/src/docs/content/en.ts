@@ -1644,9 +1644,10 @@ Recording 21
   repositories' hosting tokens are replaced by <code>***</code> wherever a run's results can be read:
 </p>
 <ul>
-  <li>After a run, in every text file of its output; <code>output.xml</code>, <code>log.html</code> and
-      <code>report.html</code> are produced again from the masked output, and the results stored for
-      reports and statistics come from it.</li>
+  <li>After a run, subprocess or Docker, in every text file of its output and in its file names (a
+      screenshot named after a secret is renamed, and the log's reference to it follows);
+      <code>output.xml</code>, <code>log.html</code> and <code>report.html</code> are produced again
+      from the masked output, and the results stored for reports and statistics come from it.</li>
   <li>In the run and report views, downloads and exports, also for runs stored earlier.</li>
   <li>In the <strong>live output</strong> of a running test, before it reaches a browser.</li>
 </ul>
@@ -1655,8 +1656,13 @@ Recording 21
 </p>
 <h4>Limits</h4>
 <ul>
-  <li>Screenshots and other binary files are not masked: a secret visible on a page stays in the image.</li>
-  <li>The compressed data inside a <code>log.html</code> stored before this version is not reached.</li>
+  <li>The content of screenshots and other binary files is not masked: a secret visible on a page
+      stays in the image (no text recognition is done). Keep secrets off the screen when a test takes
+      a screenshot, for example by taking it before a password is typed.</li>
+  <li>Output stored before this version, or before a variable was marked secret, is masked on the way
+      out; to mask it at rest (including the compressed data inside <code>log.html</code>), an
+      administrator calls <code>POST /api/v1/audit/masking/run</code>.</li>
+  <li>A file the Docker container left in a folder the server cannot write is masked only on the way out.</li>
   <li>Only the stored value itself is recognised: a secret shorter than four characters, encoded
       (for example Base64), split or transformed by the test is not masked, nor is a value in a
       variable that is not marked secret.</li>
@@ -1664,7 +1670,10 @@ Recording 21
 <p>
   The <strong>Assistant</strong> masks more widely before anything reaches the model or the stored
   conversation: every secret of the instance (all environments, webhook signing secrets, provider keys,
-  hosting tokens) and credentials inside URLs.
+  hosting tokens) and credentials inside URLs. A run, dry run or session the Assistant starts gets only
+  what it needs of the server's environment (PATH, HOME, locale, the insecure-TLS variables) and the
+  environment's variables; an ordinary run never gets RoboScope's <code>SECRET_KEY</code> or
+  <code>DATABASE_URL</code>.
 </p>`
       }
     ]
