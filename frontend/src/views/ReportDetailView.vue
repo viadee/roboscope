@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useReportsStore } from '@/stores/reports.store'
 import { useAiStore } from '@/stores/ai.store'
 import { getReportHtmlBlobUrl, getReportZipBlobUrl, getMissingLibraries, exportReportResults, reportExportFilename, type ReportExportFormat } from '@/api/reports.api'
-import { useAuthStore } from '@/stores/auth.store'
+import { useCanEdit } from '@/composables/useCanEdit'
 import { useToast } from '@/composables/useToast'
 import { downloadBlob } from '@/utils/download'
 import { installPackage } from '@/api/environments.api'
@@ -21,13 +21,14 @@ import { extractErrorDetail } from '@/utils/errors'
 
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthStore()
 const toast = useToast()
 const reports = useReportsStore()
 const aiStore = useAiStore()
 const { t, locale } = useI18n()
 
 const reportId = computed(() => Number(route.params.id))
+// Effective role on the report's repository; the global role for uploads.
+const { canEdit } = useCanEdit(computed(() => reports.activeReport?.repository_id))
 const activeTab = ref<'summary' | 'html'>('summary')
 
 onMounted(async () => {
@@ -215,7 +216,7 @@ async function startAnalysis() {
           {{ t('reportDetail.exportJunit') }}
         </BaseButton>
         <BaseButton
-          v-if="auth.hasMinRole('editor')"
+          v-if="canEdit"
           variant="danger"
           data-testid="delete-report"
           :loading="deletingReport"

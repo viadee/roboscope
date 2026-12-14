@@ -77,7 +77,9 @@ async function handleFileUpload(event: Event) {
       <h1>{{ t('reports.title') }}</h1>
       <div class="flex gap-2">
         <BaseButton
+          v-if="auth.hasMinRole('runner')"
           variant="secondary"
+          data-testid="upload-report"
           :loading="uploading"
           @click="triggerUpload"
         >

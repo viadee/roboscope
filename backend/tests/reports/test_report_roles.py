@@ -2,6 +2,11 @@
 reading the repository's files; deleting needs the effective EDITOR role on the
 report's repository, so a per-project grant counts and a grant elsewhere does not."""
 
+import io
+import zipfile
+
+from src.config import settings
+from src.reports.models import Report
 from src.repos.models import ProjectMember, Repository
 from tests.conftest import auth_header
 from tests.reports.test_router import _setup_report
@@ -50,3 +55,33 @@ def test_viewer_without_grant_may_read(client, db_session, admin_user, viewer_us
     for path in ("", "/tests", "/export?format=json"):
         r = client.get(f"/api/v1/reports/{report.id}{path}", headers=h)
         assert r.status_code == 200, (path, r.text)
+
+
+def _upload(client, user):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("output.xml", "<robot generator='roboscope-test'/>")
+    files = {"file": ("r.zip", buf.getvalue(), "application/zip")}
+    return client.post("/api/v1/reports/upload", files=files, headers=auth_header(user))
+
+
+def test_uploading_a_report_needs_the_runner_role(
+    client, db_session, viewer_user, runner_user, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(settings, "REPORTS_DIR", str(tmp_path))
+
+    assert _upload(client, viewer_user).status_code == 403
+    assert db_session.query(Report).count() == 0
+    assert _upload(client, runner_user).status_code == 201
+
+
+def test_report_detail_names_its_repository(client, db_session, admin_user, viewer_user):
+    report = _setup_report(db_session, admin_user)
+    upload = Report(execution_run_id=None, archive_name="x", output_xml_path="/nope/o.xml")
+    db_session.add(upload)
+    db_session.flush()
+    h = auth_header(viewer_user)
+
+    detail = client.get(f"/api/v1/reports/{report.id}", headers=h).json()
+    assert detail["repository_id"] == _repo_of(db_session, report)
+    assert client.get(f"/api/v1/reports/{upload.id}", headers=h).json()["repository_id"] is None

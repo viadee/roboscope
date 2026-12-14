@@ -30,7 +30,7 @@ vi.mock('@/api/ai.api', () => ({
   listProviders: vi.fn(async () => []),
 }))
 
-import { deleteReport } from '@/api/reports.api'
+import { deleteReport, getReport } from '@/api/reports.api'
 
 async function mountView(role: string) {
   const pinia = createPinia()
@@ -74,5 +74,32 @@ describe('ReportDetailView — delete report', () => {
   it('hidden for viewers', async () => {
     const wrapper = await mountView('viewer')
     expect(wrapper.find('[data-testid="delete-report"]').exists()).toBe(false)
+  })
+})
+
+describe('ReportDetailView — delete follows the role on the report\'s repository', () => {
+  async function shown(role: string, repoRoles: Record<string, string>) {
+    vi.mocked(getReport).mockResolvedValueOnce(
+      { report: { id: 7 }, test_results: [], repository_id: 3 } as never,
+    )
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().user = { role, effective_roles_by_repo: repoRoles } as never
+    const wrapper = mount(ReportDetailView, {
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } }), pinia],
+        stubs: { 'router-link': true, ReportXmlView: true, RunDiagnosticBanner: true, AnalysisPatches: true },
+      },
+    })
+    await flushPromises()
+    return wrapper.find('[data-testid="delete-report"]').exists()
+  }
+
+  it('a project editor grant shows it to a global viewer', async () => {
+    expect(await shown('viewer', { '3': 'editor' })).toBe(true)
+  })
+
+  it('a viewer role on the repository hides it from a global editor', async () => {
+    expect(await shown('editor', { '3': 'viewer' })).toBe(false)
   })
 })

@@ -54,6 +54,8 @@ class ReportDetailResponse(BaseModel):
     # one-click action button (e.g. "Run rfbrowser init"). None means
     # the UI falls back to showing the raw test error messages.
     diagnostic: dict[str, Any] | None = None
+    # The repository whose roles govern this report; None for uploads.
+    repository_id: int | None = None
 
 
 class TestHistoryPoint(BaseModel):
