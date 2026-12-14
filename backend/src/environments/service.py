@@ -180,8 +180,10 @@ def clone_environment(db: Session, env: Environment, new_name: str, user_id: int
 def list_packages(db: Session, env_id: int) -> list[EnvironmentPackage]:
     """List packages in an environment.
 
-    Automatically resets stuck packages (pending/installing with no active task)
-    to 'failed' so the UI doesn't show a perpetual spinner.
+    Automatically resets stuck packages (installing with no active task: the task
+    crashed) to 'failed' so the UI doesn't show a perpetual spinner. A pending one
+    may wait in the one-worker queue behind another task; pending rows a restart
+    left are reset at startup (`main.lifespan`).
     """
     from src.environments.tasks import is_package_task_active
 
@@ -194,18 +196,13 @@ def list_packages(db: Session, env_id: int) -> list[EnvironmentPackage]:
 
     dirty = False
     for pkg in packages:
-        if pkg.install_status in ("pending", "installing") and not is_package_task_active(
+        if pkg.install_status == "installing" and not is_package_task_active(
             env_id, pkg.package_name
         ):
             pkg.install_status = "failed"
-            pkg.install_error = "Installation interrupted or never started."
+            pkg.install_error = "Installation interrupted."
             dirty = True
-            logger.warning(
-                "Reset stuck package '%s' in env %d (was '%s')",
-                pkg.package_name,
-                env_id,
-                pkg.install_status,
-            )
+            logger.warning("Reset stuck package '%s' in env %d", pkg.package_name, env_id)
     if dirty:
         db.commit()
 

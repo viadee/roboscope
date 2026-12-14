@@ -439,6 +439,28 @@ class TestPackages:
         assert data[0]["package_name"] == "flask"
         assert data[0]["version"] == "3.0.0"
 
+    def test_listing_keeps_a_package_queued_behind_another_task_pending(
+        self, client, db_session, admin_user
+    ):
+        # Found in the real-path trial: a second install waits in the one-worker queue
+        # (its task has not started); the UI's next listing marked it failed.
+        env = Environment(name="queued-env", python_version="3.12", created_by=admin_user.id)
+        db_session.add(env)
+        db_session.flush()
+        db_session.add(EnvironmentPackage(environment_id=env.id, package_name="queued"))
+        db_session.add(
+            EnvironmentPackage(
+                environment_id=env.id, package_name="crashed", install_status="installing"
+            )
+        )
+        db_session.flush()
+
+        response = client.get(f"{URL}/{env.id}/packages", headers=auth_header(admin_user))
+
+        status = {p["package_name"]: p["install_status"] for p in response.json()}
+        # An install that started and has no running task any more did crash.
+        assert status == {"queued": "pending", "crashed": "failed"}
+
     def test_list_packages_env_not_found(self, client, admin_user):
         response = client.get(
             f"{URL}/99999/packages",
