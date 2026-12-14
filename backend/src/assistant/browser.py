@@ -22,8 +22,13 @@ target map first (`roboscope.session.execute`). On top, this engine:
   commands, `Observe Page` and `Count Matches`, so the model gets the same
   digest as on the server; the screenshot is the visible tab's.
 
-A session's state is process memory (`_tabs`), like the task worker: the
-application is one process (README). A restart ends every browser session.
+A session's live state is process memory (`_tabs`), like the task worker: the
+application is one process (README). What a restart needs is in the session's row
+(`handle`: the tab's id, the target's addresses, the attachment's hash, the tab's
+last address), so a session goes on after a restart (`restore`) once the extension
+opens its command stream again; the commands in flight then are lost, never sent
+again. A stream that breaks ends the session only when it is not opened again
+within `RECONNECT_SECONDS` (`lost`, which `sessions.reap_idle` checks).
 
 The extension's endpoints (`router`, prefix `/browser-sessions`) act as the user
 whose token signs the request, on that user's own conversations only.
@@ -31,6 +36,7 @@ whose token signs the request, on that user's own conversations only.
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import re
@@ -46,7 +52,7 @@ from pydantic import BaseModel, Field
 from roboscope import observe, session, targets
 from robot.utils import timestr_to_secs, unescape
 from robot.variables.search import search_variable
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from src.assistant import lease, operations, sessions
@@ -63,6 +69,9 @@ STRING_CAP = 100_000  # characters of one answer the observer reads at once
 COMMAND_SECONDS = 30  # how long the server waits for a command's result
 KEEPALIVE_SECONDS = 15  # a comment on an idle stream: a lost connection shows
 ATTACHMENT = "X-RoboScope-Attachment"  # the header naming the attachment
+# How long an attached session waits for its command stream to be opened again
+# (after a server restart or a network break): longer than the extension retries.
+RECONNECT_SECONDS = 90
 
 # The keyword subset (ADR-0009) in the Browser library's spelling, with its
 # parameters as the extension receives them: `name` is required, `name=default`
@@ -115,8 +124,9 @@ NOT_ATTACHED = (
     "extension (a tab showing an address of target {target}). Ask the user, then try again."
 )
 NOT_CONNECTED = (
-    "The extension is not connected to this session (its command stream is closed). Ask the "
-    "user to reopen the RoboScope extension."
+    "The extension is not connected to this session (its command stream is closed). It "
+    "reconnects by itself for a minute after a break; if it does not, ask the user to attach "
+    "the tab again in the RoboScope extension."
 )
 LEFT = (
     "The user's tab has left target {target}: it shows {url}, outside {addresses}. Nothing "
@@ -142,6 +152,8 @@ NOTES = {
         "detached": "The browser session ended: the tab was detached in the extension.",
         "lost": "The browser session ended: the connection to the extension was lost.",
         "off": "The browser session ended: test building was switched off.",
+        "restarted": "The browser session goes on after a server restart. A step that was "
+        "running then did not finish: observe the page before the next step.",
     },
     "de": {
         "waiting": "Die Browser-Sitzung wurde beendet: Innerhalb von {minutes} Minuten wurde "
@@ -151,6 +163,9 @@ NOTES = {
         "lost": "Die Browser-Sitzung wurde beendet: Die Verbindung zur Erweiterung ist "
         "abgebrochen.",
         "off": "Die Browser-Sitzung wurde beendet: Das Erstellen von Tests wurde abgeschaltet.",
+        "restarted": "Die Browser-Sitzung geht nach einem Neustart des Servers weiter. Ein "
+        "Schritt, der dabei lief, wurde nicht beendet: Beobachten Sie die Seite vor dem "
+        "nächsten Schritt.",
     },
     "fr": {
         "waiting": "La session du navigateur est terminée : aucun onglet n'a été attaché en "
@@ -160,6 +175,9 @@ NOTES = {
         "l'extension.",
         "lost": "La session du navigateur est terminée : la connexion à l'extension a été perdue.",
         "off": "La session du navigateur est terminée : la création de tests a été désactivée.",
+        "restarted": "La session du navigateur continue après un redémarrage du serveur. Une "
+        "étape en cours à ce moment-là ne s'est pas terminée : observez la page avant l'étape "
+        "suivante.",
     },
     "es": {
         "waiting": "La sesión del navegador terminó: no se adjuntó ninguna pestaña en "
@@ -168,6 +186,9 @@ NOTES = {
         "detached": "La sesión del navegador terminó: la pestaña se separó en la extensión.",
         "lost": "La sesión del navegador terminó: se perdió la conexión con la extensión.",
         "off": "La sesión del navegador terminó: se desactivó la creación de pruebas.",
+        "restarted": "La sesión del navegador continúa tras un reinicio del servidor. Un paso "
+        "que se estaba ejecutando entonces no terminó: observe la página antes del siguiente "
+        "paso.",
     },
 }
 
@@ -192,9 +213,10 @@ class _Tab:
     conversation_id: int = 0
     target: str = ""
     addresses: list = field(default_factory=list)  # the target's, as the map lists them
-    attachment: str | None = None  # the attached extension's secret; None while waiting
+    attachment: str | None = None  # the hash of the attached extension's secret, or None
     url: str = ""  # the tab's address, as last reported
     stream: tuple | None = None  # (event loop, asyncio.Queue) of the open command stream
+    closed: float = field(default_factory=time.time)  # since when no stream is open
     waiting: dict = field(default_factory=dict)  # command id -> _Command
     observed: tuple | None = None  # (address, items JSON) of the last observation
     ended: str | None = None  # why, once ended
@@ -202,6 +224,7 @@ class _Tab:
 
 _tabs: dict[str, _Tab] = {}
 _lock = threading.Lock()
+_keeping = threading.Lock()  # `_keep`'s read and write of a row's handle
 _reasons: dict[int, str] = {}  # conversation -> why its session ended, until it is told
 
 
@@ -214,10 +237,64 @@ def start(name, log_path, *, env, python=None, cwd=None, secret_values=()):
 
 
 def bind(handle: dict, conversation_id: int, target: str, addresses: list[str]) -> None:
+    """Name the session's target; its addresses go into `handle`, which the row keeps."""
+    handle["addresses"] = list(addresses)
     with _lock:
         tab = _tabs[handle["tab"]]
         tab.conversation_id, tab.target, tab.addresses = conversation_id, target, list(addresses)
         _reasons.pop(conversation_id, None)
+
+
+def restore(handle: dict, conversation_id: int, target: str, *, env, secret_values) -> str | None:
+    """At startup: the session of a row the previous process left, again, without a
+    stream until the extension opens it; or why it had ended (`_finish` ended it
+    while a turn ran), and nothing is restored.
+    ponytail: one process restores them all; with several workers each would hold its
+    own copy, so the stream and the pending results would have to move between them."""
+    if handle.get("ended"):
+        return handle["ended"]
+    if "addresses" not in handle:  # a row of a version before restarts were survived
+        return "lost"
+    with _lock:
+        _tabs[handle["tab"]] = _Tab(
+            env=dict(env),
+            secrets=frozenset(s for s in secret_values if s),
+            conversation_id=conversation_id,
+            target=target,
+            addresses=list(handle["addresses"]),
+            attachment=handle.get("attachment"),
+            url=handle.get("url", ""),
+        )
+    return None
+
+
+def lost(handle: dict) -> bool:
+    """Whether the attached session's stream has stayed closed too long."""
+    tab = _tabs.get(handle.get("tab"))
+    if tab is None or tab.attachment is None or tab.stream is not None:
+        return False
+    return time.time() - tab.closed > RECONNECT_SECONDS
+
+
+def _hash(attachment: str) -> str:
+    return hashlib.sha256(attachment.encode()).hexdigest()
+
+
+def _keep(db: Session, row: AssistantSession, **facts) -> None:
+    """Store facts of the session in its row's handle, for a restart, over what the
+    row holds now (an `ended` another request stored stays). An update of the row
+    only: a row deleted meanwhile (the session ended) stays deleted.
+    ponytail: the read and the write are one step by a lock of this process; the
+    application is one process (README)."""
+    with _keeping:
+        now = db.scalar(select(AssistantSession.handle).where(AssistantSession.id == row.id))
+        if now is not None:
+            db.execute(
+                update(AssistantSession)
+                .where(AssistantSession.id == row.id)
+                .values(handle={**now, **facts})
+            )
+        db.commit()
 
 
 def alive(handle: dict) -> bool:
@@ -539,24 +616,23 @@ def _screenshot(tab: _Tab, args: list[str]) -> dict:
 # --- the end of a session ------------------------------------------------------------------
 
 
-def _in_background(fn, *args) -> None:
-    threading.Thread(target=fn, args=args, daemon=True).start()
-
-
 def _finish(conversation_id: int, tab_id: str, reason: str) -> None:
-    """The extension detached, or its stream was lost: the session ends. Its row
-    and the note to the conversation wait while a turn of it runs (the turn's step
-    hears the end; `sessions.reap_idle` ends the row afterwards)."""
+    """The extension detached: the session ends. Its row and the note to the
+    conversation wait while a turn of it runs (the turn's step hears the end;
+    `sessions.reap_idle` ends the row afterwards); the row says it ended, so a
+    restart meanwhile does not bring it back."""
     if _end(tab_id, reason) is None:
         return  # ended already
-    if lease.held(conversation_id):
-        return
     try:
         with sessions.SessionLocal() as db:
             row = sessions._row(db, conversation_id)
-            if row is not None and row.handle.get("tab") == tab_id:
-                sessions.stop(db, conversation_id)
-                tell(db, conversation_id, ended_reason(conversation_id, reason))
+            if row is None or row.handle.get("tab") != tab_id:
+                return
+            if lease.held(conversation_id):
+                _keep(db, row, ended=reason)
+                return
+            sessions.stop(db, conversation_id)
+            tell(db, conversation_id, ended_reason(conversation_id, reason))
     except Exception:
         logger.exception("Ending the browser session of conversation %s failed", conversation_id)
 
@@ -568,7 +644,8 @@ def ended_reason(conversation_id: int, default: str) -> str:
 
 
 def tell(db: Session, conversation_id: int, reason: str, minutes: int = 0) -> None:
-    """Tell the conversation that its browser session ended by itself, and its owner's
+    """Tell the conversation that its browser session ended by itself (or went on
+    after a restart, `restarted`), and its owner's
     open browsers that it changed."""
     conv = db.get(Conversation, conversation_id)
     if conv is None:
@@ -631,7 +708,7 @@ def _own_tab(
 
 
 def _attachment(tab: _Tab, given: str | None) -> None:
-    if not (tab.attachment and given and secrets.compare_digest(tab.attachment, given)):
+    if not (tab.attachment and given and secrets.compare_digest(tab.attachment, _hash(given))):
         raise HTTPException(
             status_code=409, detail="This session is attached to another extension, or to none."
         )
@@ -701,11 +778,12 @@ def attach(
             raise HTTPException(
                 status_code=409, detail="A tab is attached to this session already."
             )
-        tab.attachment, tab.url = secrets.token_urlsafe(24), body.url
+        attachment = secrets.token_urlsafe(24)
+        tab.attachment, tab.url, tab.closed = _hash(attachment), body.url, time.time()
     row.used_at = time.time()  # the idle time counts from here
-    db.commit()
+    _keep(db, row, attachment=tab.attachment, url=body.url)  # its hash, never the secret
     return {
-        "attachment": tab.attachment,
+        "attachment": attachment,
         "conversation_id": row.conversation_id,
         "target": tab.target,
         "addresses": tab.addresses,
@@ -720,11 +798,10 @@ async def commands(
 ) -> StreamingResponse:
     """The attached extension's command stream (server-sent events): `command` for
     each step, `end` when the session ends. One stream per session."""
-    row, tab_id, tab = own
+    _, _, tab = own
     # The request's session lives as long as the stream: what it wrote (an API
     # token's last use) is committed now, or SQLite stays locked for every writer.
     db.commit()
-    conversation_id = row.conversation_id
     queue: asyncio.Queue = asyncio.Queue()
     with _lock:
         if tab.ended:
@@ -735,7 +812,6 @@ async def commands(
         tab.stream = (asyncio.get_running_loop(), queue)
 
     async def events():
-        ended = False
         try:
             yield ": connected\n\n"
             while True:
@@ -747,16 +823,15 @@ async def commands(
                     yield ": keepalive\n\n"
                     continue
                 if kind == "end":
-                    ended = True
                     yield f"event: end\ndata: {json.dumps({'reason': data})}\n\n"
                     return
                 yield f"event: command\ndata: {json.dumps(data)}\n\n"
         finally:
+            # A stream that breaks does not end the session: the extension opens it
+            # again (after a restart, a network break), else `lost` ends it later.
             with _lock:
                 if tab.stream and tab.stream[1] is queue:
-                    tab.stream = None
-            if not ended:  # not on the event loop: it writes to the database
-                _in_background(_finish, conversation_id, tab_id, "lost")
+                    tab.stream, tab.closed = None, time.time()
 
     return StreamingResponse(
         events(),
@@ -768,17 +843,20 @@ async def commands(
 @router.post(
     "/{conversation_id}/results", status_code=204, dependencies=[Depends(require_test_building)]
 )
-def post_result(body: Result, own=Depends(_own_tab)) -> Response:
-    """The result of a command, once: an unknown, expired or answered id is refused."""
-    _, _, tab = own
+def post_result(body: Result, db: Session = Depends(get_db), own=Depends(_own_tab)) -> Response:
+    """The result of a command, once: an unknown, expired or answered id is refused
+    (a command of the process before a restart too: it is never sent again)."""
+    row, _, tab = own
     with _lock:
         _attachment(tab, body.attachment)
         command = tab.waiting.pop(body.id, None)
         if command is None:
             raise HTTPException(status_code=409, detail="Unknown or expired command.")
-        tab.url = body.url
+        moved, tab.url = body.url != tab.url, body.url
         command.result = body.model_dump()
         command.answered.set()
+    if moved:  # the address a restart checks the next step against
+        _keep(db, row, url=body.url)
     return Response(status_code=204)
 
 

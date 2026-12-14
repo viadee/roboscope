@@ -415,8 +415,9 @@ const es: DocsContent = [
       el secreto en la pestaña.</li>
   <li>La prueba escrita es Robot Framework normal y se ejecuta después en el servidor. El comportamiento en la extensión puede
       diferir de la Browser library en casos límite; confirme la prueba con una ejecución antes de aceptarla.</li>
-  <li>Una sesión en espera o inactiva termina tras el tiempo de inactividad; un reinicio del servidor termina todas las sesiones
-      de navegador.</li>
+  <li>Una sesión en espera o inactiva termina tras el tiempo de inactividad. Una sesión de navegador continúa tras un reinicio
+      del servidor o un corte de red: la extensión se reconecta sola durante un minuto; un paso que se ejecutaba en ese momento
+      no termina. Si no se reconecta, la sesión termina.</li>
 </ul>`
       },
       {

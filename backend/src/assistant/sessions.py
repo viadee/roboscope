@@ -22,7 +22,8 @@ stand-in of the tests), so another engine plugs in as another module.
   the state and served to the conversation's owner only (`screenshot`).
 - A session ends on stop, after the idle time (`reap_idle`, every minute), when
   its conversation is deleted, at shutdown (`stop_all`), and at the next start
-  for what a stopped process left (`clean_leftovers`).
+  for what a stopped process left (`clean_leftovers`). A session in the user's
+  browser outlives a restart instead: the next start restores it from its row.
 """
 
 import hashlib
@@ -497,7 +498,8 @@ def reap_idle() -> None:
     its conversation runs now (a step's use is stored only with the turn's
     step); and every session once test building is switched off. A browser
     session waits for its tab for the idle time too, and one whose extension
-    went away while a turn ran ends now; its conversation is told why."""
+    detached while a turn ran, or whose command stream stayed closed for
+    `browser.RECONNECT_SECONDS`, ends now; its conversation is told why."""
     with SessionLocal() as db:
         off = not resolve_flag(db, FLAG).value
         minutes = _int_setting(db, IDLE_KEY, 15)
@@ -507,7 +509,7 @@ def reap_idle() -> None:
             for r in db.scalars(select(AssistantSession)).all()
         ]
         for cid, idle, engine, handle in rows:
-            gone = engine == BROWSER and not browser.alive(handle)
+            gone = engine == BROWSER and (not browser.alive(handle) or browser.lost(handle))
             if not (off or idle or gone) or (not off and lease.held(cid)):
                 continue
             why = "off" if off else "lost" if gone else None
@@ -519,16 +521,50 @@ def reap_idle() -> None:
 
 
 def stop_all() -> None:
-    """At shutdown: no session outlives the application."""
+    """At shutdown: no session on the server outlives the application; one in the
+    user's browser does (`restore_browser_sessions`)."""
     with SessionLocal() as db:
-        for cid in db.scalars(select(AssistantSession.conversation_id)).all():
+        query = select(AssistantSession.conversation_id).where(AssistantSession.engine != BROWSER)
+        for cid in db.scalars(query).all():
             stop(db, cid)
 
 
+def restore_browser_sessions() -> None:
+    """At startup: the browser sessions the previous process left go on, with the
+    environment as a start would give it now; one that cannot ends, and its
+    conversation is told. An attached one whose turn was running (its lease is
+    still held) is told too: a step running at the restart was lost (it is never
+    sent again)."""
+    browser = _engine(BROWSER)
+    with SessionLocal() as db:
+        query = select(AssistantSession).where(AssistantSession.engine == BROWSER)
+        for row in db.scalars(query).all():  # all listed first: each stop commits
+            cid = row.conversation_id
+            try:
+                repo = db.get(Repository, row.repo_id)
+                env = _child_env(db, row.environment_id)
+                values = _secrets(db, row.environment_id, Path(repo.local_path), env)
+                ended = browser.restore(row.handle, cid, row.target, env=env, secret_values=values)
+            except Exception:
+                logger.warning("Restoring the browser session of %s failed", cid, exc_info=True)
+                ended = "lost"
+            try:  # one row that fails does not keep the others from going on
+                if ended:
+                    stop(db, cid)
+                    browser.tell(db, cid, ended)
+                elif row.handle.get("attachment") and lease.held(cid):
+                    browser.tell(db, cid, "restarted")  # the lease of a turn that died with it
+            except Exception:
+                db.rollback()
+                logger.warning("Ending the browser session of %s failed", cid, exc_info=True)
+
+
 def clean_leftovers() -> None:
-    """At startup: end the sessions the previous process left, and remove the
-    folders of conversations deleted meanwhile."""
+    """At startup: end the sessions on the server the previous process left, restore
+    those in the user's browser, and remove the folders of conversations deleted
+    meanwhile."""
     stop_all()
+    restore_browser_sessions()
     folder = Path(settings.WORKSPACE_DIR) / ROOT
     with SessionLocal() as db:
         for f in folder.glob("c*") if folder.is_dir() else ():

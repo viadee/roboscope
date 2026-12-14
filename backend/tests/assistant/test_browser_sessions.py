@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from src.assistant import browser, sessions
+from src.assistant import browser, lease, sessions
 from src.assistant.models import AssistantSession, Message
 from src.environments.models import EnvironmentVariable
 from src.main import app
@@ -204,12 +204,6 @@ def plain_variables(request, db_session):
     for key, value in {"SHOP_USER": "shop-user", "ELSEWHERE": "https://elsewhere.example/"}.items():
         db_session.add(EnvironmentVariable(environment_id=env_id, key=key, value=value))
     db_session.flush()
-
-
-@pytest.fixture
-def background_inline(monkeypatch):
-    """What the server does after a stream is lost runs at once, on the stream's thread."""
-    monkeypatch.setattr(browser, "_in_background", lambda fn, *args: fn(*args))
 
 
 def start_browser(client, standin, user, repo) -> int:
@@ -515,7 +509,7 @@ def test_a_result_is_taken_once_and_only_for_a_live_command(
 
 def notes(db_session, cid) -> list[str]:
     rows = db_session.query(Message).filter_by(conversation_id=cid, role="assistant").all()
-    return [m.content for m in rows if m.content.startswith("The browser session ended")]
+    return [m.content for m in rows if m.content.startswith("The browser session ")]
 
 
 def test_detaching_ends_the_session_and_tells_the_conversation(
@@ -532,11 +526,119 @@ def test_detaching_ends_the_session_and_tells_the_conversation(
     ]
 
 
-def test_a_lost_stream_ends_the_session_and_tells_the_conversation(
-    client, standin, admin_user, building, repo, db_session, background_inline
+def test_a_lost_stream_waits_for_the_extension_to_reconnect_then_ends(
+    client, standin, admin_user, building, repo, db_session, monkeypatch
+):
+    cid, ext = attached(client, standin, admin_user, repo)
+    ext.lose()  # a network break: the extension reconnects with its attachment
+    sessions.reap_idle()
+    assert sessions.state(db_session, cid)["status"] == "attached"
+    out = results(turn(client, standin, admin_user, cid, step("t", "Get Text", "h1")))
+    assert out["t"].startswith("Error: The extension is not connected") and ext.commands == []
+    again = reconnect(client, ext, cid)
+    out = results(turn(client, standin, admin_user, cid, step("t", "Get Text", "h1")))
+    assert out["t"] == "PASS  Hello" and len(again.commands) == 1
+
+    again.lose()  # and this time it does not come back
+    monkeypatch.setattr(browser, "RECONNECT_SECONDS", 0)
+    sessions.reap_idle()
+    assert sessions.state(db_session, cid) is None
+    assert notes(db_session, cid) == [
+        "The browser session ended: the connection to the extension was lost."
+    ]
+
+
+def reconnect(client, ext, cid) -> Extension:
+    """The extension opens its command stream again, with the attachment it holds."""
+    again = Extension(client, ext.headers, ext.url)
+    again.attachment = ext.attachment
+    assert again.connect(cid) == 200
+    return again
+
+
+def restart():
+    """The server stops and starts again: what it held in memory is gone."""
+    sessions.stop_all()  # its shutdown, if it gets to one
+    browser._tabs.clear()
+    browser._reasons.clear()
+    sessions.clean_leftovers()  # its startup
+
+
+def test_an_attached_session_goes_on_after_a_server_restart(
+    client, standin, admin_user, building, repo, db_session
+):
+    cid, ext = attached(client, standin, admin_user, repo)
+    out = results(
+        turn(client, standin, admin_user, cid, step("go", "Go To", "https://shop.test/cart"))
+    )
+    assert out["go"] == "PASS"
+    (before,) = ext.commands
+    restart()  # between turns: nothing was lost, the conversation is not told
+    assert notes(db_session, cid) == []
+    dead = lease.take(cid)  # a turn of it runs when the process ends
+    ext.lose()  # the process ends: its stream breaks
+    restart()
+
+    # What the server kept: never the attachment itself, only its hash.
+    handle = sessions._row(db_session, cid).handle
+    assert ext.attachment not in json.dumps(handle)
+    assert handle["url"] == "https://shop.test/cart"
+    # A command of the previous process is never sent again, nor its late result taken.
+    late = ext.post(cid, {"id": before["id"], "status": "PASS", "output": "late"})
+    assert late.status_code == 409
+    assert notes(db_session, cid) == [
+        "The browser session goes on after a server restart. A step that was running then "
+        "did not finish: observe the page before the next step."
+    ]
+    lease.free(cid, dead)  # the dead turn's lease runs out
+    # Only the attached extension reconnects; then the session goes on.
+    thief = Extension(client, ext.headers)
+    assert thief.connect(cid, "guessed") == 409
+    again = reconnect(client, ext, cid)
+    out = results(turn(client, standin, admin_user, cid, step("t", "Get Text", "h1")))
+    assert out["t"] == "PASS  Hello"
+    assert [c["keyword"] for c in again.commands] == ["Get Text"]
+    assert again.commands[0]["allowed"] == ["shop.test"]
+
+
+def test_a_waiting_session_still_waits_after_a_server_restart(
+    client, standin, admin_user, building, repo, db_session
+):
+    cid = start_browser(client, standin, admin_user, repo)
+    restart()
+    ext = Extension(client, auth_header(admin_user))
+    assert [s["status"] for s in ext.sessions()] == ["waiting"]
+    assert ext.attach(cid).status_code == 200 and ext.connect(cid) == 200
+    out = results(turn(client, standin, admin_user, cid, step("t", "Get Text", "h1")))
+    assert out["t"] == "PASS  Hello"
+    assert notes(db_session, cid) == []
+
+
+def test_a_session_that_ended_stays_ended_after_a_server_restart(
+    client, standin, admin_user, building, repo, db_session
+):
+    cid, ext = attached(client, standin, admin_user, repo)
+    # The user detaches while a turn runs: the row waits for the turn to end.
+    ext.answer = lambda command: ext.detach(cid) and None
+    out = results(turn(client, standin, admin_user, cid, step("t", "Get Text", "h1")))
+    assert out["t"].startswith("Error: The browser session has ended")
+    ext.wait_closed()
+    restart()  # before the reaper ended the row
+    assert sessions.state(db_session, cid) is None
+    assert Extension(client, ext.headers).connect(cid, ext.attachment) == 404
+    assert notes(db_session, cid) == [
+        "The browser session ended: the tab was detached in the extension."
+    ]
+
+
+def test_a_session_whose_repository_is_gone_ends_at_the_restart(
+    client, standin, admin_user, building, repo, db_session
 ):
     cid, ext = attached(client, standin, admin_user, repo)
     ext.lose()
+    sessions._row(db_session, cid).repo_id = 999_999
+    db_session.flush()
+    restart()
     assert sessions.state(db_session, cid) is None
     assert notes(db_session, cid) == [
         "The browser session ended: the connection to the extension was lost."

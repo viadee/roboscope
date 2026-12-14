@@ -34,6 +34,13 @@ A waiting session that is not attached within the idle time
 (`assistant_session_idle_minutes`, default 15) ends; so does an attached one
 without a step for that long. The conversation is told in each case.
 
+A session survives a server restart (see *The command stream*): the server keeps
+what it needs in the session's row (the target's addresses, the tab's last
+address, a SHA-256 hash of the attachment, never the attachment itself) and
+restores the session at startup. The commands in flight are lost: never sent
+again, and a result posted for one is refused (409). The conversation is told
+that a step running at the restart did not finish.
+
 ## Authentication
 
 Every request carries `Authorization: Bearer <token>`: the user's API token
@@ -81,7 +88,7 @@ Attachment:
 |---|---|
 | 401 | No or invalid token |
 | 403 | Feature off, role below a floor, token scoped too low; attach: the tab's address is outside the target |
-| 404 | Not the user's conversation, or it has no live browser session |
+| 404 | Not the user's conversation, or it has no live browser session (it ended: stop reconnecting) |
 | 409 | attach: a tab is attached already. commands, results, detach: wrong or missing `attachment` (another extension); commands: a stream is open already; results: unknown, expired or already answered command id |
 | 422 | Malformed body (a field missing, too long, `status` not PASS or FAIL) |
 
@@ -121,8 +128,17 @@ data: {"reason": "stopped"}
   time, or because test building was switched off). Close the stream and unmark
   the tab.
 
-If the stream breaks (network, browser closed, the extension reloaded), the server
-ends the session and tells the conversation: there is no reconnect. The extension
+If the stream breaks (the server restarts, the network goes away), open it again
+with the same `X-RoboScope-Attachment` header, every 2 seconds for up to a minute;
+a 404 means the session is over, stop then. Keep the tab marked meanwhile. The
+server keeps an attached session for at least 90 seconds without a stream (a step
+meanwhile is refused: the extension is not connected), then ends it at its next
+check (every minute) and tells the conversation. A 409 *a command stream is open
+already* right after a break means the server has not yet noticed the old stream:
+try again. If the stream cannot be
+opened again in time, post `detach` and unmark the tab. An extension that loses
+its attachment (the extension reloaded, the browser closed) cannot reconnect: the
+session ends after those 90 seconds. The extension
 reads the stream in its service worker (`extension/src/browser-session.js`). Chrome
 stops an idle service worker after 30 seconds, but every extension API call resets
 that timer (Chrome 110 and later), so while a tab is attached the worker calls one

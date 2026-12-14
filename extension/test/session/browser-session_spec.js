@@ -83,6 +83,8 @@ function server() {
     calls: [],
     results: [],
     posted: null,
+    down: false, // the server is unreachable (restarting): a request but the list fails
+    gone: false, // the server ended the session: the stream answers 404
   };
   let stream;
   s.send = (event, data) => stream.enqueue(new TextEncoder().encode(`event: ${event}\r\ndata: ${JSON.stringify(data)}\r\n\r\n`));
@@ -97,7 +99,9 @@ function server() {
     if (path === '/3/attach') {
       return new Response(JSON.stringify({ attachment: 'k2', conversation_id: 3, target: 'shop', addresses: ['shop.test'] }));
     }
+    if (s.down) throw new TypeError('Failed to fetch');
     if (path === '/3/commands') {
+      if (s.gone) return new Response('{"detail":"No browser session in this conversation"}', { status: 404 });
       const body = new ReadableStream({ start: (c) => { stream = c; c.enqueue(new TextEncoder().encode(': connected\n\n')); } });
       opts.signal.addEventListener('abort', () => { try { stream.error(new Error('aborted')); } catch { /* closed */ } });
       return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
@@ -288,12 +292,51 @@ describe('browser sessions in the service worker', () => {
     expect(b.badge[TAB]).to.equal('');
   });
 
-  it('a stream that breaks ends the attachment', async () => {
-    await attach();
-    s.close();
-    await tick();
-    expect((await bs.list()).attached).to.equal(null);
-    expect(b.badge[TAB]).to.equal('');
+  describe('a stream that breaks', () => {
+    let saved;
+    beforeEach(() => {
+      saved = { ...bs.RECONNECT };
+      Object.assign(bs.RECONNECT, { delayMs: 10, forMs: 100 });
+    });
+    afterEach(() => Object.assign(bs.RECONNECT, saved));
+
+    it('is opened again with the attachment (a server restart), and the commands go on', async () => {
+      await attach();
+      s.down = true; // the server goes away: the stream breaks, a reconnect fails
+      s.close();
+      await tick(40);
+      expect((await bs.list()).attached).to.include({ conversationId: 3, connected: false });
+      expect(b.badge[TAB]).to.equal('RS'); // still marked while it reconnects
+      s.down = false; // the server is back
+      await tick(40);
+      const streams = s.calls.filter((c) => c.path === '/3/commands');
+      expect(streams.length).to.be.at.least(2);
+      expect(streams.every((c) => c.headers['X-RoboScope-Attachment'] === 'k2')).to.equal(true);
+      expect((await bs.list()).attached).to.include({ conversationId: 3, connected: true });
+      expect(s.calls.some((c) => c.path === '/3/detach')).to.equal(false);
+      const posted = s.result();
+      s.send('command', command('Get Text', { selector: '#total' }));
+      expect(await posted).to.include({ id: 'c-Get Text', attachment: 'k2' });
+    });
+
+    it('ends the attachment when it cannot be opened again in time', async () => {
+      await attach();
+      s.down = true;
+      s.close();
+      await tick(200);
+      expect((await bs.list()).attached).to.equal(null);
+      expect(b.badge[TAB]).to.equal('');
+    });
+
+    it('ends the attachment at once when the server has ended the session', async () => {
+      await attach();
+      s.gone = true;
+      s.close();
+      await tick(40);
+      expect((await bs.list()).attached).to.equal(null);
+      expect(s.calls.filter((c) => c.path === '/3/commands').length).to.equal(2); // no more tries
+      expect(b.badge[TAB]).to.equal('');
+    });
   });
 
   it('answers only the extension\'s own pages, never a content script', async () => {
