@@ -415,8 +415,9 @@ const fr: DocsContent = [
       refusée ; tapez le secret vous-même dans l’onglet.</li>
   <li>Le test écrit est du Robot Framework ordinaire et s’exécute plus tard sur le serveur. Le comportement dans l’extension
       peut différer de la Browser library dans des cas limites ; confirmez donc le test par une exécution avant de l’accepter.</li>
-  <li>Une session en attente ou inactive se termine après le délai d’inactivité ; un redémarrage du serveur termine toutes les
-      sessions de navigateur.</li>
+  <li>Une session en attente ou inactive se termine après le délai d’inactivité. Une session de navigateur continue après un
+      redémarrage du serveur ou une coupure réseau : l’extension se reconnecte d’elle-même pendant une minute ; une étape en
+      cours à ce moment-là ne se termine pas. Si elle ne se reconnecte pas, la session se termine.</li>
 </ul>`
       },
       {

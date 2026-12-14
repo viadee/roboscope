@@ -401,7 +401,9 @@ const de: DocsContent = [
   <li>Der entstehende Test ist gewöhnliches Robot Framework und läuft später auf dem Server. Das Verhalten in der
       Erweiterung kann in Randfällen von der Browser-Library abweichen; bestätigen Sie den Test daher mit einem Lauf,
       bevor Sie ihn übernehmen.</li>
-  <li>Eine wartende oder unbenutzte Sitzung endet nach der Leerlaufzeit; ein Neustart des Servers beendet alle Browser-Sitzungen.</li>
+  <li>Eine wartende oder unbenutzte Sitzung endet nach der Leerlaufzeit. Eine Browser-Sitzung geht nach einem Neustart des
+      Servers oder einer Netzwerkunterbrechung weiter: Die Erweiterung verbindet sich eine Minute lang selbst neu; ein Schritt,
+      der in diesem Moment lief, wird nicht beendet. Verbindet sie sich nicht neu, endet die Sitzung.</li>
 </ul>`
       },
       {

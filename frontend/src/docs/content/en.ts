@@ -413,7 +413,9 @@ const en: DocsContent = [
   <li>The test that is written is ordinary Robot Framework and runs on the server later. Behaviour in
       the extension can differ from the Browser library in edge cases, so confirm the test with a run
       before you accept it.</li>
-  <li>A waiting or idle session ends after the idle time; a server restart ends every browser session.</li>
+  <li>A waiting or idle session ends after the idle time. A browser session goes on after a server restart or a
+      network break: the extension reconnects by itself for a minute; a step that was running at that moment does
+      not finish. If it does not reconnect, the session ends.</li>
 </ul>`
       },
       {
