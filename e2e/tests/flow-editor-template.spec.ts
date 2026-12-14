@@ -4,9 +4,8 @@
  * round-trips into the .robot via the Code tab.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { loginAndGoToDashboard } from '../helpers';
+import { API, loginAndGoToDashboard } from '../helpers';
 
-const API = 'http://localhost:8000/api/v1';
 const EMAIL = 'admin@roboscope.local';
 const PASSWORD = 'admin123';
 
@@ -105,6 +104,44 @@ test.describe('Flow Editor — [Template] data table', () => {
     expect(text).toContain('[Template]    Add Should Be');
     expect(text).toContain('9');
     expect(text).toContain('10');
+  });
+
+  test('a cell being typed survives a graph rebuild that lands before its blur', async ({ page }) => {
+    // The flake behind "the 9 is missing": the keyword signatures load in the
+    // background and rebuild the graph when they arrive. A rebuild re-renders
+    // the table, and Vue resets every cell input to the committed value, so a
+    // cell typed but not yet blurred lost its text (and its change event).
+    // Hold the keyword requests and release them while a cell is being typed.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const held: Promise<void>[] = [];
+    const hold = (body: object) => (route: import('@playwright/test').Route) => {
+      held.push(gate.then(() => route.fulfill({ json: body })));
+    };
+    const kw = { name: 'Add Should Be', library: 'Tpl', args: ['a', 'b', 'expected'] };
+    await page.route('**/api/v1/environments/*/keywords*', hold({ status: 'ready', keywords: [{ ...kw, shortdoc: '' }] }));
+    await page.route('**/api/v1/ai/rf-knowledge/keywords*', hold({ results: [{ ...kw, doc: '' }] }));
+
+    await openFlow(page, repoId);
+    const table = page.getByTestId('flow-template-table');
+    await expect(table).toBeVisible({ timeout: 8_000 });
+    await page.getByTestId('flow-template-add-row').dispatchEvent('click');
+    const cells = table.locator('tr').nth(2).getByTestId('flow-template-cell');
+    await cells.nth(0).fill('9');
+
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    release();
+    await Promise.all(held);
+    await expect(cells.nth(0)).toHaveValue('9');
+
+    await cells.nth(1).fill('1');
+    await cells.nth(2).fill('10');
+    await cells.nth(2).blur();
+    await page.locator('button', { hasText: /^Code$/ }).first().click();
+    const code = page.locator('.cm-content');
+    await expect(code).toBeVisible({ timeout: 8_000 });
+    // CodeMirror renders the separator as NBSPs.
+    expect((await code.innerText()).replace(/\u00a0/g, ' ')).toContain('9    1    10');
   });
 
   test('editing the SECOND test case does not reset the active item to the first (regression: deep form-watcher reset)', async ({ page }) => {

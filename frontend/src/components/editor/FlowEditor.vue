@@ -310,8 +310,9 @@ function removeLibrary(idx: number): void {
 // add / edit / remove suite variables inline — the biggest previously-missing
 // piece (you could loop over `${items}` but never define it without leaving
 // the Flow tab). Mutations write straight to `form.variables`; RobotEditor's
-// form watcher re-emits the `.robot` text. Edits commit on blur/Enter (not a
-// continuous v-model into the form) to match the libraries-panel discipline.
+// form watcher re-emits the `.robot` text. Values commit on every input (see
+// the [Template] note below for why); names commit on change, since they are
+// normalised to `${...}`.
 
 const variablesPanelOpen = ref(false)
 const newVarName = ref('')
@@ -380,7 +381,11 @@ function removeVariable(idx: number): void {
 
 // --- Story FE-TPL: [Template] data-row table editing ---
 // All edits write straight to the test case's `templateRows` by index; the
-// form watcher rebuilds the graph (the cell input already committed on blur).
+// form watcher rebuilds the graph. Cells (like the variable and suite-setting
+// values) commit on every `input`, not on `change`: a `:value` input that only
+// commits on blur loses its typed text when anything re-renders it first (Vue
+// resets el.value to the bound value, e.g. when keyword signatures arrive and
+// rebuild the graph), and the reset also swallows the blur's change event.
 function templateRowsFor(sectionIndex: number): string[][] {
   const tc = props.form.testCases[sectionIndex]
   if (!tc) return []
@@ -2335,8 +2340,7 @@ function onDebugOverlayClose(): void {
     </div>
 
     <!-- *** Variables *** panel — define / edit / remove suite variables
-         inline. Edits commit on blur/Enter (change event), never a
-         continuous v-model into the form. -->
+         inline. Values commit on input, names on change (normalised). -->
     <div v-if="variablesPanelOpen" class="flow-libraries" data-testid="flow-variables-panel">
       <fieldset :disabled="readOnly" class="ro-fieldset">
       <div class="flow-vars__rows">
@@ -2362,7 +2366,7 @@ function onDebugOverlayClose(): void {
             spellcheck="false"
             autocomplete="off"
             data-testid="flow-variable-value"
-            @change="updateVariableValue(entry.idx, ($event.target as HTMLInputElement).value)"
+            @input="updateVariableValue(entry.idx, ($event.target as HTMLInputElement).value)"
           />
           <button
             type="button"
@@ -2447,7 +2451,7 @@ function onDebugOverlayClose(): void {
             spellcheck="false"
             autocomplete="off"
             data-testid="flow-suite-setting-value"
-            @change="updateSuiteSettingValue(entry.idx, ($event.target as HTMLInputElement).value)"
+            @input="updateSuiteSettingValue(entry.idx, ($event.target as HTMLInputElement).value)"
           />
           <button
             type="button"
@@ -2602,7 +2606,7 @@ function onDebugOverlayClose(): void {
                         data-testid="flow-template-cell"
                         :disabled="readOnly"
                         @mousedown.stop
-                        @change="updateTemplateCell(nodeProps.data.sectionIndex, r, c, ($event.target as HTMLInputElement).value)"
+                        @input="updateTemplateCell(nodeProps.data.sectionIndex, r, c, ($event.target as HTMLInputElement).value)"
                       />
                     </td>
                     <td v-if="!readOnly">
