@@ -284,18 +284,56 @@ def test_a_passing_run_continues_with_the_pass(
     assert conv["messages"][-1]["content"] == "All green."
 
 
-def test_roboscopes_own_settings_do_not_reach_a_workspace_run(
+SERVERS = {"SECRET_KEY": "the-servers-key", "GITHUB_TOKEN": "ghp-servers", "AWS_PROFILE": "ops"}
+
+
+def test_a_workspace_run_gets_a_minimal_environment(
     client, standin, admin_user, building, git_repo, db_session, held, monkeypatch
 ):
-    monkeypatch.setenv("SECRET_KEY", "the-servers-key")
-    probe = "*** Test Cases ***\nNo Key\n    Should Be Equal    %{SECRET_KEY=absent}    absent\n"
+    """What the run needs (PATH, HOME, locale, the insecure-TLS seam's variables, the
+    environment's variables), nothing else of the server's: neither RoboScope's own
+    settings nor whatever else the server process holds (tokens, cloud profiles)."""
+    for key, value in {**SERVERS, "LANG": "de_DE.UTF-8", "GIT_SSL_NO_VERIFY": "true"}.items():
+        monkeypatch.setenv(key, value)
+    absent = "".join(f"    Should Be Equal    %{{{k}=absent}}    absent\n" for k in SERVERS)
+    probe = (
+        "*** Test Cases ***\nMinimal\n" + absent + "    Should Not Be Empty    %{PATH}\n"
+        "    Should Not Be Empty    %{HOME}\n    Should Be Equal    %{LANG}    de_DE.UTF-8\n"
+        "    Should Be Equal    %{GIT_SSL_NO_VERIFY}    true\n"
+        f"    Should Be Equal    %{{SHOP_PW}}    {SECRET}\n"
+    )
     cid = new_conversation(client, admin_user)
     turn(client, standin, admin_user, cid, write("w", git_repo, "tests/probe.robot", probe))
     pending = propose_run(client, standin, admin_user, cid, git_repo, "tests/probe.robot")
 
     approved_run(client, standin, held, admin_user, cid, pending)
 
-    assert the_run(db_session).status == "passed"
+    run = the_run(db_session)
+    assert run.status == "passed", (Path(run.output_dir) / "stdout.log").read_text()
+
+
+def test_a_dry_run_gets_a_minimal_environment(
+    client, standin, admin_user, building, git_repo, monkeypatch
+):
+    for key, value in {**SERVERS, "npm_config_strict_ssl": "false"}.items():
+        monkeypatch.setenv(key, value)
+    given = []
+    real = workspace_runs.harness_run.local
+    monkeypatch.setattr(
+        workspace_runs.harness_run, "local", lambda *a, **o: given.append(o) or real(*a, **o)
+    )
+    cid = new_conversation(client, admin_user)
+    out = results(
+        turn(
+            client, standin, admin_user, cid,
+            act("d", "dry_run_workspace", repo_id=git_repo.id, path="tests/orders.robot"),
+        )
+    )  # fmt: skip
+    assert out["d"].endswith("no syntax or keyword errors."), out["d"]
+    (options,) = given
+    assert not set(SERVERS) & set(options["env"])
+    assert options["env"]["SHOP_PW"] == SECRET and "PATH" in options["env"]
+    assert options["env"]["npm_config_strict_ssl"] == "false"  # the insecure-TLS seam's
 
 
 # --- the boundary ------------------------------------------------------------------------------

@@ -1625,7 +1625,9 @@ Recording 21
   d’hébergement des dépôts sont remplacés par <code>***</code> partout où l’on peut lire les résultats d’une exécution :
 </p>
 <ul>
-  <li>Après une exécution, dans chaque fichier texte de sa sortie ; <code>output.xml</code>, <code>log.html</code> et
+  <li>Après une exécution, subprocess ou Docker, dans chaque fichier texte de sa sortie et dans ses noms de fichiers
+      (une capture d’écran nommée d’après un secret est renommée, et la référence du journal suit) ;
+      <code>output.xml</code>, <code>log.html</code> et
       <code>report.html</code> sont régénérés à partir de la sortie masquée, et les résultats stockés pour les rapports et
       statistiques en proviennent.</li>
   <li>Dans les vues d’exécution et de rapport, les téléchargements et exports, y compris pour les exécutions stockées auparavant.</li>
@@ -1636,15 +1638,26 @@ Recording 21
 </p>
 <h4>Limites</h4>
 <ul>
-  <li>Les captures d’écran et autres fichiers binaires ne sont pas masqués : un secret visible sur une page reste dans l’image.</li>
-  <li>Les données compressées dans un <code>log.html</code> stocké avant cette version ne sont pas atteintes.</li>
+  <li>Le contenu des captures d’écran et autres fichiers binaires n’est pas masqué : un secret visible sur une page reste
+      dans l’image (aucune reconnaissance de texte n’est faite). Gardez les secrets hors de l’écran quand un test prend une
+      capture, par exemple en la prenant avant la saisie d’un mot de passe. Un fichier dont le nom masqué ne
+      peut pas être donné (déjà pris par un autre fichier, ou sous Windows, où <code>*</code> n’est pas permis
+      dans les noms) est supprimé au lieu d’être renommé.</li>
+  <li>Une sortie stockée avant cette version, ou avant qu’une variable ne soit marquée secrète, est masquée à la lecture ;
+      pour la masquer aussi au stockage (y compris les données compressées de <code>log.html</code>), un administrateur
+      appelle <code>POST /api/v1/audit/masking/run</code>.</li>
+  <li>Un fichier que le conteneur Docker a laissé dans un dossier où le serveur ne peut pas écrire n’est masqué qu’à la lecture.</li>
   <li>Seule la valeur stockée elle-même est reconnue : un secret de moins de quatre caractères, encodé (par exemple en
       Base64), découpé ou transformé par le test n’est pas masqué, pas plus qu’une valeur dans une variable non marquée secrète.</li>
 </ul>
 <p>
   L’<strong>Assistant</strong> masque plus largement avant que quoi que ce soit n’atteigne le modèle ou la conversation
   stockée : chaque secret de l’instance (tous les environnements, secrets de signature des webhooks, clés des fournisseurs,
-  jetons d’hébergement) et les identifiants contenus dans les URL.
+  jetons d’hébergement) et les identifiants contenus dans les URL. Une exécution, une exécution à blanc ou une session
+  que l’Assistant lance ne reçoit de l’environnement du serveur que ce dont elle a besoin (PATH, HOME, paramètres
+  régionaux, les variables insecure-TLS), plus les variables de l’environnement (définissez-y un proxy comme
+  <code>HTTPS_PROXY</code> : celui du serveur n’est pas transmis) ; une exécution ordinaire ne reçoit
+  jamais le <code>SECRET_KEY</code> ni le <code>DATABASE_URL</code> de RoboScope.
 </p>`
       }
     ]

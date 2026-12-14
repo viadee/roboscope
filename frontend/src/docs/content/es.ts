@@ -1642,7 +1642,9 @@ Recording 21
   ejecución:
 </p>
 <ul>
-  <li>Tras una ejecución, en cada archivo de texto de su salida; <code>output.xml</code>, <code>log.html</code> y
+  <li>Tras una ejecución, subprocess o Docker, en cada archivo de texto de su salida y en sus nombres de archivo (una
+      captura de pantalla con el nombre de un secreto se renombra, y la referencia del log la sigue);
+      <code>output.xml</code>, <code>log.html</code> y
       <code>report.html</code> se generan de nuevo a partir de la salida enmascarada, y los resultados guardados para informes y
       estadísticas proceden de ella.</li>
   <li>En las vistas de ejecución e informe, descargas y exportaciones, también para ejecuciones guardadas antes.</li>
@@ -1653,15 +1655,24 @@ Recording 21
 </p>
 <h4>Límites</h4>
 <ul>
-  <li>Las capturas de pantalla y otros archivos binarios no se enmascaran: un secreto visible en una página queda en la imagen.</li>
-  <li>Los datos comprimidos dentro de un <code>log.html</code> guardado antes de esta versión no se alcanzan.</li>
+  <li>El contenido de las capturas de pantalla y otros archivos binarios no se enmascara: un secreto visible en una página
+      queda en la imagen (no se hace reconocimiento de texto). Mantenga los secretos fuera de la pantalla cuando una prueba
+      toma una captura, por ejemplo tomándola antes de escribir una contraseña. Un archivo cuyo nombre enmascarado
+      no se puede dar (ya lo tiene otro archivo, o en Windows, donde <code>*</code> no se permite en los nombres) se
+      elimina en lugar de renombrarse.</li>
+  <li>La salida guardada antes de esta versión, o antes de que una variable se marcara como secreta, se enmascara al leerla;
+      para enmascararla también en disco (incluidos los datos comprimidos de <code>log.html</code>), un administrador llama a
+      <code>POST /api/v1/audit/masking/run</code>.</li>
+  <li>Un archivo que el contenedor Docker dejó en una carpeta donde el servidor no puede escribir solo se enmascara al leerlo.</li>
   <li>Solo se reconoce el valor guardado tal cual: un secreto de menos de cuatro caracteres, codificado (por ejemplo en Base64),
       partido o transformado por la prueba no se enmascara, ni un valor en una variable que no esté marcada como secreta.</li>
 </ul>
 <p>
   El <strong>Asistente</strong> enmascara más ampliamente antes de que algo llegue al modelo o a la conversación guardada: cada
   secreto de la instancia (todos los entornos, secretos de firma de webhooks, claves de proveedores, tokens de alojamiento) y las
-  credenciales dentro de URLs.
+  credenciales dentro de URLs. Una ejecución, ejecución en seco o sesión que inicia el Asistente recibe del entorno del
+  servidor solo lo que necesita (PATH, HOME, configuración regional, las variables insecure-TLS) y las variables del
+  entorno (defina allí un proxy como <code>HTTPS_PROXY</code>: el del servidor no se transmite); una ejecución ordinaria nunca recibe el <code>SECRET_KEY</code> ni el <code>DATABASE_URL</code> de RoboScope.
 </p>`
       }
     ]

@@ -265,6 +265,7 @@ CLASSIFICATION = {
     "GET /audit/export": EXCLUDED,  # file download
     "GET /audit/filters": READ,
     "POST /audit/retention/run": IRREVERSIBLE,  # deletes old runs and reports
+    "POST /audit/masking/run": IRREVERSIBLE,  # rewrites stored run output for good
     # Debugger: interactive stepping through a test with live variable values, in
     # the debugger view.
     "POST /debug/sessions": EXCLUDED,

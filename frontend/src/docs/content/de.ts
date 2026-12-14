@@ -1611,7 +1611,8 @@ Recording 21
   Hosting-Tokens der Repositorys werden überall durch <code>***</code> ersetzt, wo man die Ergebnisse eines Laufs lesen kann:
 </p>
 <ul>
-  <li>Nach einem Lauf in jeder Textdatei seiner Ausgabe; <code>output.xml</code>, <code>log.html</code> und
+  <li>Nach einem Lauf, ob Subprocess oder Docker, in jeder Textdatei seiner Ausgabe und in ihren Dateinamen (ein nach
+      einem Geheimnis benanntes Bildschirmfoto wird umbenannt, der Verweis im Log folgt); <code>output.xml</code>, <code>log.html</code> und
       <code>report.html</code> werden aus der maskierten Ausgabe neu erzeugt, und die für Reports und Statistik
       gespeicherten Ergebnisse stammen daraus.</li>
   <li>In den Lauf- und Report-Ansichten, Downloads und Exporten, auch für früher gespeicherte Läufe.</li>
@@ -1622,8 +1623,16 @@ Recording 21
 </p>
 <h4>Grenzen</h4>
 <ul>
-  <li>Bildschirmfotos und andere Binärdateien werden nicht maskiert: Ein auf einer Seite sichtbares Geheimnis bleibt im Bild.</li>
-  <li>Die komprimierten Daten in einem <code>log.html</code>, das vor dieser Version gespeichert wurde, werden nicht erreicht.</li>
+  <li>Der Inhalt von Bildschirmfotos und anderen Binärdateien wird nicht maskiert: Ein auf einer Seite sichtbares
+      Geheimnis bleibt im Bild (es gibt keine Texterkennung). Halten Sie Geheimnisse vom Bildschirm fern, wenn ein Test
+      ein Bildschirmfoto macht, etwa indem Sie es vor der Eingabe eines Passworts aufnehmen. Eine Datei, deren
+      maskierter Name nicht vergeben werden kann (schon von einer anderen Datei belegt, oder unter Windows, wo
+      <code>*</code> in Namen nicht erlaubt ist), wird entfernt statt umbenannt.</li>
+  <li>Ausgabe, die vor dieser Version gespeichert wurde oder bevor eine Variable als geheim markiert war, wird beim
+      Auslesen maskiert; um sie auch gespeichert zu maskieren (einschließlich der komprimierten Daten in
+      <code>log.html</code>), ruft ein Administrator <code>POST /api/v1/audit/masking/run</code> auf.</li>
+  <li>Eine Datei, die der Docker-Container in einem Ordner hinterlassen hat, den der Server nicht beschreiben kann, wird
+      nur beim Auslesen maskiert.</li>
   <li>Erkannt wird nur der gespeicherte Wert selbst: Ein Geheimnis mit weniger als vier Zeichen, ein kodiertes (etwa
       Base64), geteiltes oder vom Test umgeformtes wird nicht maskiert, ebenso wenig ein Wert in einer Variablen, die
       nicht als geheim markiert ist.</li>
@@ -1631,7 +1640,10 @@ Recording 21
 <p>
   Der <strong>Assistent</strong> maskiert weiter, bevor etwas das Modell oder die gespeicherte Unterhaltung erreicht: jedes
   Geheimnis der Instanz (alle Umgebungen, Webhook-Signatur-Geheimnisse, Anbieter-Schlüssel, Hosting-Tokens) und
-  Zugangsdaten in URLs.
+  Zugangsdaten in URLs. Ein Lauf, Trockenlauf oder eine Sitzung, die der Assistent startet, bekommt von der Umgebung
+  des Servers nur, was nötig ist (PATH, HOME, Gebietsschema, die Insecure-TLS-Variablen), dazu die Variablen der
+  Umgebung (setzen Sie einen Proxy wie <code>HTTPS_PROXY</code> dort: der des Servers wird nicht weitergegeben);
+  ein gewöhnlicher Lauf bekommt nie RoboScopes <code>SECRET_KEY</code> oder <code>DATABASE_URL</code>.
 </p>`
       }
     ]
