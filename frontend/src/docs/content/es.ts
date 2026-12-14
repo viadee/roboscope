@@ -552,6 +552,7 @@ const es: DocsContent = [
   <tbody>
     <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Presupuesto de tokens de una conversación (0 = sin límite)</td></tr>
     <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Tokens por usuario y día, UTC (0 = sin límite)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Llamadas al modelo por respuesta antes de que el asistente se detenga</td></tr>
     <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Sesiones simultáneas en toda la instancia</td></tr>
     <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minutos tras los que termina una sesión sin uso</td></tr>
     <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Presupuesto de tokens de una reparación desatendida</td></tr>

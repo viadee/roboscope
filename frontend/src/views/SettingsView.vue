@@ -74,6 +74,7 @@ const SETTING_DESC_IDS: Record<string, string> = {
   assistant_session_idle_minutes: 'assistantSessionIdleMinutes',
   assistant_tokens_per_conversation: 'assistantTokensPerConversation',
   assistant_tokens_per_user_day: 'assistantTokensPerUserDay',
+  assistant_steps_per_answer: 'assistantStepsPerAnswer',
 }
 function settingDescription(setting: { key: string; description?: string | null }): string {
   const id = SETTING_DESC_IDS[setting.key]

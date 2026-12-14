@@ -1012,6 +1012,7 @@ export default {
       assistantSessionIdleMinutes: 'Minutes après lesquelles une session inutilisée de l\'assistant sur le serveur se termine.',
       assistantTokensPerConversation: 'Budget de jetons d\'une conversation avec l\'assistant (0 = sans limite).',
       assistantTokensPerUserDay: 'Budget de jetons par utilisateur et par jour, compté en UTC (0 = sans limite).',
+      assistantStepsPerAnswer: 'Appels au modèle que l’assistant peut faire pour une réponse avant de s’arrêter. La construction d’un test en coûte un par étape.',
     },
     general: 'Général',
     users: 'Utilisateurs',

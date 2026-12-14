@@ -557,6 +557,7 @@ const fr: DocsContent = [
   <tbody>
     <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Budget de jetons d’une conversation (0 = sans limite)</td></tr>
     <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Jetons par utilisateur et par jour, UTC (0 = sans limite)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Appels au modèle par réponse avant l’arrêt de l’assistant</td></tr>
     <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Sessions simultanées sur toute l’instance</td></tr>
     <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minutes après lesquelles une session inutilisée se termine</td></tr>
     <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Budget de jetons d’une réparation sans surveillance</td></tr>

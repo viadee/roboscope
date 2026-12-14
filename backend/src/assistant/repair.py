@@ -81,7 +81,7 @@ DAY_KEY = "assistant_repairs_per_repo_day"
 MINUTES_KEY = "assistant_repair_minutes"
 DEFAULTS = {TOKENS_KEY: 200_000, DAY_KEY: 3, MINUTES_KEY: 30}
 EVENT = "repair.finished"
-MAX_TURNS = 8  # each up to `loop.MAX_MODEL_CALLS` model calls
+MAX_TURNS = 8  # each up to `budget.STEPS_KEY` model calls
 POLL_SECONDS = 2.0  # while a run of the workspace runs
 VERDICTS = ("test_defect", "application_defect", "cannot_repair")
 # Branches a repair or the assistant works on: never repaired (loop prevention).

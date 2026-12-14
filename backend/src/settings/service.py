@@ -291,6 +291,13 @@ DEFAULT_SETTINGS = [
         "description": "Token budget per user and day, UTC (0 = no limit).",
     },
     {
+        "key": "assistant_steps_per_answer",
+        "value": "40",
+        "value_type": "int",
+        "category": "ai",
+        "description": "Model calls the assistant may make for one answer before it stops.",
+    },
+    {
         "key": "features.assistantUnattendedRepair",
         "value": "false",
         "value_type": "bool",

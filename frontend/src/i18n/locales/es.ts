@@ -1012,6 +1012,7 @@ export default {
       assistantSessionIdleMinutes: 'Minutos tras los cuales termina una sesión no usada del asistente en el servidor.',
       assistantTokensPerConversation: 'Presupuesto de tokens de una conversación con el asistente (0 = sin límite).',
       assistantTokensPerUserDay: 'Presupuesto de tokens por usuario y día, contado en UTC (0 = sin límite).',
+      assistantStepsPerAnswer: 'Llamadas al modelo que el asistente puede hacer para una respuesta antes de detenerse. Construir una prueba cuesta una por paso.',
     },
     general: 'General',
     users: 'Usuarios',

@@ -1012,6 +1012,7 @@ export default {
       assistantSessionIdleMinutes: 'Minutes after which an unused assistant session on the server ends.',
       assistantTokensPerConversation: 'Token budget of one assistant conversation (0 = no limit).',
       assistantTokensPerUserDay: 'Token budget per user and day, counted in UTC (0 = no limit).',
+      assistantStepsPerAnswer: 'Model calls the assistant may make for one answer before it stops. Building a test takes one per step.',
     },
     general: 'General',
     users: 'Users',

@@ -543,6 +543,7 @@ const de: DocsContent = [
   <tbody>
     <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Token-Budget einer Unterhaltung (0 = kein Limit)</td></tr>
     <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Tokens je Benutzer und Tag, UTC (0 = kein Limit)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Modellaufrufe je Antwort, bevor der Assistent stoppt</td></tr>
     <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Gleichzeitige Sitzungen auf der ganzen Instanz</td></tr>
     <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minuten, nach denen eine unbenutzte Sitzung endet</td></tr>
     <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Token-Budget einer unbeaufsichtigten Reparatur</td></tr>

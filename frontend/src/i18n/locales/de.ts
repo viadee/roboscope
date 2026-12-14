@@ -1012,6 +1012,7 @@ export default {
       assistantSessionIdleMinutes: 'Minuten, nach denen eine unbenutzte Sitzung des Assistenten auf dem Server endet.',
       assistantTokensPerConversation: 'Token-Budget einer Unterhaltung mit dem Assistenten (0 = unbegrenzt).',
       assistantTokensPerUserDay: 'Token-Budget je Benutzer und Tag, gezählt in UTC (0 = unbegrenzt).',
+      assistantStepsPerAnswer: 'Modellaufrufe, die der Assistent für eine Antwort machen darf, bevor er stoppt. Beim Testbau kostet jeder Schritt einen.',
     },
     general: 'Allgemein',
     users: 'Benutzer',
