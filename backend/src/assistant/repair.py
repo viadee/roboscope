@@ -514,19 +514,31 @@ def change_refusal(home: Path) -> str | None:
     import, code-evaluating or process keyword, run-time keyword name or
     expression beyond comparisons (`_risks`)."""
     text = workspace.diff(home)
-    paths = {line[6:] for line in text.splitlines() if line.startswith(("+++ b/", "--- a/"))}
-    for rel in sorted(paths):
+    for rel in workspace.changed(home):
         name = PurePosixPath(rel).name.lower()
         if not name.endswith(workspace.ALLOWED) or name in workspace.UNWRITABLE:
             return f"it changes {rel}: only test, resource and data files may change"
     if workspace_runs._unchecked(home):
         return "it adds inline Python, an import keyword, or a Library or Variables import"
-    if any(line.startswith("+") and "!!python" in line for line in text.splitlines()):
+    python_tag = ("!!python", "tag:yaml.org,2002:python")  # the short and the long form
+    if any(
+        line.startswith("+") and any(t in line for t in python_tag) for line in text.splitlines()
+    ):
         return "it adds a YAML Python tag"
     for rel, old, new in workspace_runs.texts(home, text):
         added = _risks(new) - _risks(old)
         if added:
             return f"{rel} adds {sorted(reason for reason, _ in added)[0]}"
+    return None
+
+
+def path_refusal(home: Path, path) -> str | None:
+    """Why the run of `path` would escape the change check: a file named
+    explicitly is parsed whatever its kind (Robot Framework runs a JSON suite
+    then), and the change check reads test files only. A folder runs .robot files."""
+    path = str(path or "")
+    if path and not path.lower().endswith(".robot") and not (home / "work" / path).is_dir():
+        return f"{path} is no .robot file or folder"
     return None
 
 
@@ -556,9 +568,7 @@ def _run_workspace(args: dict, ctx: ToolContext) -> str:
         raise ValueError(f"Refused: {why}. The repair ends without a proposal.")
     digest = workspace.digest(workspace.diff(home))
     path = str(args.get("path") or "")
-    # A file named explicitly is parsed whatever its kind (Robot Framework runs a
-    # JSON suite then), and the change check reads test files only.
-    if path and not path.lower().endswith(".robot") and not (home / "work" / path).is_dir():
+    if path_refusal(home, path):
         raise ValueError("Run a .robot file or a folder of the workspace.")
     run = workspace_runs.start_run(ctx.db, ctx.user, ctx.conversation.id, repo.id, path, digest)
     _wait(ctx, env, run.id)

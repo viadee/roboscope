@@ -689,6 +689,10 @@ def _step_tool(args: dict, ctx: ToolContext) -> str:
         raise ValueError("keyword must be the name of a Robot Framework keyword")
     if not (isinstance(arguments, list) and all(isinstance(a, str) for a in arguments)):
         raise ValueError("args must be a list of strings, one per argument")
+    from src.assistant import autonomous
+
+    if why := autonomous.step_refusal(ctx, keyword.strip(), arguments):
+        return why
     return step(ctx, keyword.strip(), arguments)
 
 

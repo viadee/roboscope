@@ -1021,6 +1021,8 @@ export default {
       assistantWebhooksRole: 'Quién puede cambiar webhooks a través del asistente',
       assistantTestBuilding: 'Permitir construir pruebas con sesiones',
       assistantTestBuildingRole: 'Quién puede construir pruebas con sesiones',
+      assistantAutonomousBuilding: 'Permitir la construcción autónoma',
+      assistantAutonomousBuildingRole: 'Quién puede activar la construcción autónoma',
       assistantUnattendedRepair: 'Permitir reparaciones desatendidas',
       assistantRepairTokens: 'Tokens por reparación',
       assistantRepairsPerRepoDay: 'Reparaciones por proyecto y día',
@@ -1067,6 +1069,8 @@ export default {
       assistantWebhooksRole: 'Rol mínimo que puede cambiar webhooks mediante el asistente: viewer, runner, editor o admin (admin por defecto). El rol propio de los endpoints de webhooks sigue aplicándose.',
       assistantTestBuilding: 'Permite al asistente iniciar en el servidor sesiones sin ventana contra los objetivos del mapa de objetivos de un repositorio, para ver la aplicación mientras construye pruebas. Cada inicio necesita una aprobación.',
       assistantTestBuildingRole: 'Rol mínimo que puede construir pruebas con sesiones mediante el asistente: viewer, runner, editor o admin (editor por defecto).',
+      assistantAutonomousBuilding: 'Permite a los usuarios activar la construcción autónoma en una conversación: las sesiones contra objetivos del mapa y las ejecuciones del espacio de trabajo del asistente se inician sin aprobación individual, tras la comprobación de cambios. Aceptar, publicar y cualquier otra acción siguen preguntando.',
+      assistantAutonomousBuildingRole: 'Rol mínimo que puede activar la construcción autónoma en una conversación: viewer, runner, editor o admin (editor por defecto).',
       assistantSessionsMax: 'Sesiones simultáneas del asistente en el servidor, para toda la instancia.',
       assistantUnattendedRepair: 'Una ejecución programada o lanzada por webhook que falla inicia una reparación desatendida en los repositorios cuyos editores la activaron. Termina en una pull request, una rama enviada o una propuesta en espera; nada se fusiona.',
       assistantRepairTokens: 'Presupuesto de tokens de una reparación desatendida (0 = sin límite).',
@@ -2328,6 +2332,7 @@ export default {
       cancel: 'Cancelar',
       invalidValue: '{name} no es un valor válido. Escríbalo en JSON, p. ej. 3, true o ["a"].',
       irreversible: 'Irreversible: se aprueba por separado',
+      automatic: 'Hecho automáticamente (construcción autónoma).',
       waitsForTarget:
         'Toma su destino del paso {step}: podrá aprobarlo cuando el paso {step} se haya ejecutado y el destino se muestre aquí.',
       unsignedWebhook:
@@ -2419,6 +2424,12 @@ export default {
     untitled: 'Conversación sin título',
     unattended: 'Desatendida',
     unattendedHelp: 'Una reparación desatendida de una ejecución fallida, hecha con tus permisos. Puedes leerla y continuarla tú.',
+    autonomous: {
+      label: 'Construir de forma autónoma',
+      help: 'En esta conversación, el asistente inicia sesiones y ejecuta sus propios cambios sin preguntarte cada vez. Aceptar el cambio, publicarlo y todo lo demás sigue preguntando.',
+      on: 'La construcción autónoma está activada: el asistente construye y ejecuta la prueba en su espacio de trabajo sin preguntarte. Aceptar el cambio en el proyecto sigue preguntando.',
+      off: 'Desactivar',
+    },
     repairFinished: 'Reparación desatendida terminada',
     repairOutcome: {
       pull_request: 'Hay una pull request abierta para revisar.',

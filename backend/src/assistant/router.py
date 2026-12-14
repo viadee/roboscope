@@ -23,6 +23,7 @@ from src.ai.models import AiProvider
 from src.assistant import (
     actions,  # noqa: F401  (registers the action tools)
     approval,
+    autonomous,
     budget,
     lease,
     publish,
@@ -44,6 +45,7 @@ from src.assistant.models import Conversation, Message, PendingAction, UsageDay
 from src.assistant.schemas import (
     ActionEdit,
     ActionResponse,
+    AutonomousSwitch,
     ConversationRename,
     ConversationResponse,
     ConversationSummary,
@@ -318,6 +320,7 @@ def get_conversation(
                 for a in actions_of(db, conv.id)
             ],
             "working": working,
+            "autonomous_available": autonomous.refusal(db, user) is None,
         }
     )
 
@@ -331,6 +334,29 @@ def rename_conversation(
 ) -> Conversation:
     conv = _own_conversation(db, user, conversation_id)
     conv.title = body.title
+    db.commit()
+    db.refresh(conv)
+    return conv
+
+
+@router.put("/conversations/{conversation_id}/autonomous", response_model=ConversationSummary)
+def switch_autonomous(
+    conversation_id: int,
+    body: AutonomousSwitch,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Conversation:
+    """Switch autonomous building of the conversation on or off, by its owner only
+    (ADR-0010). Outside the action catalog (`/assistant`): the model never reaches
+    it. On: 403, audited, with the flags or the role floor against it; off: always,
+    also while a turn runs, whose next action then asks again."""
+    conv = _own_conversation(db, user, conversation_id)
+    if body.on and (why := autonomous.refusal(db, user)):
+        kind = "feature_disabled" if "switched off" in why else f"insufficient_role:{user.role}"
+        _audit_block(db, request, user, f"{kind}:assistant_autonomous_building", "assistant")
+        raise HTTPException(status_code=403, detail=why)
+    conv.autonomous = body.on
     db.commit()
     db.refresh(conv)
     return conv

@@ -1021,6 +1021,8 @@ export default {
       assistantWebhooksRole: 'Who may change webhooks through the assistant',
       assistantTestBuilding: 'Allow test building with sessions',
       assistantTestBuildingRole: 'Who may build tests with sessions',
+      assistantAutonomousBuilding: 'Allow autonomous building',
+      assistantAutonomousBuildingRole: 'Who may switch on autonomous building',
       assistantUnattendedRepair: 'Allow unattended repairs',
       assistantRepairTokens: 'Tokens per repair',
       assistantRepairsPerRepoDay: 'Repairs per project and day',
@@ -1067,6 +1069,8 @@ export default {
       assistantWebhooksRole: 'Lowest role that may change webhooks through the assistant: viewer, runner, editor or admin (default admin). The webhook endpoints\' own role still applies.',
       assistantTestBuilding: 'Let the assistant start headless sessions on the server against the targets of a repository\'s target map, to look at the application while it builds tests. Each start needs an approval.',
       assistantTestBuildingRole: 'Lowest role that may build tests with sessions through the assistant: viewer, runner, editor or admin (default editor).',
+      assistantAutonomousBuilding: 'Let users switch on autonomous building in a conversation: sessions on mapped targets and runs of the assistant\'s own workspace start without an approval each, after the change check. Accepting the change, publishing it and every other action still ask.',
+      assistantAutonomousBuildingRole: 'Lowest role that may switch on autonomous building in a conversation: viewer, runner, editor or admin (default editor).',
       assistantSessionsMax: 'Assistant sessions on the server at the same time, on the whole instance.',
       assistantUnattendedRepair: 'Let a failing scheduled or webhook-triggered run start an unattended repair on repositories whose editors switched it on. It ends in a pull request, a pushed branch or a waiting proposal; nothing is merged.',
       assistantRepairTokens: 'Token budget of one unattended repair (0 = no limit).',
@@ -2328,6 +2332,7 @@ export default {
       cancel: 'Cancel',
       invalidValue: '{name} is not a valid value. Write it as JSON, e.g. 3, true or ["a"].',
       irreversible: 'Irreversible: approved on its own',
+      automatic: 'Done automatically (autonomous building).',
       waitsForTarget:
         'Takes its target from step {step}: you can approve it once step {step} has run and the target is shown here.',
       unsignedWebhook:
@@ -2419,6 +2424,12 @@ export default {
     untitled: 'Untitled conversation',
     unattended: 'Unattended',
     unattendedHelp: 'An unattended repair of a failed run, done with your rights. You can read it and continue it yourself.',
+    autonomous: {
+      label: 'Build autonomously',
+      help: 'The assistant starts sessions and runs its own changes in this conversation without asking you each time. Accepting the change, publishing it and everything else still asks.',
+      on: 'Autonomous building is on: the assistant builds and runs the test in its workspace without asking you. Accepting the change into the project still asks.',
+      off: 'Switch off',
+    },
     repairFinished: 'Unattended repair ended',
     repairOutcome: {
       pull_request: 'A pull request is open for review.',

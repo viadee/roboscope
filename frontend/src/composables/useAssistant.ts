@@ -25,6 +25,7 @@ import {
   listConversations,
   stopAnswer,
   streamMessage,
+  switchAutonomous,
   type Conversation,
   type ConversationSummary,
   type PendingAction,
@@ -304,6 +305,18 @@ function reset(): void {
   startNew()
 }
 
+/** Switch autonomous building of the open conversation; off works also while it
+ *  answers. Throws the server's reason (flag off, role too low) for the switch to show. */
+async function setAutonomous(on: boolean): Promise<void> {
+  const conv = current.value
+  if (!hasToken() || !conv) return
+  try {
+    conv.autonomous = (await switchAutonomous(conv.id, on)).autonomous
+  } catch (e) {
+    throw new Error(extractErrorDetail(e, message(e)))
+  }
+}
+
 async function rename(id: number, title: string): Promise<void> {
   if (!hasToken()) return
   const renamed = await renameConversation(id, title)
@@ -343,5 +356,6 @@ export function useAssistant() {
     rename,
     remove,
     reset,
+    setAutonomous,
   }
 }

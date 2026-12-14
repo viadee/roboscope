@@ -25,6 +25,8 @@ export interface ConversationSummary {
   tokens_estimated: boolean
   /** An unattended repair of this failed run (#119); null for a conversation with a person. */
   repair_run_id?: number | null
+  /** Autonomous building is on (ADR-0010): building steps run without a click. */
+  autonomous?: boolean
   created_at: string
   updated_at: string
 }
@@ -66,6 +68,8 @@ export interface PendingAction {
   resolved?: Record<string, unknown>
   /** A published change's pull request or compare link, built by the server from the repository's host. */
   link?: string | null
+  /** Run without a click, by autonomous building. */
+  automatic?: boolean
   created_at: string
   updated_at: string
 }
@@ -75,6 +79,8 @@ export interface Conversation extends ConversationSummary {
   actions: PendingAction[]
   /** A turn runs now: the user's, or one continued after a long operation. */
   working?: boolean
+  /** The user may switch autonomous building on now (its flags and role floor). */
+  autonomous_available?: boolean
 }
 
 /** One user's assistant usage, for administrators: counts only, never content. */
@@ -118,6 +124,12 @@ export async function createConversation(): Promise<ConversationSummary> {
 
 export async function getConversation(id: number): Promise<Conversation> {
   return (await apiClient.get<Conversation>(`/assistant/conversations/${id}`)).data
+}
+
+/** Switch autonomous building of a conversation on or off; refused (403) with the reason. */
+export async function switchAutonomous(id: number, on: boolean): Promise<ConversationSummary> {
+  return (await apiClient.put<ConversationSummary>(`/assistant/conversations/${id}/autonomous`, { on }))
+    .data
 }
 
 export async function renameConversation(id: number, title: string): Promise<ConversationSummary> {

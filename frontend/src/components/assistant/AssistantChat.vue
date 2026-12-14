@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAssistant } from '@/composables/useAssistant'
 import type { AssistantMessage, PendingAction } from '@/api/assistant.api'
+import AssistantAutonomous from './AssistantAutonomous.vue'
 import AssistantBlock from './AssistantBlock.vue'
 import AssistantBrowserSession from './AssistantBrowserSession.vue'
 import AssistantPendingAction from './AssistantPendingAction.vue'
@@ -32,6 +33,7 @@ const {
   approveWholePlan,
   decline,
   edit,
+  setAutonomous,
 } = useAssistant()
 const blocks = computed(() => blocksOf(current.value?.messages ?? []))
 const views = computed(() => viewsOf(current.value?.messages ?? []))
@@ -202,6 +204,12 @@ function onKeydown(e: KeyboardEvent) {
       {{ error || t('assistant.failed') }}
     </p>
 
+    <AssistantAutonomous
+      v-if="page && current"
+      :on="!!current.autonomous"
+      :available="!!current.autonomous_available"
+      :toggle="setAutonomous"
+    />
     <p v-if="provider" class="text-muted text-sm" data-testid="assistant-provider">
       {{ t('assistant.providerInUse', { name: provider.name, model: provider.model_name }) }}
     </p>
