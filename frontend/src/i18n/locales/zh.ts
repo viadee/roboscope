@@ -891,16 +891,6 @@ const overrides: Dict = {
       rowHint: '未保存的更改',
       leaveConfirm: '您有未保存的更改。要不保存就离开吗？',
     },
-    categories: {
-      execution: '执行',
-      git: 'Git',
-      retention: '保留',
-      general: '常规',
-      docker: 'Docker',
-      ai: 'AI',
-      auth: '身份验证',
-      features: '功能',
-    },
     descriptions: {
       defaultRunner: '默认运行器类型（subprocess 或 Docker）。',
       defaultTimeout: '运行的默认超时（秒）。',

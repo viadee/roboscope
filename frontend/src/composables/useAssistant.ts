@@ -9,6 +9,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { getFeatures } from '@/api/governance.api'
+import { getProviders } from '@/api/ai.api'
 import { extractErrorDetail } from '@/utils/errors'
 import i18n from '@/i18n'
 import {
@@ -36,9 +37,15 @@ export type StreamState = 'idle' | 'connecting' | 'live' | 'error'
 const available = ref(false)
 /** Where the chat's words go, named near the prompt. */
 const provider = ref<ProviderInUse | null>(null)
-/** The flag is on but no provider is opted in for the assistant: the start
- *  page tells an administrator why there is no prompt. */
-const noProvider = ref(false)
+/** What is still missing before the assistant can be used: the start page's
+ *  setup card. Null when it is ready, or refused for this user. */
+export interface AssistantSetup {
+  enabled: boolean
+  hasProvider: boolean
+  /** A provider that can call tools is opted in for the assistant. */
+  optedIn: boolean
+}
+const setup = ref<AssistantSetup | null>(null)
 const conversations = ref<ConversationSummary[]>([])
 const current = ref<Conversation | null>(null)
 const streamState = ref<StreamState>('idle')
@@ -56,22 +63,37 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 /** Shown only with the flag explicitly on and a provider opted in for the
  *  assistant. Reads the flags directly: useFeatureFlags treats a flag as on
  *  while loading, which would flash this default-off feature. */
-async function init(): Promise<void> {
-  if (!hasToken()) return
-  noProvider.value = false
+let initializing: Promise<void> | null = null
+/** The sidebar and the start page both call this; concurrent calls share one
+ *  round of requests, so the card does not flicker. */
+function init(): Promise<void> {
+  if (!hasToken()) return Promise.resolve()
+  initializing ??= load().finally(() => (initializing = null))
+  return initializing
+}
+
+async function load(): Promise<void> {
   try {
     const { flags } = await getFeatures()
-    if (flags.assistant !== true) {
-      available.value = false
-      return
-    }
-    // Refused (403) below the chat's role floor: the prompt stays hidden.
-    provider.value = await getChatProvider()
-    noProvider.value = provider.value === null
+    const enabled = flags.assistant === true
+    // Refused (403) below the chat's role floor: the prompt stays hidden, and
+    // so does the setup card (the assistant is set up, just not for this user).
+    provider.value = enabled ? await getChatProvider() : null
     if (provider.value) conversations.value = await listConversations()
     available.value = provider.value !== null
+    if (available.value) {
+      setup.value = null
+      return
+    }
+    const providers = await getProviders().catch(() => [])
+    setup.value = {
+      enabled,
+      hasProvider: providers.length > 0,
+      optedIn: providers.some((p) => p.assistant_opt_in && p.supports_tools),
+    }
   } catch {
     available.value = false
+    setup.value = null
   }
 }
 
@@ -276,7 +298,7 @@ async function stop(): Promise<void> {
 function reset(): void {
   available.value = false
   provider.value = null
-  noProvider.value = false
+  setup.value = null
   conversations.value = []
   draft.value = ''
   startNew()
@@ -300,7 +322,7 @@ export function useAssistant() {
   return {
     available,
     provider,
-    noProvider,
+    setup,
     conversations,
     current,
     streamState,

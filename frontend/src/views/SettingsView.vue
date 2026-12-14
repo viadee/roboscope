@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import * as settingsApi from '@/api/settings.api'
 import * as authApi from '@/api/auth.api'
@@ -21,72 +21,37 @@ import { formatDateTime } from '@/utils/formatDate'
 import { extractErrorDetail } from '@/utils/errors'
 import * as webhooksApi from '@/api/webhooks.api'
 import { getUsage, type UsageRow } from '@/api/assistant.api'
+import {
+  SETTINGS_TABS,
+  SETTING_IDS,
+  featureEnvVar,
+  humanizeKey,
+  isFeatureSwitch,
+  isRoleFloor,
+  layoutSettings,
+  type SettingsTab,
+} from '@/utils/settingsLayout'
 
 const toast = useToast()
 const { t, te } = useI18n()
 
-// Localised descriptions for known settings (the DB stores an English
-// description; we prefer a translated one keyed by a stable id, falling back to
-// the DB string for any setting we haven't translated yet). camelCase ids avoid
-// vue-i18n dotted-path nesting collisions (e.g. packageManagement is both a flag
-// and a `.role.*` prefix).
-const SETTING_DESC_IDS: Record<string, string> = {
-  default_runner: 'defaultRunner',
-  default_timeout: 'defaultTimeout',
-  git_sync_interval: 'gitSyncInterval',
-  report_retention_days: 'reportRetentionDays',
-  log_retention_days: 'logRetentionDays',
-  log_level: 'logLevel',
-  enable_notifications: 'enableNotifications',
-  docker_default_image: 'dockerDefaultImage',
-  docker_memory_limit: 'dockerMemoryLimit',
-  rf_mcp_auto_start: 'rfMcpAutoStart',
-  rf_mcp_environment_id: 'rfMcpEnvironmentId',
-  rf_mcp_port: 'rfMcpPort',
-  sso_emergency_bypass: 'ssoEmergencyBypass',
-  sso_emergency_bypass_expires_at: 'ssoEmergencyBypassExpiresAt',
-  deprovision_retention_days: 'deprovisionRetentionDays',
-  admin_contact_email: 'adminContactEmail',
-  hide_local_login_form: 'hideLocalLoginForm',
-  'features.packageManagement': 'packageManagement',
-  'features.packageManagement.role.install': 'roleInstall',
-  'features.packageManagement.role.uninstall': 'roleUninstall',
-  'features.packageManagement.role.upgrade': 'roleUpgrade',
-  'features.packageManagement.role.docker_build': 'roleDockerBuild',
-  'features.packageManagement.role.rfbrowser_init': 'roleRfbrowserInit',
-  'features.executionAdvancedArgs': 'execAdvancedArgs',
-  'features.executionPreRunModifierUserCode': 'execPreRunModifierUserCode',
-  'features.executionCustomListenerUserCode': 'execCustomListenerUserCode',
-  'features.executionPythonPath': 'execPythonPath',
-  'features.executionVariableFile': 'execVariableFile',
-  'features.executionDataDriver': 'execDataDriver',
-  'features.assistant': 'assistant',
-  'features.assistant.role': 'assistantRole',
-  'features.assistantWebhooks': 'assistantWebhooks',
-  'features.assistantWebhooks.role': 'assistantWebhooksRole',
-  'features.assistantTestBuilding': 'assistantTestBuilding',
-  'features.assistantTestBuilding.role': 'assistantTestBuildingRole',
-  'features.assistantUnattendedRepair': 'assistantUnattendedRepair',
-  assistant_repair_tokens: 'assistantRepairTokens',
-  assistant_repairs_per_repo_day: 'assistantRepairsPerRepoDay',
-  assistant_repair_minutes: 'assistantRepairMinutes',
-  assistant_sessions_max: 'assistantSessionsMax',
-  assistant_session_idle_minutes: 'assistantSessionIdleMinutes',
-  assistant_tokens_per_conversation: 'assistantTokensPerConversation',
-  assistant_tokens_per_user_day: 'assistantTokensPerUserDay',
-  assistant_steps_per_answer: 'assistantStepsPerAnswer',
+// Labels and descriptions come from i18n by the stable id in settingsLayout
+// (the DB stores only an English description); a setting nobody translated
+// yet gets a label derived from its key and the DB description.
+function settingText(setting: { key: string }, kind: 'labels' | 'descriptions'): string | null {
+  const id = SETTING_IDS[setting.key]
+  const k = `settings.${kind}.${id}`
+  return id && te(k) ? t(k) : null
+}
+function settingLabel(setting: { key: string }): string {
+  return settingText(setting, 'labels') ?? humanizeKey(setting.key)
 }
 function settingDescription(setting: { key: string; description?: string | null }): string {
-  const id = SETTING_DESC_IDS[setting.key]
-  if (id) {
-    const k = `settings.descriptions.${id}`
-    if (te(k)) return t(k)
-  }
-  return setting.description ?? ''
+  return settingText(setting, 'descriptions') ?? setting.description ?? ''
 }
-function settingCategory(cat: string): string {
-  const k = `settings.categories.${cat}`
-  return te(k) ? t(k) : cat
+function groupLabel(id: string): string {
+  const k = `settings.groups.${id}`
+  return te(k) ? t(k) : humanizeKey(id)
 }
 
 // Epic GOV — a `features.<flag>` setting whose flag is locked by an ENV
@@ -109,7 +74,41 @@ const settings = ref<AppSetting[]>([])
 const users = ref<User[]>([])
 const loading = ref(true)
 const saving = ref(false)
-const activeTab = ref<'general' | 'users' | 'docker' | 'tokens' | 'webhooks' | 'audit' | 'ai'>('general')
+const activeTab = ref<SettingsTab>('general')
+const TAB_LABELS: Record<SettingsTab, string> = {
+  general: 'settings.general',
+  ai: 'ai.settingsTab',
+  users: 'settings.users',
+  tokens: 'settings.tokens.title',
+  webhooks: 'settings.webhooks.title',
+  docker: 'settings.docker.docker',
+  audit: 'settings.audit.title',
+}
+function selectTab(tab: SettingsTab) {
+  activeTab.value = tab
+  if (tab === 'docker' && !dockerStatus.value) loadDockerStatus()
+  else if (tab === 'tokens') loadTokens()
+  else if (tab === 'webhooks') loadWebhooks()
+  else if (tab === 'audit') loadAuditLogs()
+  else if (tab === 'ai') loadRfMcpTab()
+}
+
+// Deep link `/settings?tab=ai&focus=features.assistant` (the start page's
+// setup card): open the tab, scroll the setting into view, highlight it and
+// put the keyboard focus on its control.
+const route = useRoute()
+const highlighted = ref<string | null>(null)
+async function applyDeepLink() {
+  const { tab, focus } = route.query
+  if (typeof tab === 'string' && (SETTINGS_TABS as string[]).includes(tab)) selectTab(tab as SettingsTab)
+  if (typeof focus !== 'string') return
+  highlighted.value = focus
+  await nextTick()
+  const el = Array.from(document.querySelectorAll<HTMLElement>('[data-focus]')).find((e) => e.dataset.focus === focus)
+  el?.scrollIntoView?.({ block: 'center' })
+  el?.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true })
+}
+watch(() => route.query, applyDeepLink)
 const editedValues = ref<Record<string, string>>({})
 // Baseline = last-saved values. Dirty tracking compares editedValues against it
 // so the user gets a persistent "unsaved changes" signal instead of having to
@@ -472,16 +471,10 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  await applyDeepLink()
 })
 
-const categories = computed(() => {
-  const cats = new Set(settings.value.map(s => s.category))
-  return Array.from(cats).sort()
-})
-
-function getSettingsByCategory(cat: string) {
-  return settings.value.filter(s => s.category === cat)
-}
+const tabGroups = computed(() => layoutSettings(settings.value, activeTab.value === 'ai' ? 'ai' : 'general'))
 
 async function saveSettings() {
   saving.value = true
@@ -632,73 +625,220 @@ function formatSize(bytes: number): string {
     </div>
 
     <div class="tabs mb-4">
-      <button class="tab" :class="{ active: activeTab === 'general' }" @click="activeTab = 'general'">
-        {{ t('settings.general') }}
-      </button>
-      <button class="tab" :class="{ active: activeTab === 'users' }" @click="activeTab = 'users'">
-        {{ t('settings.users') }}
-      </button>
-      <button class="tab" :class="{ active: activeTab === 'docker' }" @click="activeTab = 'docker'; if (!dockerStatus) loadDockerStatus()">
-        {{ t('settings.docker.docker') }}
-      </button>
-      <button class="tab" :class="{ active: activeTab === 'tokens' }" @click="activeTab = 'tokens'; loadTokens()">
-        {{ t('settings.tokens.title') }}
-      </button>
-      <button class="tab" :class="{ active: activeTab === 'webhooks' }" @click="activeTab = 'webhooks'; loadWebhooks()">
-        {{ t('settings.webhooks.title') }}
-      </button>
-      <button class="tab" :class="{ active: activeTab === 'audit' }" @click="activeTab = 'audit'; loadAuditLogs()">
-        {{ t('settings.audit.title') }}
-      </button>
-      <button class="tab" :class="{ active: activeTab === 'ai' }" @click="activeTab = 'ai'; loadRfMcpTab()">
-        {{ t('ai.settingsTab') }}
+      <button
+        v-for="tab in SETTINGS_TABS"
+        :key="tab"
+        class="tab"
+        :class="{ active: activeTab === tab }"
+        :data-testid="`settings-tab-${tab}`"
+        :aria-pressed="activeTab === tab"
+        @click="selectTab(tab)"
+      >
+        {{ t(TAB_LABELS[tab]) }}
       </button>
     </div>
 
     <BaseSpinner v-if="loading" />
 
-    <!-- Settings Tab -->
-    <template v-else-if="activeTab === 'general'">
-      <div v-for="cat in categories" :key="cat" class="card mb-4">
-        <div class="card-header">
-          <h3 style="text-transform: capitalize">{{ settingCategory(cat) }}</h3>
-        </div>
-        <div class="settings-list">
-          <div
-            v-for="setting in getSettingsByCategory(cat)"
-            :key="setting.key"
-            class="setting-row"
-            :class="{ 'setting-row-dirty': isRowDirty(setting.key) }"
-          >
-            <div class="setting-info">
-              <strong>{{ setting.key }}<span v-if="isRowDirty(setting.key)" class="dirty-dot" :title="t('settings.unsaved.rowHint')">●</span></strong>
-              <span class="text-muted text-sm">{{ settingDescription(setting) }}</span>
+    <!-- General and AI & Assistant: the settings in the order of settingsLayout,
+         with the AI tab's own cards between its groups. -->
+    <template v-else-if="activeTab === 'general' || activeTab === 'ai'">
+      <template v-for="group in tabGroups" :key="group.id">
+        <!-- rf-mcp Server Management -->
+        <div v-if="group.id === 'rfMcp'" class="card mb-4">
+          <div class="card-header">
+            <h3>{{ t('ai.rfMcp.title') }}</h3>
+            <BaseBadge
+              :variant="aiStore.rfMcpRunning ? 'success' : aiStore.rfMcpStatus === 'error' ? 'danger' : 'default'"
+            >
+              {{ aiStore.rfMcpRunning ? t('ai.rfMcp.running')
+                : aiStore.rfMcpStatus === 'installing' ? t('ai.rfMcp.installing')
+                : aiStore.rfMcpStatus === 'starting' ? t('ai.rfMcp.starting')
+                : aiStore.rfMcpStatus === 'error' ? t('ai.rfMcp.error')
+                : t('ai.rfMcp.notRunning') }}
+            </BaseBadge>
+          </div>
+          <div style="padding: 16px 20px">
+            <p class="text-muted text-sm mb-3">{{ t('ai.rfMcp.description') }}</p>
+
+            <!-- Status info when running -->
+            <div v-if="aiStore.rfMcpRunning" class="rf-mcp-info mb-3">
+              <div class="setting-row">
+                <div class="setting-info"><strong>URL</strong></div>
+                <code class="text-sm">{{ aiStore.rfMcpUrl }}</code>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info"><strong>{{ t('ai.rfMcp.environment') }}</strong></div>
+                <span class="text-sm">{{ aiStore.rfMcpEnvName }}</span>
+              </div>
+              <div v-if="aiStore.rfMcpInstalledVersion" class="setting-row">
+                <div class="setting-info"><strong>{{ t('ai.rfMcp.version') }}</strong></div>
+                <span class="text-sm">{{ aiStore.rfMcpInstalledVersion }}</span>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info"><strong>PID</strong></div>
+                <span class="text-sm">{{ aiStore.rfMcpPid }}</span>
+              </div>
             </div>
-            <div class="setting-input">
-              <select
-                v-if="setting.value_type === 'bool'"
-                v-model="editedValues[setting.key]"
-                class="form-select"
-                style="width: 120px"
-                :disabled="settingLocked(setting.key)"
-              >
-                <option value="true">{{ t('common.yes') }}</option>
-                <option value="false">{{ t('common.no') }}</option>
-              </select>
-              <input
-                v-else
-                v-model="editedValues[setting.key]"
-                class="form-input"
-                style="width: 200px"
-                :disabled="settingLocked(setting.key)"
-              />
-              <span v-if="settingLocked(setting.key)" class="text-muted text-sm" style="display:block">
-                🔒 {{ t('settings.lockedByEnv') }}
+
+            <!-- Error message -->
+            <div v-if="aiStore.rfMcpStatus === 'error' && aiStore.rfMcpError" class="alert alert-danger mb-3">
+              {{ aiStore.rfMcpError }}
+            </div>
+
+            <!-- Installing/starting spinner -->
+            <div v-if="aiStore.rfMcpStatus === 'installing' || aiStore.rfMcpStatus === 'starting'" class="rf-mcp-progress mb-3">
+              <BaseSpinner />
+              <span class="text-muted text-sm">
+                {{ aiStore.rfMcpStatus === 'installing' ? t('ai.rfMcp.installingMsg') : t('ai.rfMcp.startingMsg') }}
               </span>
+            </div>
+
+            <!-- Environment selector + action (when not running) -->
+            <div v-if="!aiStore.rfMcpRunning && aiStore.rfMcpStatus !== 'installing' && aiStore.rfMcpStatus !== 'starting'" class="rf-mcp-setup">
+              <div class="form-group mb-3">
+                <label class="form-label" for="rf-mcp-env">{{ t('ai.rfMcp.environment') }}</label>
+                <select id="rf-mcp-env" v-model="rfMcpEnvId" class="form-select" style="max-width: 300px">
+                  <option :value="null" disabled>{{ t('ai.rfMcp.selectEnv') }}</option>
+                  <option v-for="env in envStore.environments.filter(e => e.venv_path)" :key="env.id" :value="env.id">
+                    {{ env.name }}
+                  </option>
+                </select>
+                <p v-if="!envStore.environments.filter(e => e.venv_path).length" class="text-warning text-sm mt-1">
+                  {{ t('ai.rfMcp.noEnvs') }}
+                </p>
+              </div>
+              <BaseButton
+                :disabled="!rfMcpEnvId"
+                :loading="rfMcpSetupLoading"
+                @click="handleRfMcpSetup"
+              >
+                {{ t('ai.rfMcp.installAndStart') }}
+              </BaseButton>
+            </div>
+
+            <!-- Stop button when running -->
+            <BaseButton v-if="aiStore.rfMcpRunning" variant="danger" @click="handleRfMcpStop">
+              {{ t('ai.rfMcp.stop') }}
+            </BaseButton>
+
+            <!-- Attribution -->
+            <p class="text-muted text-sm mt-3">
+              <a href="https://github.com/manykarim/rf-mcp" target="_blank" rel="noopener noreferrer" class="rf-mcp-link">rf-mcp</a>
+              {{ t('ai.rfMcpBy') }}
+            </p>
+          </div>
+        </div>
+
+        <div v-if="group.items.length" class="card mb-4" :data-testid="`settings-group-${group.id}`">
+          <div class="card-header">
+            <h3>{{ groupLabel(group.id) }}</h3>
+          </div>
+          <div class="settings-list">
+            <div
+              v-for="setting in group.items"
+              :key="setting.key"
+              class="setting-row"
+              :class="{ 'setting-row-dirty': isRowDirty(setting.key), 'setting-highlight': highlighted === setting.key }"
+              :data-focus="setting.key"
+              :data-testid="`setting-${setting.key}`"
+            >
+              <div class="setting-info">
+                <label :for="`setting-input-${setting.key}`" class="setting-label">
+                  {{ settingLabel(setting) }}<span v-if="isRowDirty(setting.key)" class="dirty-dot" :title="t('settings.unsaved.rowHint')">●</span>
+                </label>
+                <span class="text-muted text-sm">{{ settingDescription(setting) }}</span>
+                <span class="setting-key" :title="t('settings.keyHint')">
+                  <code>{{ setting.key }}</code>
+                  <template v-if="isFeatureSwitch(setting.key)"> · <code>{{ featureEnvVar(setting.key) }}</code></template>
+                </span>
+              </div>
+              <div class="setting-input">
+                <span v-if="setting.value_type === 'bool'" class="switch">
+                  <input
+                    :id="`setting-input-${setting.key}`"
+                    type="checkbox"
+                    role="switch"
+                    class="switch-input"
+                    :checked="editedValues[setting.key] === 'true'"
+                    :disabled="settingLocked(setting.key)"
+                    @change="editedValues[setting.key] = ($event.target as HTMLInputElement).checked ? 'true' : 'false'"
+                  />
+                  <span class="switch-state" aria-hidden="true">{{ editedValues[setting.key] === 'true' ? t('settings.switchOn') : t('settings.switchOff') }}</span>
+                </span>
+                <select
+                  v-else-if="isRoleFloor(setting.key)"
+                  :id="`setting-input-${setting.key}`"
+                  v-model="editedValues[setting.key]"
+                  class="form-select setting-control"
+                  :disabled="settingLocked(setting.key)"
+                >
+                  <option v-for="role in allRoles" :key="role" :value="role">{{ t(`settings.roleNames.${role}`) }}</option>
+                  <option v-if="!allRoles.includes(editedValues[setting.key] as Role)" :value="editedValues[setting.key]">
+                    {{ editedValues[setting.key] }}
+                  </option>
+                </select>
+                <input
+                  v-else
+                  :id="`setting-input-${setting.key}`"
+                  v-model="editedValues[setting.key]"
+                  class="form-input setting-control"
+                  :inputmode="setting.value_type === 'int' ? 'numeric' : undefined"
+                  :disabled="settingLocked(setting.key)"
+                />
+                <span v-if="settingLocked(setting.key)" class="text-muted text-sm setting-locked">
+                  🔒 {{ t('settings.lockedByEnv') }}
+                </span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+
+        <template v-if="group.id === 'assistant'">
+          <!-- LLM Providers -->
+          <div class="card mb-4" data-focus="providers" :class="{ 'setting-highlight': highlighted === 'providers' }" data-testid="settings-providers">
+            <div class="card-header">
+              <h3>{{ t('ai.settingsTitle') }}</h3>
+            </div>
+            <div style="padding: 16px 20px">
+              <p class="text-muted text-sm mb-4">{{ t('ai.settingsDescription') }}</p>
+              <ProviderConfig />
+            </div>
+          </div>
+        </template>
+        <template v-if="group.id === 'assistantLimits'">
+          <div v-if="assistantUsage" class="card mb-4" data-testid="assistant-usage-card">
+            <div class="card-header">
+              <h3>{{ t('assistant.usage.title') }}</h3>
+            </div>
+            <div style="padding: 16px 20px">
+              <p class="text-muted text-sm mb-3">{{ t('assistant.usage.description') }}</p>
+              <table v-if="assistantUsage.length" class="data-table">
+                <thead>
+                  <tr>
+                    <th>{{ t('assistant.usage.user') }}</th>
+                    <th>{{ t('assistant.usage.today') }}</th>
+                    <th>{{ t('assistant.usage.total') }}</th>
+                    <th>{{ t('assistant.usage.conversations') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in assistantUsage" :key="row.user_id">
+                    <td>{{ row.username }}</td>
+                    <td>{{ row.tokens_today.toLocaleString() }}</td>
+                    <td>
+                      {{ row.tokens_total.toLocaleString() }}
+                      <span v-if="row.estimated" class="text-muted text-sm">({{ t('assistant.usage.estimated') }})</span>
+                    </td>
+                    <td>{{ row.conversations }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p v-else class="text-muted text-sm">{{ t('assistant.usage.empty') }}</p>
+            </div>
+          </div>
+        </template>
+      </template>
       <BaseButton :loading="saving" :disabled="!isDirty" @click="saveSettings">{{ t('common.save') }}</BaseButton>
 
       <!-- Sticky unsaved-changes bar: always in view regardless of scroll. -->
@@ -1048,137 +1188,6 @@ function formatSize(bytes: number): string {
       </div>
     </template>
 
-    <!-- AI & Assistant Tab -->
-    <template v-else-if="activeTab === 'ai'">
-      <div v-if="assistantUsage" class="card mb-4" data-testid="assistant-usage-card">
-        <div class="card-header">
-          <h3>{{ t('assistant.usage.title') }}</h3>
-        </div>
-        <div style="padding: 16px 20px">
-          <p class="text-muted text-sm mb-3">{{ t('assistant.usage.description') }}</p>
-          <table v-if="assistantUsage.length" class="data-table">
-            <thead>
-              <tr>
-                <th>{{ t('assistant.usage.user') }}</th>
-                <th>{{ t('assistant.usage.today') }}</th>
-                <th>{{ t('assistant.usage.total') }}</th>
-                <th>{{ t('assistant.usage.conversations') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in assistantUsage" :key="row.user_id">
-                <td>{{ row.username }}</td>
-                <td>{{ row.tokens_today.toLocaleString() }}</td>
-                <td>
-                  {{ row.tokens_total.toLocaleString() }}
-                  <span v-if="row.estimated" class="text-muted text-sm">({{ t('assistant.usage.estimated') }})</span>
-                </td>
-                <td>{{ row.conversations }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-else class="text-muted text-sm">{{ t('assistant.usage.empty') }}</p>
-        </div>
-      </div>
-
-      <!-- rf-mcp Server Management -->
-      <div class="card mb-4">
-        <div class="card-header">
-          <h3>{{ t('ai.rfMcp.title') }}</h3>
-          <BaseBadge
-            :variant="aiStore.rfMcpRunning ? 'success' : aiStore.rfMcpStatus === 'error' ? 'danger' : 'default'"
-          >
-            {{ aiStore.rfMcpRunning ? t('ai.rfMcp.running')
-              : aiStore.rfMcpStatus === 'installing' ? t('ai.rfMcp.installing')
-              : aiStore.rfMcpStatus === 'starting' ? t('ai.rfMcp.starting')
-              : aiStore.rfMcpStatus === 'error' ? t('ai.rfMcp.error')
-              : t('ai.rfMcp.notRunning') }}
-          </BaseBadge>
-        </div>
-        <div style="padding: 16px 20px">
-          <p class="text-muted text-sm mb-3">{{ t('ai.rfMcp.description') }}</p>
-
-          <!-- Status info when running -->
-          <div v-if="aiStore.rfMcpRunning" class="rf-mcp-info mb-3">
-            <div class="setting-row">
-              <div class="setting-info"><strong>URL</strong></div>
-              <code class="text-sm">{{ aiStore.rfMcpUrl }}</code>
-            </div>
-            <div class="setting-row">
-              <div class="setting-info"><strong>{{ t('ai.rfMcp.environment') }}</strong></div>
-              <span class="text-sm">{{ aiStore.rfMcpEnvName }}</span>
-            </div>
-            <div v-if="aiStore.rfMcpInstalledVersion" class="setting-row">
-              <div class="setting-info"><strong>{{ t('ai.rfMcp.version') }}</strong></div>
-              <span class="text-sm">{{ aiStore.rfMcpInstalledVersion }}</span>
-            </div>
-            <div class="setting-row">
-              <div class="setting-info"><strong>PID</strong></div>
-              <span class="text-sm">{{ aiStore.rfMcpPid }}</span>
-            </div>
-          </div>
-
-          <!-- Error message -->
-          <div v-if="aiStore.rfMcpStatus === 'error' && aiStore.rfMcpError" class="alert alert-danger mb-3">
-            {{ aiStore.rfMcpError }}
-          </div>
-
-          <!-- Installing/starting spinner -->
-          <div v-if="aiStore.rfMcpStatus === 'installing' || aiStore.rfMcpStatus === 'starting'" class="rf-mcp-progress mb-3">
-            <BaseSpinner />
-            <span class="text-muted text-sm">
-              {{ aiStore.rfMcpStatus === 'installing' ? t('ai.rfMcp.installingMsg') : t('ai.rfMcp.startingMsg') }}
-            </span>
-          </div>
-
-          <!-- Environment selector + action (when not running) -->
-          <div v-if="!aiStore.rfMcpRunning && aiStore.rfMcpStatus !== 'installing' && aiStore.rfMcpStatus !== 'starting'" class="rf-mcp-setup">
-            <div class="form-group mb-3">
-              <label class="form-label">{{ t('ai.rfMcp.environment') }}</label>
-              <select v-model="rfMcpEnvId" class="form-select" style="max-width: 300px">
-                <option :value="null" disabled>{{ t('ai.rfMcp.selectEnv') }}</option>
-                <option v-for="env in envStore.environments.filter(e => e.venv_path)" :key="env.id" :value="env.id">
-                  {{ env.name }}
-                </option>
-              </select>
-              <p v-if="!envStore.environments.filter(e => e.venv_path).length" class="text-warning text-sm mt-1">
-                {{ t('ai.rfMcp.noEnvs') }}
-              </p>
-            </div>
-            <BaseButton
-              :disabled="!rfMcpEnvId"
-              :loading="rfMcpSetupLoading"
-              @click="handleRfMcpSetup"
-            >
-              {{ t('ai.rfMcp.installAndStart') }}
-            </BaseButton>
-          </div>
-
-          <!-- Stop button when running -->
-          <BaseButton v-if="aiStore.rfMcpRunning" variant="danger" @click="handleRfMcpStop">
-            {{ t('ai.rfMcp.stop') }}
-          </BaseButton>
-
-          <!-- Attribution -->
-          <p class="text-muted text-sm mt-3">
-            <a href="https://github.com/manykarim/rf-mcp" target="_blank" rel="noopener noreferrer" class="rf-mcp-link">rf-mcp</a>
-            {{ t('ai.rfMcpBy') }}
-          </p>
-        </div>
-      </div>
-
-      <!-- LLM Providers -->
-      <div class="card">
-        <div class="card-header">
-          <h3>{{ t('ai.settingsTitle') }}</h3>
-        </div>
-        <div style="padding: 16px 20px">
-          <p class="text-muted text-sm mb-4">{{ t('ai.settingsDescription') }}</p>
-          <ProviderConfig />
-        </div>
-      </div>
-    </template>
-
     <!-- Create User Dialog -->
     <BaseModal v-model="showCreateDialog" :title="t('settings.createDialog.title')">
       <form @submit.prevent="createNewUser">
@@ -1388,6 +1397,7 @@ function formatSize(bytes: number): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 24px;
   padding: 10px 0;
   border-bottom: 1px solid var(--color-border-light);
 }
@@ -1437,6 +1447,88 @@ function formatSize(bytes: number): string {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+}
+.setting-label {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--color-text);
+}
+/* The raw key, for the docs and the environment override: present, but quiet. */
+.setting-key {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.setting-key code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: none;
+  padding: 0;
+}
+.setting-input {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 260px;
+}
+.setting-control { width: 200px; }
+.setting-locked { text-align: right; }
+
+/* Feature switches: a plain checkbox drawn as a switch. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.switch-input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border-radius: 11px;
+  background: var(--color-border);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.switch-input::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+.switch-input:checked { background: var(--color-primary); }
+.switch-input:checked::before { transform: translateX(18px); }
+.switch-input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.switch-input:disabled { opacity: 0.5; cursor: not-allowed; }
+.switch-state {
+  min-width: 28px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+/* Target of a deep link (the start page's setup card). */
+.setting-highlight {
+  animation: setting-highlight 3s ease-out;
+  border-radius: var(--radius-sm);
+}
+.setting-row.setting-highlight {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+  padding-left: 10px;
+  margin-left: -10px;
+}
+@keyframes setting-highlight {
+  0%, 60% { background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+  100% { background: transparent; }
 }
 
 .action-buttons {
@@ -1485,7 +1577,7 @@ function formatSize(bytes: number): string {
 .mt-1 { margin-top: 4px; }
 .mt-3 { margin-top: 12px; }
 .ml-1 { margin-left: 4px; }
-.text-warning { color: var(--color-warning); }
+.text-warning { color: var(--color-text); background: var(--color-warning-bg); padding: 4px 8px; border-radius: var(--radius-sm); }
 
 /* Token display */
 .token-display {

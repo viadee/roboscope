@@ -24,6 +24,8 @@ const {
   stopAnswer: vi.fn(),
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
+const getProviders = vi.hoisted(() => vi.fn())
+vi.mock('@/api/ai.api', () => ({ getProviders }))
 vi.mock('@/api/assistant.api', async (orig) => ({
   ...(await orig<typeof import('@/api/assistant.api')>()),
   getChatProvider,
@@ -92,12 +94,13 @@ describe('useAssistant', () => {
     expect(getChatProvider).not.toHaveBeenCalled()
   })
 
-  it('is unavailable without a provider opted in for the assistant, and says so', async () => {
+  it('is unavailable without a provider opted in for the assistant, and says what is missing', async () => {
     getChatProvider.mockResolvedValue(null)
+    getProviders.mockResolvedValue([{ assistant_opt_in: false, supports_tools: true }])
     const a = useAssistant()
     await a.init()
     expect(a.available.value).toBe(false)
-    expect(a.noProvider.value).toBe(true)
+    expect(a.setup.value).toEqual({ enabled: true, hasProvider: true, optedIn: false })
     expect(listConversations).not.toHaveBeenCalled()
   })
 
@@ -105,7 +108,7 @@ describe('useAssistant', () => {
     const a = useAssistant()
     await a.init()
     expect(a.provider.value?.name).toBe('Claude')
-    expect(a.noProvider.value).toBe(false)
+    expect(a.setup.value).toBeNull()
   })
 
   it('is available with the flag on and a provider, and lists conversations', async () => {

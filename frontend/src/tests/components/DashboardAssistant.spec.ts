@@ -20,6 +20,7 @@ const { getFeatures, api } = vi.hoisted(() => ({
   },
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
+vi.mock('@/api/ai.api', () => ({ getProviders: vi.fn().mockResolvedValue([]) }))
 vi.mock('@/api/assistant.api', () => api)
 
 import DashboardView from '@/views/DashboardView.vue'
@@ -84,17 +85,12 @@ describe('start page with the assistant', () => {
     expect(w.find('[data-testid="assistant-provider"]').text()).toBe('Sent to Local (qwen3)')
   })
 
-  it('is the plain dashboard without an opted-in provider, and tells only an administrator why', async () => {
+  it('without an opted-in provider there is no prompt, but the setup card (AssistantSetup.spec)', async () => {
     api.getChatProvider.mockResolvedValue(null)
-    useAuthStore().user = { role: 'admin' } as never
+    useAuthStore().user = { id: 1, role: 'admin' } as never
     const w = await mountDashboard()
     expect(w.find('[data-testid="assistant-chat"]').exists()).toBe(false)
-    expect(w.find('[data-testid="assistant-no-provider"]').text()).toContain('no AI provider is opted in')
-
-    useAuthStore().user = { role: 'runner' } as never
-    const plain = await mountDashboard()
-    expect(plain.find('[data-testid="assistant-chat"]').exists()).toBe(false)
-    expect(plain.find('[data-testid="assistant-no-provider"]').exists()).toBe(false)
+    expect(w.find('[data-testid="assistant-setup"]').exists()).toBe(true)
   })
 
   it('orders prompt, tiles, recent conversations, then the dashboard', async () => {
