@@ -25,7 +25,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from src.assistant import actions, operations
+from src.assistant import actions, autonomous, operations
 from src.assistant.models import Conversation, Message, PendingAction
 from src.assistant.schemas import digest
 from src.assistant.tools import TOOLS, Tool, ToolContext
@@ -47,6 +47,10 @@ PLAN_WAITING = (
     "steps, or declines. Do not propose it again and do not try another way. End your answer here."
 )
 APPROVED = "The user approved pending action #{id}. The application answered: {result}"
+AUTOMATIC = (
+    "Run as action #{id} without asking the user: autonomous building is on in this "
+    "conversation. The application answered: {result}"
+)
 DECLINED = (
     "The user declined pending action #{id}; it was not run. Stop this path: do not try it, "
     "or anything to the same effect, another way. Ask the user what they want instead."
@@ -127,15 +131,14 @@ def check(name: str, values: dict, step: int | None = None) -> None:
     actions._prepare(actions._action(name), values, references(values, step))
 
 
-def _pending(ctx: ToolContext, name: str, values: dict, **plan) -> PendingAction:
+def _pending(ctx: ToolContext, name: str, values: dict, **fields) -> PendingAction:
     pending = PendingAction(
         conversation_id=ctx.conversation.id,
         tool_call_id=ctx.call_id,
         action=name,
         values=values,
         classification=actions.classify(name, values),
-        state="pending",
-        **plan,
+        **{"state": "pending", **fields},
     )
     ctx.db.add(pending)
     return pending
@@ -155,10 +158,50 @@ def propose(ctx: ToolContext, name: str, values: dict) -> str:
     """Store a changing action as pending; the turn ends after this step."""
     _attended(ctx, name)
     check(name, values)
-    pending = _pending(ctx, name, values)
+    auto, why = autonomous.decide(ctx, name, values)
+    if auto:
+        return _automatic(ctx, [_pending(ctx, name, values, state="approved", automatic=True)])
+    pending = _pending(ctx, name, values, outcome=why)  # why it asks after all, on its card
     ctx.db.flush()  # committed with the step that proposed it
     ctx.proposed.append(pending)
-    return WAITING.format(id=pending.id)
+    return f"{why} {WAITING.format(id=pending.id)}" if why else WAITING.format(id=pending.id)
+
+
+def _automatic(ctx: ToolContext, rows: list[PendingAction]) -> str:
+    """Run actions without the user's click (autonomous building, ADR-0010): as
+    the conversation's owner, through the same `_execute` an approval uses, so
+    every check of the action holds. Stored like approved ones, marked
+    automatic, and audited as approved by the owner, automatically. A plan's
+    steps run in order (`_run`); a step after one that started a long operation
+    waits for it, as in an approved plan. Returns the outcomes for the model."""
+    db, user, conv = ctx.db, ctx.user, ctx.conversation
+    db.flush()
+    for row in rows:
+        log_audit(
+            db,
+            user_id=user.id,
+            username=user.username,
+            action="approved",
+            resource_type="assistant_action",
+            resource_id=row.id,
+            detail={
+                "conversation_id": conv.id,
+                "action": row.action,
+                "values": row.values,
+                "automatic": True,
+            },
+        )
+    ctx.automatic.extend(rows)
+    # Before the action is sent: it runs in a request of its own, whose writes
+    # would wait for this session's open write (SQLite locks the whole file).
+    db.commit()
+    if rows[0].plan_id is None:
+        done = [_execute(db, user, conv, rows[0], [])]
+    else:
+        done = _run(db, user, conv, rows)
+    _audit_refused(db, None, user, conv, [p for p, _, _ in done])
+    db.commit()
+    return "\n".join(text for _, _, text in done)
 
 
 def propose_plan(args: dict, ctx: ToolContext) -> str:
@@ -185,10 +228,18 @@ def propose_plan(args: dict, ctx: ToolContext) -> str:
             raise ValueError(f"step {i}: {e}") from e
         checked.append((name, values))
     check_kinds(checked)
-    rows = [_pending(ctx, name, values, step=i) for i, (name, values) in enumerate(checked, 1)]
+    # Every step inside the allow-list: the plan runs without the click; one
+    # outside, and the whole plan is proposed as always.
+    auto = all(autonomous.decide(ctx, name, values) == (True, None) for name, values in checked)
+    fields = {"state": "accepted", "automatic": True} if auto else {}
+    rows = [
+        _pending(ctx, name, values, step=i, **fields) for i, (name, values) in enumerate(checked, 1)
+    ]
     ctx.db.flush()
     for row in rows:
         row.plan_id = rows[0].id
+    if auto:
+        return _automatic(ctx, rows)
     ctx.db.flush()  # committed with the step that proposed it
     ctx.proposed.extend(rows)
     listed = ", ".join(f"{r.step}. #{r.id} {r.action}" for r in rows)
@@ -397,6 +448,25 @@ def _advance(
     as approved here; one that ran is audited by the middleware as what it
     did, or, refused, by `_record`."""
     steps = _steps(db, plan_id)
+    done = _run(db, user, conv, steps)
+    for s in steps:
+        if s.id in approved and s.state == "accepted":
+            audit(
+                db,
+                user,
+                request,
+                action="approved",
+                resource_type="assistant_action",
+                resource_id=s.id,
+                detail={"conversation_id": conv.id, "action": s.action, "values": s.values},
+            )
+    _record(db, request, user, conv, done)
+    db.commit()
+    return steps, bool(done)
+
+
+def _run(db: Session, user: User, conv: Conversation, steps: list[PendingAction]) -> list[tuple]:
+    """Run the plan's accepted steps in order, until a step waits or one fails."""
     done = []
     for s in steps:
         if s.state == "executed":
@@ -412,20 +482,7 @@ def _advance(
             break
         if s.state == "running":
             break  # the next step waits for the operation this one started
-    for s in steps:
-        if s.id in approved and s.state == "accepted":
-            audit(
-                db,
-                user,
-                request,
-                action="approved",
-                resource_type="assistant_action",
-                resource_id=s.id,
-                detail={"conversation_id": conv.id, "action": s.action, "values": s.values},
-            )
-    _record(db, request, user, conv, done)
-    db.commit()
-    return steps, bool(done)
+    return done
 
 
 def _resolve(pending: PendingAction, steps: list[PendingAction]) -> dict:
@@ -471,7 +528,7 @@ def _execute(
     pending.outcome = text = ctx.mask(text)  # stored, shown and sent masked (#96)
     pending.result_fields = fields or None
     pending.state = "executed" if status is not None and status < 400 else "failed"
-    result = APPROVED.format(id=pending.id, result=text)
+    result = (AUTOMATIC if pending.automatic else APPROVED).format(id=pending.id, result=text)
     if pending.state == "executed" and sent.started:
         # Named by the last task it dispatched (the worker runs them in order);
         # it waits for all of them (`operations.ended`).
@@ -541,28 +598,7 @@ def _record(
     end of the operation it started)."""
     if not done:
         return
-    for pending, _, _ in done:
-        if user is not None and pending.state in ("failed", "declined"):
-            # A refused or declined change: the audit middleware skips error
-            # responses and the assistant's own decision endpoints, and does not
-            # know a declined action, so the one entry is written here. An
-            # executed one is audited by the middleware, with the conversation.
-            log_audit(  # without a request: a plan step run when an operation ended
-                db,
-                user_id=user.id,
-                username=user.username,
-                ip_address=request.client.host if request and request.client else None,
-                action="declined" if pending.state == "declined" else "blocked",
-                resource_type="assistant_action",
-                resource_id=pending.id,
-                detail={
-                    "conversation_id": conv.id,
-                    "action": pending.action,
-                    "values": pending.values,
-                    "status": pending.status_code,
-                    "outcome": (pending.outcome or "")[:500],
-                },
-            )
+    _audit_refused(db, request, user, conv, [p for p, _, _ in done])
     calls = [
         {
             "id": f"action-{p.id}{suffix}",
@@ -583,3 +619,34 @@ def _record(
     )
     conv.updated_at = func.now()
     db.commit()
+
+
+def _audit_refused(
+    db: Session,
+    request: Request | None,
+    user: User | None,
+    conv: Conversation,
+    done: list[PendingAction],
+) -> None:
+    """A refused or declined change: the audit middleware skips error responses
+    and the assistant's own decision endpoints, and does not know a declined
+    action, so the one entry is written here. An executed one is audited by the
+    middleware, with the conversation."""
+    for pending in done:
+        if user is not None and pending.state in ("failed", "declined"):
+            log_audit(  # without a request: a plan step run when an operation ended
+                db,
+                user_id=user.id,
+                username=user.username,
+                ip_address=request.client.host if request and request.client else None,
+                action="declined" if pending.state == "declined" else "blocked",
+                resource_type="assistant_action",
+                resource_id=pending.id,
+                detail={
+                    "conversation_id": conv.id,
+                    "action": pending.action,
+                    "values": pending.values,
+                    "status": pending.status_code,
+                    "outcome": (pending.outcome or "")[:500],
+                },
+            )

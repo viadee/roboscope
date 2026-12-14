@@ -263,6 +263,20 @@ DEFAULT_SETTINGS = [
         "description": "Lowest role that may build tests with sessions through the assistant (viewer, runner, editor, admin).",
     },
     {
+        "key": "features.assistantAutonomousBuilding",
+        "value": "false",
+        "value_type": "bool",
+        "category": "features",
+        "description": "Let a user switch on autonomous building in a conversation: building a test in its workspace and session runs without approving each step. Accepting the change and everything else still asks.",
+    },
+    {
+        "key": "features.assistantAutonomousBuilding.role",
+        "value": "editor",
+        "value_type": "string",
+        "category": "features",
+        "description": "Lowest role that may switch on autonomous building in a conversation (viewer, runner, editor, admin).",
+    },
+    {
         "key": "assistant_sessions_max",
         "value": "3",
         "value_type": "int",

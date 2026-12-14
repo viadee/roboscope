@@ -508,6 +508,57 @@ const es: DocsContent = [
 </p>`
       },
       {
+        id: 'assistant-autonomous-building',
+        title: 'Construcción autónoma',
+        content: `
+<p>
+  Construir una prueba pide muchas aprobaciones: la sesión, cada ejecución de la prueba cambiada. Con la
+  <strong>construcción autónoma</strong> activada para una conversación, el asistente construye la prueba solo
+  y te pregunta una vez, sobre el diff.
+</p>
+<h4>Lo que se ejecuta sin preguntar</h4>
+<ul>
+  <li>Iniciar y terminar una sesión contra un objetivo del mapa de objetivos del repositorio, sus pasos y observaciones.</li>
+  <li>Escribir archivos del espacio de trabajo, ejecuciones en seco, mostrar el diff.</li>
+  <li>Ejecuciones del espacio de trabajo, tras la comprobación de cambios de la reparación desatendida: ningún
+      import añadido, ninguna palabra clave que evalúe expresiones o ejecute código, archivos o procesos,
+      ninguna palabra clave elegida en tiempo de ejecución, nada de Python en línea. Un cambio que no pasa la
+      comprobación no se ejecuta: su ejecución espera tu aprobación y la tarjeta dice por qué. En una sesión,
+      un paso con una palabra clave así se rechaza.</li>
+  <li>Un plan cuyos pasos pertenecen todos a esta lista.</li>
+</ul>
+<p>
+  Todas las demás comprobaciones siguen: el mapa de objetivos, el enmascarado de secretos, los tipos de archivo
+  permitidos, los presupuestos, los pasos por respuesta, el límite de sesiones y los roles. Una acción así
+  aparece en la conversación como <em>Hecho automáticamente</em> y en el registro de auditoría como aprobada por
+  ti, automáticamente.
+</p>
+<h4>Lo que siempre pregunta</h4>
+<ul>
+  <li>Aceptar el espacio de trabajo en el proyecto y publicarlo como pull request.</li>
+  <li>Todo lo irreversible y cualquier otra acción: ajustes, webhooks, repositorios, entornos, instalaciones de
+      paquetes, ejecuciones del propio repositorio.</li>
+</ul>
+<p>
+  El resultado es, por tanto, una prueba terminada cuya última ejecución pasó, en el espacio de trabajo; lees el
+  diff y lo apruebas una vez.
+</p>
+<h4>Activar y desactivar</h4>
+<ul>
+  <li>Un administrador activa el flag <code>assistantAutonomousBuilding</code> (la construcción de pruebas también
+      debe estar activa). El rol necesario lo fija <code>features.assistantAutonomousBuilding.role</code>
+      (<strong>Editor</strong> por defecto).</li>
+  <li>En una conversación, marca <strong>Construir de forma autónoma</strong> encima de la entrada. Cada
+      conversación nueva empieza desactivada; el asistente nunca puede activarla por sí mismo.</li>
+  <li>Mientras está activa, un aviso permanece encima de la entrada con <strong>Desactivar</strong>: desde la
+      siguiente acción vuelve a preguntar. <strong>Detener</strong> termina la respuesta como siempre.</li>
+</ul>
+<p>
+  <strong>Límite:</strong> la comprobación de cambios es estática (ver <em>Reparación desatendida</em>); el guardián
+  de toda la ejecución y tu lectura del diff antes de aceptarlo siguen siendo las protecciones.
+</p>`
+      },
+      {
         id: 'assistant-webhooks',
         title: 'Acciones de webhook en el chat',
         content: `
@@ -540,6 +591,7 @@ const es: DocsContent = [
     <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Las acciones de webhook en el chat</td></tr>
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Las sesiones en el servidor y en el navegador, ejecuciones en seco y ejecuciones del espacio de trabajo</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>ninguno; el interruptor por repositorio necesita un editor</td><td>La reparación desatendida</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Construcción autónoma en una conversación: sesiones y ejecuciones del espacio de trabajo sin aprobación individual</td></tr>
   </tbody>
 </table>
 <p>

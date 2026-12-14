@@ -67,6 +67,8 @@ const SETTING_DESC_IDS: Record<string, string> = {
   'features.assistantTestBuilding': 'assistantTestBuilding',
   'features.assistantTestBuilding.role': 'assistantTestBuildingRole',
   'features.assistantUnattendedRepair': 'assistantUnattendedRepair',
+  'features.assistantAutonomousBuilding': 'assistantAutonomousBuilding',
+  'features.assistantAutonomousBuilding.role': 'assistantAutonomousBuildingRole',
   assistant_repair_tokens: 'assistantRepairTokens',
   assistant_repairs_per_repo_day: 'assistantRepairsPerRepoDay',
   assistant_repair_minutes: 'assistantRepairMinutes',

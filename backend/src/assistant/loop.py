@@ -122,7 +122,7 @@ def run_turn(
                 )
             )
             yield sse("tool_result", {"id": call["id"], "name": call["name"], "content": content})
-            for pending in ctx.proposed:
+            for pending in ctx.proposed + ctx.automatic:
                 if pending.tool_call_id == call["id"]:
                     yield sse("action", action_data(pending))
         # Added only after the tools ran: a tool sharing this session may commit
@@ -140,8 +140,10 @@ def run_turn(
         budget.count(db, conv, tokens, estimated=not reported)
         db.commit()
         # A proposed change ends the turn: the model waits for the user's decision,
-        # and the approval continues the conversation with the outcome.
-        if stopped or not calls or ctx.proposed:
+        # and the approval continues the conversation with the outcome. So does a
+        # long operation an automatic one started: its end continues it.
+        running = any(p.state == "running" for p in ctx.automatic)
+        if stopped or not calls or ctx.proposed or running:
             yield sse(
                 "done",
                 {

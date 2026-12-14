@@ -530,6 +530,16 @@ def change_refusal(home: Path) -> str | None:
     return None
 
 
+def path_refusal(home: Path, path) -> str | None:
+    """Why the run of `path` would escape the change check: a file named
+    explicitly is parsed whatever its kind (Robot Framework runs a JSON suite
+    then), and the change check reads test files only. A folder runs .robot files."""
+    path = str(path or "")
+    if path and not path.lower().endswith(".robot") and not (home / "work" / path).is_dir():
+        return f"{path} is no .robot file or folder"
+    return None
+
+
 # --- the repair's own tools -----------------------------------------------------------
 
 
@@ -556,9 +566,7 @@ def _run_workspace(args: dict, ctx: ToolContext) -> str:
         raise ValueError(f"Refused: {why}. The repair ends without a proposal.")
     digest = workspace.digest(workspace.diff(home))
     path = str(args.get("path") or "")
-    # A file named explicitly is parsed whatever its kind (Robot Framework runs a
-    # JSON suite then), and the change check reads test files only.
-    if path and not path.lower().endswith(".robot") and not (home / "work" / path).is_dir():
+    if path_refusal(home, path):
         raise ValueError("Run a .robot file or a folder of the workspace.")
     run = workspace_runs.start_run(ctx.db, ctx.user, ctx.conversation.id, repo.id, path, digest)
     _wait(ctx, env, run.id)

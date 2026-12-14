@@ -499,6 +499,56 @@ const de: DocsContent = [
 </p>`
       },
       {
+        id: 'assistant-autonomous-building',
+        title: 'Autonomes Bauen',
+        content: `
+<p>
+  Einen Test zu bauen kostet viele Freigaben: die Sitzung, jeden Lauf des geänderten Tests. Ist
+  <strong>autonomes Bauen</strong> für eine Unterhaltung eingeschaltet, baut der Assistent den Test selbst und
+  fragt dich einmal, beim Diff.
+</p>
+<h4>Was ohne Nachfrage läuft</h4>
+<ul>
+  <li>Starten und Beenden einer Sitzung gegen ein Ziel der Zielkarte des Repositorys, ihre Schritte und Beobachtungen.</li>
+  <li>Dateien des Arbeitsbereichs schreiben, Probeläufe, den Diff zeigen.</li>
+  <li>Läufe des Arbeitsbereichs, nach der Änderungsprüfung der unbeaufsichtigten Reparatur: kein neuer Import,
+      kein Schlüsselwort, das Ausdrücke auswertet oder Code, Dateien oder Prozesse ausführt, kein zur Laufzeit
+      gewähltes Schlüsselwort, kein Inline-Python. Eine Änderung, die die Prüfung nicht besteht, läuft nicht:
+      ihr Lauf wartet auf deine Freigabe, und die Karte sagt, warum. In einer Sitzung wird ein Schritt mit
+      einem solchen Schlüsselwort abgelehnt.</li>
+  <li>Ein Plan, dessen Schritte alle zu dieser Liste gehören.</li>
+</ul>
+<p>
+  Jede andere Prüfung gilt weiter: die Zielkarte, das Maskieren von Geheimnissen, die erlaubten Dateiarten,
+  die Budgets, die Schritte pro Antwort, die Sitzungsgrenze und die Rollen. Eine solche Aktion steht in der
+  Unterhaltung als <em>Automatisch ausgeführt</em> und im Audit-Log als von dir freigegeben, automatisch.
+</p>
+<h4>Was immer fragt</h4>
+<ul>
+  <li>Das Übernehmen des Arbeitsbereichs ins Projekt und das Veröffentlichen als Pull Request.</li>
+  <li>Alles Unumkehrbare und jede andere Aktion: Einstellungen, Webhooks, Repositorys, Umgebungen,
+      Paketinstallationen, Läufe des Repositorys selbst.</li>
+</ul>
+<p>
+  Das Ergebnis ist also ein fertiger Test, dessen letzter Lauf bestanden hat, im Arbeitsbereich; du liest den
+  Diff und gibst ihn einmal frei.
+</p>
+<h4>Ein- und ausschalten</h4>
+<ul>
+  <li>Ein Administrator schaltet das Flag <code>assistantAutonomousBuilding</code> ein (Testbau muss auch an
+      sein). Die nötige Rolle legt <code>features.assistantAutonomousBuilding.role</code> fest (Standard
+      <strong>Editor</strong>).</li>
+  <li>In einer Unterhaltung setzt du über der Eingabe das Häkchen <strong>Autonom bauen</strong>. Jede neue
+      Unterhaltung beginnt ohne; der Assistent selbst kann es nie einschalten.</li>
+  <li>Solange es an ist, steht über der Eingabe ein Hinweis mit <strong>Ausschalten</strong>: ab der nächsten
+      Aktion wird wieder gefragt. <strong>Stopp</strong> beendet die Antwort wie immer.</li>
+</ul>
+<p>
+  <strong>Grenze:</strong> Die Änderungsprüfung ist statisch (siehe <em>Unbeaufsichtigte Reparatur</em>); der
+  Wächter über den ganzen Lauf und dein Lesen des Diffs vor dem Übernehmen bleiben als Schutz.
+</p>`
+      },
+      {
         id: 'assistant-webhooks',
         title: 'Webhook-Aktionen im Chat',
         content: `
@@ -531,6 +581,7 @@ const de: DocsContent = [
     <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Webhook-Aktionen im Chat</td></tr>
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Sitzungen auf dem Server und im Browser, Probeläufe und Läufe des Arbeitsbereichs</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>keine; der Schalter je Repository braucht einen Editor</td><td>Unbeaufsichtigte Reparatur</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Autonomes Bauen in einer Unterhaltung: Sitzungen und Läufe des Arbeitsbereichs ohne einzelne Freigabe</td></tr>
   </tbody>
 </table>
 <p>

@@ -51,6 +51,9 @@ FEATURE_FLAGS: dict[str, bool] = {
     # #119: a failing scheduled or webhook run starts a repair with nobody
     # present (ADR-0008). Default OFF.
     "assistantUnattendedRepair": False,
+    # Autonomous building (ADR-0010): building a test in a conversation runs
+    # without the user's click inside a fixed allow-list. Default OFF.
+    "assistantAutonomousBuilding": False,
 }
 
 SETTINGS_CATEGORY = "features"

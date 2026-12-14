@@ -67,5 +67,9 @@ The assistant's proposal to change a failing test so that it passes again, alway
 _Avoid_: Auto-fix, heal (the runtime self-healing is a different thing)
 
 **Envelope**:
-The fixed set of things an unattended repair may do without a person.
+The fixed set of things an unattended repair, or autonomous building, may do without a person.
 _Avoid_: Permissions, policy, allow list
+
+**Autonomous building**:
+A mode of one conversation, switched on by its user, in which the assistant builds and runs a test in its workspace without asking for each step, and asks only for the accept of the diff and anything outside its envelope.
+_Avoid_: Auto mode, auto-approve, autopilot

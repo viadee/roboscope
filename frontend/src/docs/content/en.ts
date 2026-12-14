@@ -512,6 +512,54 @@ const en: DocsContent = [
 </p>`
       },
       {
+        id: 'assistant-autonomous-building',
+        title: 'Autonomous Building',
+        content: `
+<p>
+  Building a test takes many approvals: the session, every run of the changed test. With
+  <strong>autonomous building</strong> switched on for one conversation, the assistant builds the test
+  on its own and asks you once, on the diff.
+</p>
+<h4>What runs without asking</h4>
+<ul>
+  <li>Starting and ending a session on a target of the repository's target map, its steps and observations.</li>
+  <li>Writing files of the workspace, dry runs, showing the diff.</li>
+  <li>Runs of the workspace, after the change check of the unattended repair: no added import, no keyword
+      that evaluates expressions or runs code, files or processes, no keyword chosen at run time, no inline
+      Python. A change that fails the check is not run: its run waits for your approval, and the card says why.
+      In a session, a step with such a keyword is refused.</li>
+  <li>A plan whose steps all belong to this list.</li>
+</ul>
+<p>
+  Every other check still holds: the target map, masking of secrets, the allowed file types, the budgets,
+  the steps per answer, the session limit and the roles. Such an action shows in the conversation as
+  <em>Done automatically</em> and is in the Audit Log as approved by you, automatically.
+</p>
+<h4>What still asks, always</h4>
+<ul>
+  <li>Accepting the workspace into the project and publishing it as a pull request.</li>
+  <li>Everything irreversible, and every other action: settings, webhooks, repositories, environments,
+      package installs, runs of the repository itself.</li>
+</ul>
+<p>
+  So the result is a finished test whose last run passed, in the workspace; you read the diff and approve it once.
+</p>
+<h4>Switching it on and off</h4>
+<ul>
+  <li>An administrator switches on the flag <code>assistantAutonomousBuilding</code> (test building must be on
+      too). The role needed is set by <code>features.assistantAutonomousBuilding.role</code> (default
+      <strong>Editor</strong>).</li>
+  <li>In a conversation, tick <strong>Build autonomously</strong> above the prompt. Every new conversation
+      starts with it off; the assistant itself can never switch it.</li>
+  <li>While it is on, a notice stays above the prompt with <strong>Switch off</strong>: from the next action on
+      it asks again. <strong>Stop</strong> ends the answer as always.</li>
+</ul>
+<p>
+  <strong>Limit:</strong> the change check is static (see <em>Unattended Repair</em>); the whole-run guard and
+  your reading of the diff before you accept it are the remaining safeguards.
+</p>`
+      },
+      {
         id: 'assistant-webhooks',
         title: 'Webhook Actions in the Chat',
         content: `
@@ -544,6 +592,7 @@ const en: DocsContent = [
     <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Webhook actions in the chat</td></tr>
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Sessions on the server and in the browser, dry runs and runs of the workspace</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>none; the per-repository switch needs an editor</td><td>Unattended repair</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Autonomous building in a conversation: sessions and runs of the workspace without an approval each</td></tr>
   </tbody>
 </table>
 <p>

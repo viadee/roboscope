@@ -1004,6 +1004,8 @@ export default {
       assistantWebhooksRole: 'Niedrigste Rolle, die Webhooks über den Assistenten ändern darf: viewer, runner, editor oder admin (Standard: admin). Die Rolle der Webhook-Endpunkte selbst gilt weiterhin.',
       assistantTestBuilding: 'Erlaubt dem Assistenten, auf dem Server Sitzungen ohne Fenster gegen die Ziele der Zielkarte eines Repositorys zu starten, um sich die Anwendung beim Bauen von Tests anzusehen. Jeder Start braucht eine Freigabe.',
       assistantTestBuildingRole: 'Niedrigste Rolle, die mit dem Assistenten Tests mit Sitzungen bauen darf: viewer, runner, editor oder admin (Standard: editor).',
+      assistantAutonomousBuilding: 'Erlaubt Benutzern, in einer Unterhaltung autonomes Bauen einzuschalten: Sitzungen gegen Ziele der Zielkarte und Läufe des eigenen Arbeitsbereichs des Assistenten starten nach der Änderungsprüfung ohne einzelne Freigabe. Übernehmen, Veröffentlichen und jede andere Aktion fragen weiterhin.',
+      assistantAutonomousBuildingRole: 'Niedrigste Rolle, die in einer Unterhaltung autonomes Bauen einschalten darf: viewer, runner, editor oder admin (Standard: editor).',
       assistantSessionsMax: 'Gleichzeitige Sitzungen des Assistenten auf dem Server, für die ganze Instanz.',
       assistantUnattendedRepair: 'Ein fehlgeschlagener geplanter oder per Webhook gestarteter Lauf startet eine unbeaufsichtigte Reparatur in Repositorys, deren Bearbeiter sie eingeschaltet haben. Sie endet in einem Pull Request, einem gepushten Branch oder einem wartenden Vorschlag; nichts wird gemergt.',
       assistantRepairTokens: 'Token-Budget einer unbeaufsichtigten Reparatur (0 = kein Limit).',
@@ -2246,6 +2248,7 @@ export default {
       cancel: 'Abbrechen',
       invalidValue: '{name} ist kein gültiger Wert. Als JSON schreiben, z. B. 3, true oder ["a"].',
       irreversible: 'Nicht umkehrbar: wird einzeln freigegeben',
+      automatic: 'Automatisch ausgeführt (autonomes Bauen).',
       waitsForTarget:
         'Übernimmt sein Ziel aus Schritt {step}: freigeben können Sie ihn, sobald Schritt {step} gelaufen ist und das Ziel hier angezeigt wird.',
       unsignedWebhook:
@@ -2337,6 +2340,12 @@ export default {
     untitled: 'Unbenannte Unterhaltung',
     unattended: 'Unbeaufsichtigt',
     unattendedHelp: 'Eine unbeaufsichtigte Reparatur eines fehlgeschlagenen Laufs, mit deinen Rechten. Du kannst sie lesen und selbst fortsetzen.',
+    autonomous: {
+      label: 'Autonom bauen',
+      help: 'Der Assistent startet in dieser Unterhaltung Sitzungen und führt seine eigenen Änderungen aus, ohne dich jedes Mal zu fragen. Übernehmen der Änderung, Veröffentlichen und alles andere fragt weiterhin.',
+      on: 'Autonomes Bauen ist an: Der Assistent baut und führt den Test in seinem Arbeitsbereich aus, ohne dich zu fragen. Das Übernehmen der Änderung ins Projekt fragt weiterhin.',
+      off: 'Ausschalten',
+    },
     repairFinished: 'Unbeaufsichtigte Reparatur beendet',
     repairOutcome: {
       pull_request: 'Ein Pull Request ist zur Prüfung offen.',

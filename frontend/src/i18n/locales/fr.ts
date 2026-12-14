@@ -1004,6 +1004,8 @@ export default {
       assistantWebhooksRole: 'Rôle minimal autorisé à modifier des webhooks via l\'assistant : viewer, runner, editor ou admin (admin par défaut). Le rôle propre aux points d\'accès des webhooks s\'applique toujours.',
       assistantTestBuilding: 'Permet à l\'assistant de démarrer sur le serveur des sessions sans fenêtre vers les cibles de la carte des cibles d\'un dépôt, pour observer l\'application pendant qu\'il construit des tests. Chaque démarrage exige une approbation.',
       assistantTestBuildingRole: 'Rôle minimal autorisé à construire des tests avec des sessions via l\'assistant : viewer, runner, editor ou admin (editor par défaut).',
+      assistantAutonomousBuilding: 'Permet aux utilisateurs d\'activer la construction autonome dans une conversation : les sessions vers les cibles de la carte et les exécutions de l\'espace de travail de l\'assistant démarrent sans approbation individuelle, après la vérification des modifications. Accepter, publier et toute autre action demandent toujours.',
+      assistantAutonomousBuildingRole: 'Rôle minimal autorisé à activer la construction autonome dans une conversation : viewer, runner, editor ou admin (editor par défaut).',
       assistantSessionsMax: 'Sessions simultanées de l\'assistant sur le serveur, pour toute l\'instance.',
       assistantUnattendedRepair: 'Une exécution planifiée ou déclenchée par webhook qui échoue lance une réparation sans surveillance dans les dépôts dont les éditeurs l\'ont activée. Elle aboutit à une pull request, une branche poussée ou une proposition en attente ; rien n\'est fusionné.',
       assistantRepairTokens: 'Budget de jetons d\'une réparation sans surveillance (0 = sans limite).',
@@ -2246,6 +2248,7 @@ export default {
       cancel: 'Annuler',
       invalidValue: '{name} n’est pas une valeur valide. Écrivez-la en JSON, p. ex. 3, true ou ["a"].',
       irreversible: 'Irréversible : approuvé séparément',
+      automatic: 'Fait automatiquement (construction autonome).',
       waitsForTarget:
         "Prend sa cible à l'étape {step} : vous pourrez l'approuver une fois l'étape {step} exécutée et la cible affichée ici.",
       unsignedWebhook:
@@ -2337,6 +2340,12 @@ export default {
     untitled: 'Conversation sans titre',
     unattended: 'Sans surveillance',
     unattendedHelp: 'Une réparation sans surveillance d\'une exécution échouée, faite avec vos droits. Vous pouvez la lire et la poursuivre vous-même.',
+    autonomous: {
+      label: 'Construire en autonomie',
+      help: 'Dans cette conversation, l\'assistant démarre des sessions et exécute ses propres modifications sans vous demander à chaque fois. Accepter la modification, la publier et tout le reste demandent toujours.',
+      on: 'La construction autonome est activée : l\'assistant construit et exécute le test dans son espace de travail sans vous demander. Accepter la modification dans le projet demande toujours.',
+      off: 'Désactiver',
+    },
     repairFinished: 'Réparation sans surveillance terminée',
     repairOutcome: {
       pull_request: 'Une pull request est ouverte pour relecture.',
