@@ -99,3 +99,17 @@ def trigger_retention(
     from src.audit.retention import enforce_retention
 
     return enforce_retention(dry_run=dry_run)
+
+
+@router.post("/masking/run")
+def trigger_masking(
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_role(Role.ADMIN)),
+):
+    """Mask the stored output of finished runs with the current secret values (admin
+    only): runs stored before masking, or before a variable was marked secret."""
+    from src.execution.masking import mask_stored_runs
+
+    # ponytail: synchronous, one rebot per run; dispatch it as a task if instances
+    # with thousands of stored runs time out.
+    return {"runs": mask_stored_runs(db)}

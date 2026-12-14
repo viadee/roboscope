@@ -6,14 +6,18 @@ when the run ends (`mask_output_dir`), before the report is parsed, so the
 database only ever stores masked results; and on the way out (`run_masker` +
 `mask_json`) for whatever was stored before, or before a variable became secret.
 
-Not masked: screenshots and other binary files (a secret shown in an image stays
-in the image), and the compressed data of a log.html stored before #107 (only
-producing it again reaches that; the way out cannot).
+Every runner's output (subprocess, docker) goes through it in `execution.tasks`.
+
+Not masked: the content of screenshots and other binary files (a secret shown in
+an image stays in the image; file names are masked, `_mask_names`), and the
+compressed data of a log.html stored before #107 until `mask_stored_runs` produces
+it again.
 """
 
 import html
 import logging
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -102,6 +106,28 @@ def _masked_output_xml(data: bytes, mask: Masker) -> bytes:
     return ElementTreeWriter.tostring(root, encoding="UTF-8", xml_declaration=True)
 
 
+def _mask_names(out: Path, mask: Masker) -> None:
+    """Rename every file and folder whose name holds a secret (a screenshot named after
+    a value) to its masked name: the masked references in output.xml point to it again.
+    A name that cannot be given (taken, or `*` on Windows) removes the file or folder."""
+    for folder, dirs, files in os.walk(out, topdown=False):
+        for name in dirs + files:
+            masked = mask(name)
+            if masked == name:
+                continue
+            path, target = Path(folder, name), Path(folder, masked)
+            try:
+                if target.exists():
+                    raise FileExistsError(target)
+                os.replace(path, target)
+            except OSError:
+                logger.warning("cannot rename %s; removing it", path, exc_info=True)
+                try:
+                    shutil.rmtree(path) if path.is_dir() else path.unlink()
+                except OSError:
+                    logger.error("cannot mask or remove %s", path)
+
+
 def mask_output_dir(output_dir: str, values: list[str], python: str = sys.executable) -> None:
     """Mask the secrets in every text file of a finished run's output directory, then
     produce log.html and report.html again from the masked output.xml: log.html holds
@@ -112,6 +138,7 @@ def mask_output_dir(output_dir: str, values: list[str], python: str = sys.execut
         return
     mask = secrets_masker(values)
     out = Path(output_dir)
+    _mask_names(out, mask)
     xml = out / "output.xml"
     pages = [p for p in (out / "log.html", out / "report.html") if p.is_file()]
     for path in [p for p in out.rglob("*") if p.is_file()]:
@@ -123,10 +150,14 @@ def mask_output_dir(output_dir: str, values: list[str], python: str = sys.execut
             if masked != data:
                 _replace(path, masked)
         except Exception:
-            # ponytail: a file that cannot be rewritten (a container-owned directory) is
-            # removed rather than left readable; reports read this directory as is.
+            # A file that cannot be rewritten is removed rather than left readable. In a
+            # folder a container's root user made, neither works: it stays, and the report
+            # endpoints mask it on the way out.
             logger.warning("cannot mask %s; removing it", path, exc_info=True)
-            path.unlink(missing_ok=True)
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logger.error("cannot mask or remove %s", path)
     # Split logs (`--splitlog`) hold the same compressed data; the log produced again
     # embeds it.
     for split in out.glob("log-*.js"):
@@ -147,3 +178,29 @@ def mask_output_dir(output_dir: str, values: list[str], python: str = sys.execut
         logger.warning("cannot produce log and report again: %s", error)
         for page in pages:
             page.unlink(missing_ok=True)
+
+
+def mask_stored_runs(db: Session) -> int:
+    """Mask the output of every finished run with its environment's secret values as
+    they are now (output stored before #107, or before a variable became secret).
+    Returns how many run directories were gone through."""
+    from src.environments.models import Environment
+    from src.environments.venv_utils import get_python_path
+    from src.execution.models import ExecutionRun, RunStatus
+
+    runs = db.scalars(
+        select(ExecutionRun).where(
+            ExecutionRun.output_dir.is_not(None),
+            ExecutionRun.status.not_in([RunStatus.PENDING, RunStatus.RUNNING]),
+        )
+    ).all()
+    done = 0
+    for run in runs:
+        if not Path(run.output_dir).is_dir():
+            continue
+        env = db.get(Environment, run.environment_id) if run.environment_id else None
+        venv = env.venv_path if env else None
+        python = get_python_path(venv) if venv and Path(venv).exists() else sys.executable
+        mask_output_dir(run.output_dir, secret_values(db, run.environment_id), python)
+        done += 1
+    return done
