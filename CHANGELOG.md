@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.17.0] - 2026-12-14
 
 Chat-first RoboScope: the agent harness (#72, PR #88), the Assistant in the chat
 (#89, stages C1 and C2) and test building, sessions, publishing and unattended
@@ -102,6 +102,28 @@ none of them on keeps working as before, except for the changes marked
 - **Operations note**: RoboScope runs as exactly one server process (README, "Run
   as one process"); the conversation lease and stop request are stored in the
   database and a lease not renewed for three minutes frees itself (#105).
+- **Autonomous building** (ADR-0010): in a conversation its user can switch on
+  autonomous building; starting a session and starting a workspace run then need
+  no click. Every guard still runs, a run is first checked like an unattended
+  repair's change and falls back to the approval card when the check refuses, and
+  accepting the workspace into the repository, publishing and everything outside
+  test building still ask. Automatic actions are marked in the chat and audited.
+  Flag `assistantAutonomousBuilding` (off by default), role floor
+  `features.assistantAutonomousBuilding.role` (default editor).
+- **Setting up the assistant from the start page**: while the assistant is not
+  ready the start page shows a setup card; for an admin each missing step opens
+  the settings at the exact place. Once ready, the sidebar has an Assistant entry.
+- **The assistant's answers render as markdown**: headings, lists, tables and code;
+  links and raw HTML from an answer are never rendered.
+- **`assistant_steps_per_answer`** (default 40): the model calls one answer may
+  take. It was fixed at ten, which building a test reached quickly.
+- **Browser sessions survive a server restart** and a short network break
+  (extension 0.9.1 reconnects for up to 60 seconds). An ended session stays ended.
+- **Live run output** in the run detail while a run is pending or running.
+- **Masking stored run output**: `POST /audit/masking/run` (admin) masks the
+  output of earlier runs with the current secret values.
+- **Read-only Flow editor** for users without the editor role on the repository.
+- CI: the backend suite also runs on Python 3.13 before a merge.
 
 ### Changed
 
@@ -131,16 +153,37 @@ none of them on keeps working as before, except for the changes marked
 - With the Assistant on and a provider opted in, the start page is the prompt; the
   dashboard cards stay below it. Without a provider it is the plain dashboard.
 - The CLI's server mode honours `INSECURE_TLS`.
+- **The settings page is reworked**: every setting has a name and a description in
+  four languages with its key underneath, switches and role pickers replace
+  dropdowns and text fields, and tabs, groups and settings follow a fixed order.
+  Everything about the assistant sits in the tab "AI & Assistant".
+- **Behaviour change: uploading a report needs the runner role.**
+- **Behaviour change: runs started for the assistant get an allow-list of the
+  server's environment** (no proxy variables: set a proxy on the environment).
+  Ordinary runs keep the server's environment without `SECRET_KEY` and
+  `DATABASE_URL`.
+- The Spec editor validates again, in the browser.
+- The report delete control follows the role on the report's repository.
 
 ### Fixed
 
 - A branch run (server mode) checks out outside the run output, cleans up, and
   never records a branch it did not run.
 - A scoped API token no longer demotes its owner in the database (see Security).
+- The unattended repair works on Python 3.13 (Telnet's keywords are denied from a
+  fixed list where the library no longer imports).
+- Template cells, variable values and suite settings in the Flow editor commit
+  on input; text typed while keyword signatures arrived was lost.
+- A queued package installation no longer shows as failed.
+- Masking no longer aborts on a folder a Docker run left owned by root.
+- The assistant is told the browser start form that works headless on macOS, and
+  a refused hosting token is reported as such.
+- The target map form uses the role on the repository and warns before a save
+  drops comments.
 
 ### Security
 
-The first seven are also on the hotfix branch `fix/security-hotfix`.
+The first seven shipped in 0.16.2 already.
 
 - **Explorer writes need the editor role on the repository**: creating, saving,
   renaming and deleting a file depended only on a login, so a viewer or runner
@@ -175,6 +218,11 @@ The first seven are also on the hotfix branch `fix/security-hotfix`.
   SQL writes only on targets marked `writes`; extended variable syntax refused;
   the CLI never prints credentials from `ROBOSCOPE_URL` and keeps the API token
   off redirects and out of the engine.
+- **The change check of unattended repair sees every changed file**: a file whose
+  name git quotes (non-ASCII) or a binary file escaped the check and could have
+  run a denied keyword.
+- Files and folders named after a secret are renamed when run output is masked.
+- The observe digest no longer passes a server file path to the model.
 
 ### Removed
 
