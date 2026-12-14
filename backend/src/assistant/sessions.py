@@ -60,6 +60,7 @@ from src.environments.venv_utils import check_rfbrowser_initialized, get_python_
 from src.execution.masking import secret_values
 from src.governance.dependencies import _role_at_least
 from src.governance.flags import resolve_flag
+from src.insecure_tls import CHILD_ENV
 from src.repos.models import Repository
 from src.settings.service import get_setting_value
 
@@ -85,9 +86,28 @@ HEADED = (
 )
 _TRUE = {"true", "${true}", "1", "yes", "on"}
 _NAMED = re.compile(r"\s*([A-Za-z_]\w*)\s*=(.*)", re.DOTALL)
-# RoboScope's own configuration (SECRET_KEY, DATABASE_URL, ...) never reaches an
-# engine a model steers; the insecure-TLS switch does (the harness honours it).
-_OWN = {name.upper() for name in type(settings).model_fields} - {"INSECURE_TLS"}
+# Of the server's environment, an engine, a dry run or a run the model steers gets only
+# what it needs: an allow-list, so neither RoboScope's own configuration (SECRET_KEY,
+# DATABASE_URL, ...) nor anything else the server process holds (tokens, cloud
+# profiles) reaches it. The insecure-TLS switch and its variables do (the harness and
+# its tools honour them); LC_* by prefix. Proxies are not taken: set them on the
+# environment (a proxy URL may carry a password).
+_NEEDED = {
+    "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP", "TZ", "LANG", "LANGUAGE",
+    "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR",  # a headed browser
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS",  # a CA
+    "PLAYWRIGHT_BROWSERS_PATH", "INSECURE_TLS", *CHILD_ENV,
+}  # fmt: skip
+
+
+def server_env() -> dict[str, str]:
+    """The part of the server's environment a child the model steers gets (`_NEEDED`)."""
+    return {
+        k: v for k, v in os.environ.items() if k.upper() in _NEEDED or k.upper().startswith("LC_")
+    }
+
+
 # Which harness packages the environment's own Python has (not the server's).
 _PROBE = (
     "import importlib.util as u, json; "
@@ -155,10 +175,9 @@ def environment_of(db: Session, repo: Repository) -> Environment:
 
 
 def _child_env(db: Session, environment_id: int) -> dict[str, str]:
-    """The engine's whole environment: the server's (PATH, the insecure-TLS seam's
-    variables) without RoboScope's own settings, plus the environment's variables."""
-    own = {k: v for k, v in os.environ.items() if k.upper() not in _OWN}
-    return {**own, **resolve_env_vars(db, environment_id)}
+    """The engine's whole environment: what it needs of the server's (`server_env`),
+    plus the environment's variables."""
+    return {**server_env(), **resolve_env_vars(db, environment_id)}
 
 
 def _secrets(db: Session, environment_id: int, root: Path, env: dict) -> frozenset[str]:

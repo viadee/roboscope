@@ -22,6 +22,10 @@ from src.environments.venv_utils import (
 )
 from src.execution.runners.base import AbstractRunner, RunResult
 
+# ponytail: defence in depth only, a run executes code on this host and can read what
+# the server reads; a workspace run gets the allow-list (`sessions.server_env`).
+_CREDENTIALS = {"SECRET_KEY", "DATABASE_URL"}
+
 
 class SubprocessRunner(AbstractRunner):
     """Runs Robot Framework tests in a local subprocess with optional virtualenv."""
@@ -110,11 +114,13 @@ class SubprocessRunner(AbstractRunner):
         )
 
         # Prepare environment
-        env = os.environ.copy()
+        # An ordinary run keeps the server's environment (teams rely on it) but never
+        # RoboScope's signing key or database address.
+        env = {k: v for k, v in os.environ.items() if k.upper() not in _CREDENTIALS}
         if self.workspace:
-            from src.assistant.sessions import _OWN  # what a session's engine is kept from
+            from src.assistant.sessions import server_env  # what a session's engine gets
 
-            env = {k: v for k, v in env.items() if k.upper() not in _OWN}
+            env = server_env()
         # Environment variables (readable as %{NAME}); applied before the venv
         # lines so PATH/VIRTUAL_ENV always win.
         env.update(self.extra_env)

@@ -21,6 +21,7 @@ import pytest
 
 from src.assistant import browser, sessions
 from src.assistant.models import AssistantSession, Message
+from src.environments.models import EnvironmentVariable
 from src.main import app
 from src.webhooks.service import create_api_token
 from tests.assistant.conftest import new_conversation
@@ -194,8 +195,15 @@ class Extension:
 
 
 @pytest.fixture(autouse=True)
-def shop_user(monkeypatch):
-    monkeypatch.setenv("SHOP_USER", "shop-user")  # a variable of no secret
+def plain_variables(request, db_session):
+    """Variables of no secret, of the repository's environment (the server's own
+    environment never reaches a session)."""
+    if "repo" not in request.fixturenames:
+        return
+    env_id = request.getfixturevalue("repo").environment_id
+    for key, value in {"SHOP_USER": "shop-user", "ELSEWHERE": "https://elsewhere.example/"}.items():
+        db_session.add(EnvironmentVariable(environment_id=env_id, key=key, value=value))
+    db_session.flush()
 
 
 @pytest.fixture
@@ -367,11 +375,6 @@ def test_the_keyword_list_is_the_one_the_protocol_documents():
 
 
 # --- the guards ----------------------------------------------------------------------------
-
-
-@pytest.fixture(autouse=True)
-def elsewhere(monkeypatch):
-    monkeypatch.setenv("ELSEWHERE", "https://elsewhere.example/")
 
 
 def test_a_step_outside_the_map_or_the_target_never_reaches_the_tab(
