@@ -500,6 +500,7 @@ export default {
       rebuildBeforeRun: 'Docker-Image vor dem Start neu bauen',
     },
     outputTitle: 'Output — Run #{id}',
+    liveOutput: 'Live-Ausgabe',
     noOutput: '(Keine {stream}-Ausgabe vorhanden)',
     outputError: '(Fehler beim Laden der Ausgabe)',
     toasts: {

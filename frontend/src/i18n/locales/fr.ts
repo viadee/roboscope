@@ -500,6 +500,7 @@ export default {
       rebuildBeforeRun: "Reconstruire l'image Docker avant l'exécution",
     },
     outputTitle: 'Sortie — Run #{id}',
+    liveOutput: 'Sortie en direct',
     noOutput: '(Aucune sortie {stream} disponible)',
     outputError: '(Erreur lors du chargement de la sortie)',
     toasts: {
