@@ -62,7 +62,7 @@ describe('SettingsView layout', () => {
     w.unmount()
   })
 
-  it('orders the General tab by meaning and keeps assistant settings off it', async () => {
+  it('orders the General tab by meaning and keeps assistant settings off it (empty groups show no card)', async () => {
     const w = await mountAt('/settings')
     expect(w.findAll('[data-testid^="settings-group-"]').map((g) => g.attributes('data-testid'))).toEqual([
       'settings-group-general',

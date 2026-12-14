@@ -180,8 +180,9 @@ export interface LaidOutGroup<T> {
   items: T[]
 }
 
-/** The groups of one tab, in order, each with its settings in order. Settings
- *  no group lists go to a trailing "other" group on the General tab, by key. */
+/** The groups of one tab, in order, each with its settings in order (a group
+ *  may be empty: the AI tab hangs its own cards off group ids). Settings no
+ *  group lists go to a trailing "other" group on the General tab, by key. */
 export function layoutSettings<T extends { key: string }>(settings: T[], tab: 'general' | 'ai'): LaidOutGroup<T>[] {
   const byKey = new Map(settings.map((s) => [s.key, s]))
   const known = new Set(SETTINGS_GROUPS.flatMap((g) => g.keys))
@@ -189,11 +190,9 @@ export function layoutSettings<T extends { key: string }>(settings: T[], tab: 'g
     id: g.id,
     items: g.keys.map((k) => byKey.get(k)).filter((s): s is T => !!s),
   }))
-  if (tab === 'general') {
-    const other = settings.filter((s) => !known.has(s.key)).sort((a, b) => a.key.localeCompare(b.key))
-    groups.push({ id: 'other', items: other })
-  }
-  return groups.filter((g) => g.items.length > 0)
+  const other = settings.filter((s) => !known.has(s.key)).sort((a, b) => a.key.localeCompare(b.key))
+  if (tab === 'general' && other.length) groups.push({ id: 'other', items: other })
+  return groups
 }
 
 /** The route of a deep link into the settings, scrolled to and highlighting

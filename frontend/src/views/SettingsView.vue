@@ -730,7 +730,7 @@ function formatSize(bytes: number): string {
           </div>
         </div>
 
-        <div class="card mb-4" :data-testid="`settings-group-${group.id}`">
+        <div v-if="group.items.length" class="card mb-4" :data-testid="`settings-group-${group.id}`">
           <div class="card-header">
             <h3>{{ groupLabel(group.id) }}</h3>
           </div>

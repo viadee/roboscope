@@ -63,9 +63,16 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 /** Shown only with the flag explicitly on and a provider opted in for the
  *  assistant. Reads the flags directly: useFeatureFlags treats a flag as on
  *  while loading, which would flash this default-off feature. */
-async function init(): Promise<void> {
-  if (!hasToken()) return
-  setup.value = null
+let initializing: Promise<void> | null = null
+/** The sidebar and the start page both call this; concurrent calls share one
+ *  round of requests, so the card does not flicker. */
+function init(): Promise<void> {
+  if (!hasToken()) return Promise.resolve()
+  initializing ??= load().finally(() => (initializing = null))
+  return initializing
+}
+
+async function load(): Promise<void> {
   try {
     const { flags } = await getFeatures()
     const enabled = flags.assistant === true
@@ -74,16 +81,19 @@ async function init(): Promise<void> {
     provider.value = enabled ? await getChatProvider() : null
     if (provider.value) conversations.value = await listConversations()
     available.value = provider.value !== null
-    if (!available.value) {
-      const providers = await getProviders().catch(() => [])
-      setup.value = {
-        enabled,
-        hasProvider: providers.length > 0,
-        optedIn: providers.some((p) => p.assistant_opt_in && p.supports_tools),
-      }
+    if (available.value) {
+      setup.value = null
+      return
+    }
+    const providers = await getProviders().catch(() => [])
+    setup.value = {
+      enabled,
+      hasProvider: providers.length > 0,
+      optedIn: providers.some((p) => p.assistant_opt_in && p.supports_tools),
     }
   } catch {
     available.value = false
+    setup.value = null
   }
 }
 

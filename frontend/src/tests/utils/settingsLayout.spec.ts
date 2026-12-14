@@ -103,9 +103,11 @@ describe('settings order', () => {
 
   it('appends unknown settings at the end of General, sorted by key, whatever the input order', () => {
     const groups = layoutSettings(rows(['zeta_new', 'log_level', 'alpha_new', 'features.assistant']), 'general')
-    expect(groups.map((g) => g.id)).toEqual(['general', 'other'])
-    expect(groups[1].items.map((s) => s.key)).toEqual(['alpha_new', 'zeta_new'])
-    expect(layoutSettings(rows(['zeta_new']), 'ai')).toEqual([])
+    expect(groups.at(-1)!.id).toBe('other')
+    expect(groups.at(-1)!.items.map((s) => s.key)).toEqual(['alpha_new', 'zeta_new'])
+    expect(groups.find((g) => g.id === 'general')!.items.map((s) => s.key)).toEqual(['log_level'])
+    // The AI tab keeps its groups even when empty (its cards hang off them).
+    expect(layoutSettings(rows(['zeta_new']), 'ai').every((g) => g.items.length === 0)).toBe(true)
   })
 })
 

@@ -69,7 +69,9 @@ function toggleMore() {
 }
 watch(
   () => route.path,
-  (path) => {
+  (path, from) => {
+    // Leaving the settings: the assistant may have just been set up.
+    if (from?.startsWith('/settings')) initAssistant()
     if (moreNavItems.value.some((it) => path.startsWith(it.path))) {
       moreOpen.value = true
     }
