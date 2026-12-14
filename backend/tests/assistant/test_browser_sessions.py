@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from src.assistant import browser, sessions
+from src.assistant import browser, lease, sessions
 from src.assistant.models import AssistantSession, Message
 from src.main import app
 from src.webhooks.service import create_api_token
@@ -570,6 +570,9 @@ def test_an_attached_session_goes_on_after_a_server_restart(
     )
     assert out["go"] == "PASS"
     (before,) = ext.commands
+    restart()  # between turns: nothing was lost, the conversation is not told
+    assert notes(db_session, cid) == []
+    dead = lease.take(cid)  # a turn of it runs when the process ends
     ext.lose()  # the process ends: its stream breaks
     restart()
 
@@ -584,6 +587,7 @@ def test_an_attached_session_goes_on_after_a_server_restart(
         "The browser session goes on after a server restart. A step that was running then "
         "did not finish: observe the page before the next step."
     ]
+    lease.free(cid, dead)  # the dead turn's lease runs out
     # Only the attached extension reconnects; then the session goes on.
     thief = Extension(client, ext.headers)
     assert thief.connect(cid, "guessed") == 409

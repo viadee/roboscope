@@ -261,7 +261,7 @@ def restore(handle: dict, conversation_id: int, target: str, *, env, secret_valu
             secrets=frozenset(s for s in secret_values if s),
             conversation_id=conversation_id,
             target=target,
-            addresses=list(handle.get("addresses", [])),
+            addresses=list(handle["addresses"]),
             attachment=handle.get("attachment"),
             url=handle.get("url", ""),
         )
@@ -644,7 +644,8 @@ def ended_reason(conversation_id: int, default: str) -> str:
 
 
 def tell(db: Session, conversation_id: int, reason: str, minutes: int = 0) -> None:
-    """Tell the conversation that its browser session ended by itself, and its owner's
+    """Tell the conversation that its browser session ended by itself (or went on
+    after a restart, `restarted`), and its owner's
     open browsers that it changed."""
     conv = db.get(Conversation, conversation_id)
     if conv is None:

@@ -501,8 +501,9 @@ def stop_all() -> None:
 def restore_browser_sessions() -> None:
     """At startup: the browser sessions the previous process left go on, with the
     environment as a start would give it now; one that cannot ends, and its
-    conversation is told. An attached one is told too: a step running at the
-    restart was lost (it is never sent again)."""
+    conversation is told. An attached one whose turn was running (its lease is
+    still held) is told too: a step running at the restart was lost (it is never
+    sent again)."""
     browser = _engine(BROWSER)
     with SessionLocal() as db:
         query = select(AssistantSession).where(AssistantSession.engine == BROWSER)
@@ -516,11 +517,15 @@ def restore_browser_sessions() -> None:
             except Exception:
                 logger.warning("Restoring the browser session of %s failed", cid, exc_info=True)
                 ended = "lost"
-            if ended:
-                stop(db, cid)
-                browser.tell(db, cid, ended)
-            elif row.handle.get("attachment"):
-                browser.tell(db, cid, "restarted")
+            try:  # one row that fails does not keep the others from going on
+                if ended:
+                    stop(db, cid)
+                    browser.tell(db, cid, ended)
+                elif row.handle.get("attachment") and lease.held(cid):
+                    browser.tell(db, cid, "restarted")  # the lease of a turn that died with it
+            except Exception:
+                db.rollback()
+                logger.warning("Ending the browser session of %s failed", cid, exc_info=True)
 
 
 def clean_leftovers() -> None:

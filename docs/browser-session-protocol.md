@@ -133,8 +133,9 @@ with the same `X-RoboScope-Attachment` header, every 2 seconds for up to a minut
 a 404 means the session is over, stop then. Keep the tab marked meanwhile. The
 server keeps an attached session for at least 90 seconds without a stream (a step
 meanwhile is refused: the extension is not connected), then ends it at its next
-check (every minute) and tells the conversation. A 409 *a command stream is open already* right after a break means
-the server has not yet noticed the old stream: try again. If the stream cannot be
+check (every minute) and tells the conversation. A 409 *a command stream is open
+already* right after a break means the server has not yet noticed the old stream:
+try again. If the stream cannot be
 opened again in time, post `detach` and unmark the tab. An extension that loses
 its attachment (the extension reloaded, the browser closed) cannot reconnect: the
 session ends after those 90 seconds. The extension

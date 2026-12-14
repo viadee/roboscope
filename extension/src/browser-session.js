@@ -60,7 +60,10 @@ async function request(conn, method, path, { body, headers = {}, signal } = {}) 
     try {
       detail = JSON.parse(detail).detail ?? detail;
     } catch (_) { /* not JSON */ }
-    throw new Error(`${res.status}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.slice(0, 400));
+    const text = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    const error = new Error(`${res.status}: ${text}`.slice(0, 400));
+    error.status = res.status;
+    throw error;
   }
   return res;
 }
@@ -203,7 +206,7 @@ async function listen(session) {
         }
       }
     } catch (e) {
-      if (String(e && e.message).startsWith('404:')) break; // the session is over on the server
+      if (e && e.status === 404) break; // the session is over on the server
     } // else refused, aborted or broken: tried again
     if (session.connected) { // it broke: a new time to open it again
       session.connected = false;
