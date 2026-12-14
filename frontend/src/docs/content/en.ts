@@ -240,8 +240,13 @@ const en: DocsContent = [
   <li>A tile only <em>fills</em> the prompt; you adjust the wish and send it yourself.</li>
   <li>Recent conversations can be opened, renamed and deleted. An unattended repair appears
       here marked <strong>Unattended</strong>.</li>
-  <li>Without an opted-in provider the start page is the plain dashboard; an administrator sees
-      a hint with a link to the provider settings.</li>
+  <li>While the Assistant is not ready, the start page shows a card <strong>Set up the assistant</strong> above
+      the dashboard. An administrator sees the three steps (switch it on, add an AI provider, allow a provider
+      that can call tools for the assistant), which are done, and a button per step that opens the exact
+      setting. Everyone else reads that an administrator has to switch it on. <em>Don't show again</em> hides
+      the card for you in this browser.</li>
+  <li>Once the Assistant is ready, the sidebar has an <strong>Assistant</strong> entry that leads to the prompt
+      from anywhere.</li>
 </ul>
 <h4>Conversation page</h4>
 <ul>
@@ -534,7 +539,7 @@ const en: DocsContent = [
         content: `
 <p>
   Every part of the Assistant is behind a feature flag that is <strong>off</strong> after installation
-  or upgrade. Set them under <strong>Settings &gt; General</strong> (category <code>features</code>) or
+  or upgrade. Set them under <strong>Settings &gt; AI &amp; Assistant</strong>, where each switch is followed by its role floor and limits, or
   lock them with an environment variable (see <em>Feature Governance</em>).
 </p>
 <table>
@@ -2536,6 +2541,15 @@ Login Works
   Non-admin users will not see the Settings entry in the sidebar navigation.
   Attempting to access the settings URL directly with insufficient permissions
   results in a redirect to the Dashboard.
+</p>
+<h4>How settings are shown</h4>
+<p>
+  The <strong>General</strong> and <strong>AI &amp; Assistant</strong> tabs group the settings by topic: each
+  feature switch comes first, followed by what depends on it (who may use it, its limits); the switches that
+  load code into runs are last. Every setting has a name and a short description; its technical key (for example
+  <code>features.assistant</code>) stands small underneath, because the API and this documentation use it. A
+  feature switch also names its environment variable (for example <code>ROBOSCOPE_FEATURE_ASSISTANT</code>); a
+  switch set that way cannot be changed here. <em>Who may …</em> settings are role pickers.
 </p>`
       },
       {
@@ -2957,7 +2971,7 @@ Login Works
 </p>
 <h4>How to disable it</h4>
 <ul>
-  <li><strong>From the UI</strong> &mdash; under <strong>Settings &gt; General &gt; features</strong>, set <code>features.packageManagement</code> to <em>No</em>.</li>
+  <li><strong>From the UI</strong> &mdash; under <strong>Settings &gt; General &gt; Package management</strong>, switch off <em>Allow package management</em> (<code>features.packageManagement</code>).</li>
   <li><strong>From the deployment</strong> (hard lock) &mdash; set the environment variable <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> on the server. This wins over the in-app toggle and shows it as 🔒 locked (non-editable). Changing an environment variable takes effect on the next restart.</li>
 </ul>
 <p>

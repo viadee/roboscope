@@ -230,8 +230,13 @@ const de: DocsContent = [
   <li>Eine Kachel <em>füllt</em> nur die Eingabe; Sie passen den Wunsch an und senden ihn selbst.</li>
   <li>Letzte Unterhaltungen lassen sich öffnen, umbenennen und löschen. Eine unbeaufsichtigte Reparatur
       erscheint dort mit der Markierung <strong>Unbeaufsichtigt</strong>.</li>
-  <li>Ohne freigegebenen Anbieter ist die Startseite das bisherige Dashboard; ein Administrator sieht einen
-      Hinweis mit Link zu den Anbieter-Einstellungen.</li>
+  <li>Solange der Assistent nicht bereit ist, zeigt die Startseite über dem Dashboard die Karte
+      <strong>Assistenten einrichten</strong>. Ein Administrator sieht die drei Schritte (einschalten, KI-Anbieter
+      hinzufügen, einen Anbieter, der Werkzeuge aufrufen kann, für den Assistenten freigeben), welche erledigt sind,
+      und je Schritt eine Schaltfläche, die genau diese Einstellung öffnet. Alle anderen lesen, dass ein Administrator
+      ihn einschalten muss. <em>Nicht mehr anzeigen</em> blendet die Karte für Sie in diesem Browser aus.</li>
+  <li>Ist der Assistent bereit, führt der Eintrag <strong>Assistent</strong> in der Seitenleiste von überall zur
+      Eingabe.</li>
 </ul>
 <h4>Gesprächsseite</h4>
 <ul>
@@ -521,7 +526,7 @@ const de: DocsContent = [
         content: `
 <p>
   Jeder Teil des Assistenten liegt hinter einem Feature-Flag, das nach Installation oder Update <strong>aus</strong> ist.
-  Setzen Sie sie unter <strong>Einstellungen &gt; Allgemein</strong> (Kategorie <code>features</code>) oder sperren Sie sie
+  Setzen Sie sie unter <strong>Einstellungen &gt; KI &amp; Assistent</strong>, wo auf jeden Schalter seine Mindestrolle und seine Grenzen folgen, oder sperren Sie sie
   mit einer Umgebungsvariablen (siehe <em>Feature Governance</em>).
 </p>
 <table>
@@ -2441,6 +2446,16 @@ Login Works
 <p>
   In der Navigation wird der Men\u00FCpunkt nur angezeigt, wenn der angemeldete
   Benutzer die Rolle <em>Admin</em> besitzt.
+</p>
+<h4>Wie Einstellungen angezeigt werden</h4>
+<p>
+  Die Reiter <strong>Allgemein</strong> und <strong>KI &amp; Assistent</strong> gruppieren die Einstellungen nach
+  Thema: Zuerst kommt jeweils der Funktionsschalter, darunter, was von ihm abhängt (wer ihn nutzen darf, seine
+  Grenzen); die Schalter, die Code in Läufe laden, stehen zuletzt. Jede Einstellung hat einen Namen und eine kurze
+  Beschreibung; ihr technischer Schlüssel (zum Beispiel <code>features.assistant</code>) steht klein darunter, weil
+  die API und diese Dokumentation ihn verwenden. Ein Funktionsschalter nennt außerdem seine Umgebungsvariable (zum
+  Beispiel <code>ROBOSCOPE_FEATURE_ASSISTANT</code>); ein so gesetzter Schalter lässt sich hier nicht ändern.
+  Einstellungen <em>Wer … darf</em> sind Rollenauswahlen.
 </p>`
       },
       {
@@ -2865,7 +2880,7 @@ Login Works
         content: `<p>Bei einer gemeinsam genutzten oder entfernten Installation, bei der die Python-Umgebungen zentral verwaltet werden, können Sie die <strong>Paketverwaltung</strong> deaktivieren, sodass Endnutzer in der verwalteten Umgebung keine Pakete installieren, deinstallieren oder aktualisieren, keine Docker-Images bauen und kein <code>rfbrowser init</code> ausführen können.</p>
 <h4>So deaktivieren Sie die Funktion</h4>
 <ul>
-  <li><strong>Über die Oberfläche</strong> &mdash; setzen Sie unter <strong>Einstellungen &gt; Allgemein &gt; features</strong> die Option <code>features.packageManagement</code> auf <em>Nein</em>.</li>
+  <li><strong>Über die Oberfläche</strong> &mdash; schalten Sie unter <strong>Einstellungen &gt; Allgemein &gt; Paketverwaltung</strong> den Schalter <em>Paketverwaltung erlauben</em> (<code>features.packageManagement</code>) aus.</li>
   <li><strong>Über das Deployment</strong> (harte Sperre) &mdash; setzen Sie die Umgebungsvariable <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> auf dem Server. Diese hat Vorrang vor dem In-App-Schalter und zeigt ihn als 🔒 gesperrt (nicht editierbar) an. Eine Änderung der Umgebungsvariable wird beim nächsten Neustart wirksam.</li>
 </ul>
 <p>Die Auflösungsreihenfolge ist <strong>Umgebungsvariable &rarr; Datenbank-Einstellung &rarr; Standard (aktiviert)</strong>.</p>

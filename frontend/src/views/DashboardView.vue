@@ -15,6 +15,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { todaysTipKey } from '@/utils/dailyTip'
 import AssistantChat from '@/components/assistant/AssistantChat.vue'
 import AssistantStart from '@/components/assistant/AssistantStart.vue'
+import AssistantSetup from '@/components/assistant/AssistantSetup.vue'
 import { useAssistant } from '@/composables/useAssistant'
 
 const router = useRouter()
@@ -22,7 +23,7 @@ const auth = useAuthStore()
 const { t } = useI18n()
 const {
   available: assistantAvailable,
-  noProvider,
+  setup: assistantSetup,
   init: initAssistant,
   current,
   busy,
@@ -129,19 +130,19 @@ function go(to: string) {
       <p class="text-muted">{{ t('dashboard.subtitle') }}</p>
     </div>
 
-    <template v-if="assistantAvailable">
-      <AssistantChat />
-      <AssistantStart />
-    </template>
-    <p
-      v-else-if="noProvider && auth.hasMinRole('admin')"
-      class="assistant-off"
-      role="status"
-      data-testid="assistant-no-provider"
-    >
-      {{ t('assistant.noProviderAdmin') }}
-      <router-link to="/settings">{{ t('assistant.noProviderLink') }}</router-link>
-    </p>
+    <!-- data-tour: the tour's assistant step points here (prompt or setup card). -->
+    <div data-tour="assistant">
+      <template v-if="assistantAvailable">
+        <AssistantChat />
+        <AssistantStart />
+      </template>
+      <AssistantSetup
+        v-else-if="assistantSetup && auth.user"
+        :setup="assistantSetup"
+        :is-admin="auth.hasMinRole('admin')"
+        :user-id="auth.user.id"
+      />
+    </div>
 
     <div class="dashboard-grid">
       <button
@@ -170,13 +171,6 @@ function go(to: string) {
 </template>
 
 <style scoped>
-.assistant-off {
-  margin-bottom: 20px;
-  padding: 12px 16px;
-  border-radius: 8px;
-  background: var(--color-bg);
-  font-size: 14px;
-}
 .page-header h1 {
   margin-bottom: 4px;
 }

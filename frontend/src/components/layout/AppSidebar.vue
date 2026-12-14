@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
 import { useExecutionStore } from '@/stores/execution.store'
+import { useAssistant } from '@/composables/useAssistant'
 import roboscopeLogo from '@/assets/roboscope_white.png'
 
 interface NavItem {
@@ -25,10 +26,15 @@ const execution = useExecutionStore()
 const { t } = useI18n()
 
 const activeCount = computed(() => execution.activeRuns.length)
+// The assistant's chat lives on the start page; once it is ready it gets its
+// own entry so it is reachable from anywhere (token-guarded in init).
+const { available: assistantAvailable, init: initAssistant } = useAssistant()
+onMounted(initAssistant)
 
 const topNavItems = computed<NavItem[]>(() => {
   const items: NavItem[] = [
     { path: '/dashboard', labelKey: 'nav.dashboard', icon: '⌂' },
+    ...(assistantAvailable.value ? [{ path: '/assistant', labelKey: 'nav.assistant', icon: '💬' }] : []),
     { path: '/repos', labelKey: 'nav.repos', icon: '📁' },
     { path: '/explorer', labelKey: 'nav.explorer', icon: '🔍' },
     { path: '/runs', labelKey: 'nav.execution', icon: '▶', badge: activeCount.value || undefined },

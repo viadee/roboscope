@@ -61,26 +61,24 @@ async function openConversation(page: Page, id: number) {
   await expect(log(page)).toBeVisible();
 }
 
-test('without a provider the start page is the plain dashboard; an administrator sees why', async ({
+test('without a provider the start page shows the setup card, not the prompt', async ({
   page,
   request,
 }) => {
   await setOptIn(request, chat.token, chat.providerId, false);
   try {
     await page.reload();
-    await expect(page.getByTestId('assistant-no-provider')).toBeVisible();
-    await expect(page.getByTestId('assistant-no-provider').getByRole('link')).toHaveAttribute(
-      'href',
-      '/settings',
-    );
+    const setup = page.getByTestId('assistant-setup');
+    await expect(setup).toBeVisible();
+    await expect(page.getByTestId('assistant-setup-step-optIn')).toHaveAttribute('data-done', 'false');
     await expect(prompt(page)).toHaveCount(0);
     await expect(page.locator('h1')).toHaveText('Dashboard');
+    await expect(page.locator('.dashboard-grid')).toBeVisible();
 
     await setAssistantFlag(request, chat.token, false);
     await page.reload();
-    await expect(page.locator('h1')).toHaveText('Dashboard');
+    await expect(page.getByTestId('assistant-setup-step-enable')).toHaveAttribute('data-done', 'false');
     await expect(page.locator('.dashboard-grid')).toBeVisible();
-    await expect(page.getByTestId('assistant-no-provider')).toHaveCount(0);
     await expect(prompt(page)).toHaveCount(0);
   } finally {
     await setAssistantFlag(request, chat.token, true);

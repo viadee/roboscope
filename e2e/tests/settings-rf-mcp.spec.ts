@@ -14,9 +14,7 @@ async function getAuthToken(page: Page): Promise<string> {
 
 /** Click the AI tab on the settings page (DE: "KI & Assistent", EN: "AI & Assistant") */
 async function clickAiTab(page: Page) {
-  // The tab is the 7th .tab button (General, Users, Docker, API Tokens, Webhooks, Audit, AI)
-  const tabs = page.locator('.tab');
-  await tabs.nth(6).click();
+  await page.getByTestId('settings-tab-ai').click();
   await page.waitForTimeout(500);
 }
 
@@ -34,7 +32,7 @@ test.describe('Settings — rf-mcp Server Management', () => {
     await clickAiTab(page);
 
     // rf-mcp card heading should be visible (DE: "rf-mcp Wissensserver", EN: "rf-mcp Knowledge Server")
-    await expect(page.getByRole('heading', { name: /rf-mcp/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /rf-mcp (Wissensserver|Knowledge Server)/ })).toBeVisible();
   });
 
   test('rf-mcp shows stopped status badge by default', async ({ page }) => {

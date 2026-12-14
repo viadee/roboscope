@@ -251,8 +251,13 @@ const es: DocsContent = [
   <li>Un mosaico solo <em>rellena</em> la entrada; usted ajusta el deseo y lo envía.</li>
   <li>Las conversaciones recientes se pueden abrir, renombrar y eliminar. Una reparación desatendida aparece ahí marcada
       como <strong>Desatendida</strong>.</li>
-  <li>Sin proveedor autorizado, la página de inicio es el panel de siempre; un administrador ve un aviso con un enlace a
-      los ajustes de proveedores.</li>
+  <li>Mientras el Asistente no está listo, la página de inicio muestra sobre el panel la tarjeta
+      <strong>Configurar el asistente</strong>. Un administrador ve los tres pasos (activarlo, añadir un proveedor de IA,
+      autorizar para el asistente un proveedor que pueda llamar herramientas), cuáles están hechos y, por paso, un botón
+      que abre exactamente ese ajuste. Los demás leen que un administrador debe activarlo. <em>No volver a mostrar</em>
+      oculta la tarjeta para usted en este navegador.</li>
+  <li>Cuando el Asistente está listo, la entrada <strong>Asistente</strong> de la barra lateral lleva a la entrada de
+      texto desde cualquier lugar.</li>
 </ul>
 <h4>Página de conversación</h4>
 <ul>
@@ -530,7 +535,7 @@ const es: DocsContent = [
         content: `
 <p>
   Cada parte del Asistente está detrás de un feature flag <strong>desactivado</strong> tras la instalación o la actualización.
-  Configúrelos en <strong>Ajustes &gt; General</strong> (categoría <code>features</code>) o bloquéelos con una variable de entorno
+  Configúrelos en <strong>Ajustes &gt; IA y Asistente</strong>, donde a cada interruptor le siguen su rol mínimo y sus límites, o bloquéelos con una variable de entorno
   (vea <em>Gobernanza de funciones</em>).
 </p>
 <table>
@@ -2498,6 +2503,15 @@ Login Works
   Los usuarios sin rol de administrador no ver\u00E1n la entrada de Ajustes en la
   navegaci\u00F3n de la barra lateral. Intentar acceder a la URL de ajustes directamente
   con permisos insuficientes resulta en una redirecci\u00F3n al Panel de control.
+</p>
+<h4>Cómo se muestran los ajustes</h4>
+<p>
+  Las pestañas <strong>General</strong> e <strong>IA y Asistente</strong> agrupan los ajustes por tema: primero va cada
+  interruptor de función y debajo lo que depende de él (quién puede usarlo, sus límites); los interruptores que cargan
+  código en las ejecuciones van al final. Cada ajuste tiene un nombre y una breve descripción; su clave técnica (por
+  ejemplo <code>features.assistant</code>) aparece en pequeño debajo, porque la API y esta documentación la usan. Un
+  interruptor de función nombra además su variable de entorno (por ejemplo <code>ROBOSCOPE_FEATURE_ASSISTANT</code>);
+  un interruptor fijado así no se puede cambiar aquí. Los ajustes <em>Quién puede …</em> son selectores de rol.
 </p>`
       },
       {
@@ -2927,7 +2941,7 @@ Login Works
 <p>En una instalación compartida o remota donde los entornos de Python se administran de forma centralizada, puede desactivar la <strong>gestión de paquetes</strong> para que los usuarios finales no puedan instalar, desinstalar ni actualizar paquetes, crear imágenes de Docker ni ejecutar <code>rfbrowser init</code> sobre el entorno gestionado.</p>
 <h4>Cómo desactivarla</h4>
 <ul>
-  <li><strong>Desde la interfaz</strong> &mdash; en <strong>Ajustes &gt; General &gt; features</strong>, establezca <code>features.packageManagement</code> en <em>No</em>.</li>
+  <li><strong>Desde la interfaz</strong> &mdash; en <strong>Ajustes &gt; General &gt; Gestión de paquetes</strong>, desactive <em>Permitir la gestión de paquetes</em> (<code>features.packageManagement</code>).</li>
   <li><strong>Desde el despliegue</strong> (bloqueo permanente) &mdash; establezca la variable de entorno <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> en el servidor. Esta tiene prioridad sobre el conmutador de la aplicación y la muestra como 🔒 bloqueada (no editable). Cambiar una variable de entorno surte efecto en el siguiente reinicio.</li>
 </ul>
 <p>El orden de prioridad de resolución es <strong>variable de entorno &rarr; ajuste de la base de datos &rarr; valor predeterminado (habilitado)</strong>.</p>

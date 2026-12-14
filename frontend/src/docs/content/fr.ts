@@ -247,8 +247,13 @@ const fr: DocsContent = [
   <li>Une tuile <em>remplit</em> seulement la saisie ; vous ajustez le souhait et l’envoyez vous-même.</li>
   <li>Les conversations récentes peuvent être ouvertes, renommées et supprimées. Une réparation sans surveillance y
       apparaît avec la marque <strong>Sans surveillance</strong>.</li>
-  <li>Sans fournisseur autorisé, la page d’accueil est le tableau de bord habituel ; un administrateur voit une
-      indication avec un lien vers les paramètres des fournisseurs.</li>
+  <li>Tant que l’Assistant n’est pas prêt, la page d’accueil affiche au-dessus du tableau de bord la carte
+      <strong>Configurer l’assistant</strong>. Un administrateur y voit les trois étapes (l’activer, ajouter un
+      fournisseur d’IA, autoriser pour l’assistant un fournisseur capable d’appeler des outils), celles qui sont faites,
+      et pour chaque étape un bouton qui ouvre exactement le paramètre. Les autres utilisateurs lisent qu’un
+      administrateur doit l’activer. <em>Ne plus afficher</em> masque la carte pour vous dans ce navigateur.</li>
+  <li>Une fois l’Assistant prêt, l’entrée <strong>Assistant</strong> de la barre latérale mène à la saisie depuis
+      n’importe où.</li>
 </ul>
 <h4>Page de conversation</h4>
 <ul>
@@ -535,7 +540,7 @@ const fr: DocsContent = [
         content: `
 <p>
   Chaque partie de l’Assistant est derrière un feature flag <strong>désactivé</strong> après l’installation ou la mise à jour.
-  Réglez-les sous <strong>Paramètres &gt; Général</strong> (catégorie <code>features</code>) ou verrouillez-les par une variable
+  Réglez-les sous <strong>Paramètres &gt; IA &amp; Assistant</strong>, où chaque interrupteur est suivi de son rôle minimal et de ses limites, ou verrouillez-les par une variable
   d’environnement (voir <em>Gouvernance des fonctionnalités</em>).
 </p>
 <table>
@@ -2478,6 +2483,16 @@ Login Works
   Les utilisateurs non-admin ne verront pas l\u2019entr\u00E9e Param\u00E8tres dans la barre lat\u00E9rale.
   Tenter d\u2019acc\u00E9der directement \u00E0 l\u2019URL des param\u00E8tres avec des permissions insuffisantes
   entra\u00EEne une redirection vers le Tableau de bord.
+</p>
+<h4>Affichage des paramètres</h4>
+<p>
+  Les onglets <strong>Général</strong> et <strong>IA &amp; Assistant</strong> regroupent les paramètres par thème :
+  chaque interrupteur de fonction vient en premier, suivi de ce qui en dépend (qui peut l’utiliser, ses limites) ;
+  les interrupteurs qui chargent du code dans les exécutions viennent en dernier. Chaque paramètre a un nom et une
+  courte description ; sa clé technique (par exemple <code>features.assistant</code>) figure en petit dessous, car
+  l’API et cette documentation l’utilisent. Un interrupteur de fonction indique aussi sa variable d’environnement
+  (par exemple <code>ROBOSCOPE_FEATURE_ASSISTANT</code>) ; un interrupteur ainsi fixé ne peut pas être modifié ici.
+  Les paramètres <em>Qui peut …</em> sont des sélecteurs de rôle.
 </p>`
       },
       {
@@ -2904,7 +2919,7 @@ Login Works
         content: `<p>Sur une installation partagée ou distante où les environnements Python sont administrés de manière centralisée, vous pouvez désactiver la <strong>gestion des paquets</strong> afin que les utilisateurs finaux ne puissent pas installer, désinstaller ou mettre à niveau des paquets, construire des images Docker, ni exécuter <code>rfbrowser init</code> sur l’environnement géré.</p>
 <h4>Comment la désactiver</h4>
 <ul>
-  <li><strong>Depuis l’interface</strong> — sous <strong>Paramètres &gt; Général &gt; features</strong>, réglez <code>features.packageManagement</code> sur <em>Non</em>.</li>
+  <li><strong>Depuis l’interface</strong> — sous <strong>Paramètres &gt; Général &gt; Gestion des paquets</strong>, désactivez <em>Autoriser la gestion des paquets</em> (<code>features.packageManagement</code>).</li>
   <li><strong>Depuis le déploiement</strong> (verrouillage strict) — définissez la variable d’environnement <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> sur le serveur. Elle l’emporte sur la bascule intégrée à l’application et l’affiche comme 🔒 verrouillée (non modifiable). La modification d’une variable d’environnement prend effet au prochain redémarrage.</li>
 </ul>
 <p>L’ordre de résolution est <strong>variable d’environnement &rarr; paramètre de la base de données &rarr; valeur par défaut (activé)</strong>.</p>
