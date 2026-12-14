@@ -353,7 +353,8 @@ def switch_autonomous(
     also while a turn runs, whose next action then asks again."""
     conv = _own_conversation(db, user, conversation_id)
     if body.on and (why := autonomous.refusal(db, user)):
-        _audit_block(db, request, user, f"assistant_autonomous_building:{user.role}", "assistant")
+        kind = "feature_disabled" if "switched off" in why else f"insufficient_role:{user.role}"
+        _audit_block(db, request, user, f"{kind}:assistant_autonomous_building", "assistant")
         raise HTTPException(status_code=403, detail=why)
     conv.autonomous = body.on
     db.commit()

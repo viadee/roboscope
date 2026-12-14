@@ -471,6 +471,9 @@ def _run(db: Session, user: User, conv: Conversation, steps: list[PendingAction]
     for s in steps:
         if s.state == "executed":
             continue
+        if s.state == "accepted" and s.automatic and (why := _asks_now(db, user, conv, s)):
+            done.append((s, s.values, f"{why} {WAITING.format(id=s.id)}"))
+            break
         if s.state != "accepted" or not _claim(
             db, [PendingAction.id == s.id, PendingAction.state == "accepted"], "approved"
         ):
@@ -483,6 +486,28 @@ def _run(db: Session, user: User, conv: Conversation, steps: list[PendingAction]
         if s.state == "running":
             break  # the next step waits for the operation this one started
     return done
+
+
+OFF_NOW = (
+    "Not run automatically: autonomous building no longer allows it. Approve it yourself "
+    "if it is right."
+)
+
+
+def _asks_now(db: Session, user: User, conv: Conversation, step: PendingAction) -> str | None:
+    """An automatic plan step whose turn comes after the operation of an earlier
+    one ended: decided again now (the switch, the flags, the role, the change
+    check of the workspace as it is now). Refused, it goes back to the user as
+    pending, with the reason; returns that reason."""
+    ctx = ToolContext(db=db, user=user, conversation=conv)
+    auto, why = autonomous.decide(ctx, step.action, step.values)
+    if auto:
+        return None
+    if _claim(db, [PendingAction.id == step.id, PendingAction.state == "accepted"], "pending"):
+        db.refresh(step)
+        step.automatic, step.outcome = False, why or OFF_NOW
+        db.commit()
+    return step.outcome
 
 
 def _resolve(pending: PendingAction, steps: list[PendingAction]) -> dict:

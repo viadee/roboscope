@@ -514,14 +514,16 @@ def change_refusal(home: Path) -> str | None:
     import, code-evaluating or process keyword, run-time keyword name or
     expression beyond comparisons (`_risks`)."""
     text = workspace.diff(home)
-    paths = {line[6:] for line in text.splitlines() if line.startswith(("+++ b/", "--- a/"))}
-    for rel in sorted(paths):
+    for rel in workspace.changed(home):
         name = PurePosixPath(rel).name.lower()
         if not name.endswith(workspace.ALLOWED) or name in workspace.UNWRITABLE:
             return f"it changes {rel}: only test, resource and data files may change"
     if workspace_runs._unchecked(home):
         return "it adds inline Python, an import keyword, or a Library or Variables import"
-    if any(line.startswith("+") and "!!python" in line for line in text.splitlines()):
+    python_tag = ("!!python", "tag:yaml.org,2002:python")  # the short and the long form
+    if any(
+        line.startswith("+") and any(t in line for t in python_tag) for line in text.splitlines()
+    ):
         return "it adds a YAML Python tag"
     for rel, old, new in workspace_runs.texts(home, text):
         added = _risks(new) - _risks(old)

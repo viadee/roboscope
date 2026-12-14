@@ -148,8 +148,10 @@ def texts(home: Path, diff_text: str):
     """(path, text at the base, text now) of each changed file Robot Framework
     parses, from the workspace's diff `diff_text`."""
     meta = workspace._meta(home)
-    for rel in {line[6:] for line in diff_text.splitlines() if line.startswith("+++ b/")}:
-        if not rel.lower().endswith(_PARSED):
+    # From git's own list, not the diff's headers: those quote unusual names
+    # ("b/t\303\251st.robot") and a binary file has none.
+    for rel in workspace.changed(home) if diff_text else ():
+        if not rel.lower().endswith(_PARSED) or not (home / "work" / rel).is_file():
             continue
         if meta["kind"] == "git":
             try:

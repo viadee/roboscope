@@ -488,3 +488,48 @@ def test_a_suite_the_change_check_cannot_read_goes_back_to_the_card(
     (pending,) = shown_actions(events)
     assert pending["state"] == "pending" and "no .robot file" in pending["outcome"]
     assert db_session.query(ExecutionRun).count() == 0
+
+
+@pytest.mark.parametrize(
+    "path,content",
+    [
+        ("tests/tëst.robot", PROCESS),  # git quotes the name in the diff's headers
+        ("tests/x.robot", PROCESS.replace("id\n", "id\x00\n")),  # git shows no lines of it
+        ("tests/v.yaml", "X: !<tag:yaml.org,2002:python/name:os.system> ''\n"),
+    ],
+)
+def test_a_name_or_content_the_diff_hides_is_still_checked(
+    client, standin, editor, building, repo, db_session, path, content
+):
+    cid = autonomous_conversation(client, editor)
+    events = turn(
+        client, standin, editor, cid,
+        [write(repo, content, path=path), act("r", "propose_workspace_run", repo_id=repo.id)],
+    )  # fmt: skip
+    (pending,) = shown_actions(events)
+    assert (pending["state"], pending["automatic"]) == ("pending", False), pending
+    assert db_session.query(ExecutionRun).count() == 0
+
+
+def test_a_later_plan_step_is_decided_again_when_its_turn_comes(
+    client, standin, editor, building, repo, db_session, held
+):
+    cid = autonomous_conversation(client, editor)
+    turn(client, standin, editor, cid, [write(repo, PASSING)])
+    h = auth_header(editor)
+    digest = client.get(f"/api/v1/workspaces/{cid}/{repo.id}", headers=h).json()["digest"]
+    run = {"conversation_id": cid, "repo_id": repo.id, "path": "tests", "diff_sha256": digest}
+    steps = [{"name": workspace_runs.RUN, "params": run}] * 2
+    events = turn(client, standin, editor, cid, [act("p", "propose_plan", steps=steps)])
+    assert [a["state"] for a in shown_actions(events)] == ["running", "accepted"]
+    # Switched off while the first run runs: the second asks when its turn comes.
+    switch(client, editor, cid, on=False)
+    standin.replies = [[{"text": "The second run waits for you."}]]
+    held.run()
+    stored = actions_of(client, editor, cid)
+    assert [(a["state"], a["automatic"]) for a in stored] == [
+        ("executed", True),
+        ("pending", False),
+    ]
+    assert "no longer allows" in stored[1]["outcome"]
+    assert db_session.query(ExecutionRun).count() == 1
