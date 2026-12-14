@@ -10,8 +10,10 @@
  * and with it the stream, alive (the documented "keep a service worker alive" pattern).
  * The side panel would end the session whenever the user closes it, and an offscreen
  * document needs a new permission and still has to message this worker for every tab
- * and scripting call. If the worker is stopped anyway (the extension is reloaded, the
- * browser closes), the stream breaks and the server ends the session: no reconnect.
+ * and scripting call. A stream that breaks (the server restarts, the network goes away)
+ * is opened again with the attachment for up to a minute (RECONNECT); the server keeps
+ * the session that long. If the worker is stopped (the extension is reloaded, the
+ * browser closes), the attachment is gone with it and the server ends the session.
  *
  * Boundaries: a command acts only on the attached tab, comes only over this
  * attachment's stream from the server it was attached on, and runs only while the
@@ -30,6 +32,9 @@ const EXECUTOR = 'src/session-executor.js';
 const KEEPALIVE_MS = 20000;
 const MARGIN_MS = 2000; // a result is posted before the server's timeout
 const GRACE_MS = 200; // how long after an action a navigation it started is looked for
+// A broken command stream is opened again every `delayMs` for `forMs`: shorter than the
+// server waits for it (RECONNECT_SECONDS in backend/src/assistant/browser.py).
+export const RECONNECT = { delayMs: 2000, forMs: 60000 };
 // The protocol's keywords; Go To and Take Screenshot run here, the others in the page.
 const KEYWORDS = ['Go To', 'Click', 'Fill Text', 'Type Text', 'Press Keys', 'Select Options By',
   'Check Checkbox', 'Hover', 'Get Text', 'Get Attribute', 'Wait For Elements State',
@@ -167,36 +172,48 @@ function parse(block) {
   }
 }
 
-/** Read the command stream until the session ends. */
+/** Read the command stream until the session ends; open it again when it breaks. */
 async function listen(session) {
-  try {
-    const res = await request(session.conn, 'GET', `/${session.conversationId}/commands`, {
-      headers: { 'X-RoboScope-Attachment': session.attachment }, signal: session.stream.signal,
-    });
-    session.connected = true; // the connection is open when the response starts
-    if (attached === session) await show(session);
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += value.replace(/\r\n?/g, '\n');
-      let i;
-      while ((i = buffer.indexOf('\n\n')) >= 0) {
-        const event = parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 2);
-        if (event && event.event === 'end') {
-          if (attached === session) attached = null;
-          await release(session);
-          return;
-        }
-        if (event && event.event === 'command') {
-          session.queue = session.queue.then(() => handle(session, event.data)).catch(() => {});
+  let until = Date.now() + RECONNECT.forMs;
+  while (attached === session) {
+    try {
+      const res = await request(session.conn, 'GET', `/${session.conversationId}/commands`, {
+        headers: { 'X-RoboScope-Attachment': session.attachment }, signal: session.stream.signal,
+      });
+      session.connected = true; // the connection is open when the response starts
+      if (attached === session) await show(session);
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value.replace(/\r\n?/g, '\n');
+        let i;
+        while ((i = buffer.indexOf('\n\n')) >= 0) {
+          const event = parse(buffer.slice(0, i));
+          buffer = buffer.slice(i + 2);
+          if (event && event.event === 'end') {
+            if (attached === session) attached = null;
+            await release(session);
+            return;
+          }
+          if (event && event.event === 'command') {
+            session.queue = session.queue.then(() => handle(session, event.data)).catch(() => {});
+          }
         }
       }
+    } catch (e) {
+      if (String(e && e.message).startsWith('404:')) break; // the session is over on the server
+    } // else refused, aborted or broken: tried again
+    if (session.connected) { // it broke: a new time to open it again
+      session.connected = false;
+      until = Date.now() + RECONNECT.forMs;
+      if (attached === session) await show(session).catch(() => {});
     }
-  } catch (_) { /* refused, aborted or broken */ }
-  if (attached === session) { // the stream ended: the server ends the session
+    if (Date.now() >= until) break;
+    await sleep(RECONNECT.delayMs);
+  }
+  if (attached === session) { // the stream stays closed: the session ends
     attached = null;
     await request(session.conn, 'POST', `/${session.conversationId}/detach`, {
       body: { attachment: session.attachment },
