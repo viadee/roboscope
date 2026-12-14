@@ -3085,7 +3085,7 @@ Login Works
         content: `
 <p>
   The single-prompt generation has been <strong>removed</strong>: the <strong>Generate</strong> and
-  <strong>Extract Spec</strong> dialogs of the Explorer, the Validate button of the spec editor and the
+  <strong>Extract Spec</strong> dialogs of the Explorer and the
   endpoints behind them no longer exist. Tests are built in a conversation with the
   <strong>Assistant</strong>, which looks at the real application, shows each change as a diff and writes
   nothing into the project without your approval (see <em>Building and Repairing Tests in the Chat</em>).

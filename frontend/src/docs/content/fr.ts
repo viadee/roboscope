@@ -2991,7 +2991,7 @@ Login Works
         content: `
 <p>
   La g\u00E9n\u00E9ration en un seul prompt a \u00E9t\u00E9 <strong>supprim\u00E9e</strong> : les dialogues <strong>G\u00E9n\u00E9rer</strong> et
-  <strong>Extraire la spec</strong> de l\u2019Explorateur, le bouton Valider de l\u2019\u00E9diteur de spec et les endpoints associ\u00E9s
+  <strong>Extraire la spec</strong> de l\u2019Explorateur et les endpoints associ\u00E9s
   n\u2019existent plus. Les tests se construisent dans une conversation avec l\u2019<strong>Assistant</strong>, qui regarde la vraie
   application, montre chaque modification sous forme de diff et n\u2019\u00E9crit rien dans le projet sans votre approbation (voir
   <em>Construire et r\u00E9parer des tests dans le chat</em>).

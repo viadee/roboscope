@@ -3016,7 +3016,7 @@ Login Works
         content: `
 <p>
   La generaci\u00F3n con un \u00FAnico prompt se ha <strong>eliminado</strong>: los di\u00E1logos <strong>Generar</strong> y <strong>Extraer
-  spec</strong> del Explorador, el bot\u00F3n Validar del editor de specs y los endpoints correspondientes ya no existen. Las pruebas se
+  spec</strong> del Explorador y los endpoints correspondientes ya no existen. Las pruebas se
   construyen en una conversaci\u00F3n con el <strong>Asistente</strong>, que mira la aplicaci\u00F3n real, muestra cada cambio como diff y no
   escribe nada en el proyecto sin su aprobaci\u00F3n (vea <em>Construir y reparar pruebas en el chat</em>).
 </p>

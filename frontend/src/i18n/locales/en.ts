@@ -1356,6 +1356,9 @@ export default {
       stopFailed: 'Failed to stop rf-mcp server',
     },
     tests: 'tests',
+    validate: 'Validate',
+    valid: 'Valid',
+    invalid: 'Invalid',
     optional: 'optional',
     specEditor: {
       visualTab: 'Visual Editor',

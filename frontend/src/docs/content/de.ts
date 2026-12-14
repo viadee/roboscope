@@ -2959,7 +2959,7 @@ Login Works
         content: `
 <p>
   Die Generierung aus einem einzelnen Prompt wurde <strong>entfernt</strong>: Die Dialoge <strong>Generieren</strong> und
-  <strong>Spec extrahieren</strong> des Explorers, der Validieren-Button des Spec-Editors und die Endpunkte dahinter gibt es
+  <strong>Spec extrahieren</strong> des Explorers und die Endpunkte dahinter gibt es
   nicht mehr. Tests entstehen in einer Unterhaltung mit dem <strong>Assistenten</strong>, der sich die echte Anwendung
   ansieht, jede Änderung als Diff zeigt und ohne Ihre Freigabe nichts ins Projekt schreibt (siehe
   <em>Tests im Chat bauen und reparieren</em>).
