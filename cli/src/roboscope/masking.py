@@ -137,6 +137,12 @@ class _Masked(io.TextIOBase):
 def install():
     if isinstance(sys.stdout, _Masked):
         return
+    # Piped output on Windows has the system code page: it cannot hold every character a
+    # test or page contains (the command crashed), and agents read UTF-8.
+    if sys.platform == "win32" and "PYTHONIOENCODING" not in os.environ:
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8")
     sys.stdout = sys.__stdout__ = _Masked(sys.stdout)
     sys.stderr = sys.__stderr__ = _Masked(sys.stderr)
 

@@ -475,6 +475,8 @@ def _probe(address, root):
         return "unreachable (name not resolved)"
     except TimeoutError:
         return "unreachable (timed out)"
+    except ConnectionRefusedError:  # its text is translated on Windows
+        return "unreachable (Connection refused)"
     except OSError as e:
         return f"unreachable ({e.strerror or e})"
 

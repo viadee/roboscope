@@ -1,8 +1,12 @@
 """`roboscope run`: a local run, or dry run, that answers with the failure digest."""
 
 import json
+import os
 import subprocess
 import textwrap
+from pathlib import Path
+
+RUN = Path(".roboscope") / "run"
 
 SUITE = """\
 *** Test Cases ***
@@ -16,7 +20,7 @@ Fails
 
 def roboscope(cwd, *args):
     return subprocess.run(
-        ["roboscope", *args], check=False, capture_output=True, text=True, cwd=cwd
+        ["roboscope", *args], check=False, capture_output=True, encoding="utf-8", cwd=cwd
     )
 
 
@@ -33,7 +37,7 @@ def test_failing_run_prints_the_failure_digest_and_exits_non_zero(tmp_path):
     assert result.returncode == 1
     lines = result.stdout.splitlines()
     assert lines[0] == "1 of 2 tests failed, 1 cause"
-    assert "log: .roboscope/run/log.html" in lines
+    assert f"log: {RUN / 'log.html'}" in lines
     assert "suite.robot:5  Suite.Fails" in result.stdout
     assert "BuiltIn.Should Be Equal  actual  expected" in result.stdout
     assert "actual != expected" in result.stdout
@@ -46,7 +50,7 @@ def test_passing_run_prints_one_short_line(tmp_path):
     result = roboscope(tmp_path, "run", "suite.robot")
 
     assert result.returncode == 0
-    assert result.stdout == "1 test passed  output: .roboscope/run/output.xml\n"
+    assert result.stdout == f"1 test passed  output: {RUN / 'output.xml'}\n"
     # output.xml and log.html hold resolved secrets: never in version control.
     assert (tmp_path / ".roboscope" / ".gitignore").read_text() == "*\n"
 
@@ -59,7 +63,7 @@ def test_json_carries_the_digest(tmp_path):
     assert result.returncode == 1
     digest = json.loads(result.stdout)
     assert (digest["tests"], digest["failed"]) == (2, 1)
-    assert digest["output"] == ".roboscope/run/output.xml"
+    assert digest["output"] == str(RUN / "output.xml")
 
 
 def test_dry_run_reports_unknown_keywords_and_wrong_argument_counts_without_running(tmp_path):
@@ -91,7 +95,7 @@ def test_clean_dry_run_prints_one_short_line(tmp_path):
     result = roboscope(tmp_path, "run", "suite.robot", "--dryrun")
 
     assert result.returncode == 0
-    assert result.stdout == "dry run: 2 tests passed  output: .roboscope/run/output.xml\n"
+    assert result.stdout == f"dry run: 2 tests passed  output: {RUN / 'output.xml'}\n"
 
 
 def test_errors_robot_reports_outside_tests_make_the_run_red(tmp_path):
@@ -168,3 +172,17 @@ def test_a_run_robot_cannot_start_reports_robots_error(tmp_path):
     assert result.returncode == 2
     assert result.stdout == ""
     assert "nosuchtag" in result.stderr
+
+
+def test_the_digest_holds_characters_outside_the_system_code_page(tmp_path):
+    """On Windows the command crashed with a UnicodeEncodeError."""
+    suite = "*** Test Cases ***\nPr\u00fcfung \u2192 \u4e2d\n    Fail    kaputt \u2192\n"
+    (tmp_path / "suite.robot").write_text(suite, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONIOENCODING"}
+
+    result = subprocess.run(
+        ["roboscope", "run", "suite.robot"], check=False, capture_output=True, cwd=tmp_path, env=env
+    )
+
+    assert result.returncode == 1, result.stderr
+    assert "Pr\u00fcfung \u2192 \u4e2d" in result.stdout.decode("utf-8")

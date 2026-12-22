@@ -36,6 +36,7 @@ from src.auth.constants import ROLE_HIERARCHY, Role
 from src.auth.models import User
 from src.auth.permissions import effective_role
 from src.config import settings
+from src.fs import remove_tree
 from src.repos.models import Repository
 
 ROOT = ".assistant-workspaces"
@@ -128,7 +129,7 @@ def _open(repo: Repository, conversation_id: int) -> Path:
     shared = Path(repo.local_path)
     if not shared.is_dir():
         raise ValueError(f"The folder of repository {repo.id} does not exist (sync it first).")
-    shutil.rmtree(home, ignore_errors=True)  # what a failed start left
+    remove_tree(home, ignore_errors=True)  # what a failed start left
     home.mkdir(parents=True)
     try:
         if (git := _git(shared)) is not None:
@@ -148,7 +149,7 @@ def _open(repo: Repository, conversation_id: int) -> Path:
             meta = {"kind": "copy"}
         (home / "meta.json").write_text(json.dumps(meta))
     except BaseException:
-        shutil.rmtree(home, ignore_errors=True)
+        remove_tree(home, ignore_errors=True)
         raise
     return home
 
@@ -307,7 +308,7 @@ def _accept_copy(home: Path, shared: Path) -> str:
 def discard(db: Session, conversation_id: int, repo_id: int) -> None:
     """Remove the workspace and its branch; the shared working copy is untouched."""
     home = _home(conversation_id, repo_id)
-    shutil.rmtree(home, ignore_errors=True)
+    remove_tree(home, ignore_errors=True)
     repo = db.get(Repository, repo_id)
     if repo is not None and (git := _git(repo.local_path)) is not None:
         try:
@@ -325,7 +326,7 @@ def remove_conversation(db: Session, conversation_id: int) -> None:
     for home in folder.glob("r*") if folder.is_dir() else ():
         if home.name[1:].isdigit():
             discard(db, conversation_id, int(home.name[1:]))
-    shutil.rmtree(folder, ignore_errors=True)
+    remove_tree(folder, ignore_errors=True)
 
 
 def clean_leftovers(db: Session) -> None:

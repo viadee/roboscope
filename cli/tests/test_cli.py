@@ -11,7 +11,7 @@ CLI_DIR = Path(__file__).resolve().parents[1]
 
 def roboscope(*args, env=None):
     return subprocess.run(
-        ["roboscope", *args], check=False, capture_output=True, text=True, env=env
+        ["roboscope", *args], check=False, capture_output=True, encoding="utf-8", env=env
     )
 
 
@@ -48,7 +48,7 @@ def test_makes_no_network_calls(tmp_path):
         [sys.executable, "-c", "import socket; socket.socket().connect(('127.0.0.1', 9))"],
         check=False,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         env=env,
     )
     assert "network access attempted" in guard.stderr, "socket guard is not active"

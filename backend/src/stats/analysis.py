@@ -403,7 +403,7 @@ def _parse_source_tests(base_path: str) -> list[dict]:
         if any(part in _IGNORE_DIRS for part in robot_file.parts):
             continue
 
-        rel_path = str(robot_file.relative_to(base))
+        rel_path = robot_file.relative_to(base).as_posix()
         suite_name = robot_file.stem
 
         try:
@@ -510,7 +510,7 @@ def _parse_source_libraries(base_path: str) -> list[dict]:
         if any(part in _IGNORE_DIRS for part in file_path.parts):
             continue
 
-        rel_path = str(file_path.relative_to(base))
+        rel_path = file_path.relative_to(base).as_posix()
 
         try:
             content = file_path.read_text(encoding="utf-8", errors="replace")

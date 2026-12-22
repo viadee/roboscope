@@ -21,7 +21,12 @@ def env():
 def roboscope(tmp_path, env):
     def run(*args):
         return subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, env=env, cwd=tmp_path
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            env=env,
+            cwd=tmp_path,
         )
 
     return run
@@ -333,7 +338,7 @@ def test_only_session_execute_runs_keywords_in_the_engine():
     calls = [
         f"{path.name}:{node.lineno}"
         for path in Path(package.__file__).parent.rglob("*.py")
-        for node in ast.walk(ast.parse(path.read_text()))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "step"

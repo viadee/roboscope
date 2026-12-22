@@ -90,7 +90,7 @@ cd roboscope
 ./start-mac-and-linux.sh            # Starts the app
 ```
 
-On Windows, use `install-windows.bat` and `start-windows.bat` instead.
+On Windows, extract the ZIP and double-click `start-windows.bat`: the first start installs everything into that folder (no Python, no admin rights) and opens the browser. RoboScope is then reachable from that computer only; for a team server set `HOST=0.0.0.0` in `.env`.
 
 Once the start script reports it's up, open the app at:
 

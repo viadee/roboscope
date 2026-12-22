@@ -207,7 +207,7 @@ def _display_path(path):
     if path is None:
         return None
     try:
-        return str(Path(path).relative_to(Path.cwd()))
+        return Path(path).relative_to(Path.cwd()).as_posix()
     except ValueError:
         return str(path)
 

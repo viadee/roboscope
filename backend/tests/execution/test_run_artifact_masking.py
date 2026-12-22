@@ -231,6 +231,7 @@ class _Docker:
     containers = MagicMock(run=_run_container)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot make a folder unwritable on Windows")
 def test_a_docker_run_is_masked_as_a_subprocess_run(
     client, db_session, secret_run, admin_user, monkeypatch
 ):
@@ -285,6 +286,7 @@ def test_roboscopes_credentials_do_not_reach_an_ordinary_run(db_session, secret_
     assert secret_run.status == RunStatus.PASSED, secret_run.error_message
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the secret's < and > are not allowed in names")
 def test_a_secret_in_a_file_name_is_masked_and_its_reference_still_points_to_it(tmp_path):
     """Screenshots cannot be text-masked; their names and the log's references to them
     are. A name the platform refuses (`*` on Windows) removes the file instead."""

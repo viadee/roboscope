@@ -12,12 +12,11 @@ chmod +x install-mac-and-linux.sh
 ./install-mac-and-linux.sh
 ```
 
-**Windows:**
-```
-install-windows.bat
-```
-
 This creates a Python virtual environment and installs all dependencies.
+
+**Windows:** nothing to do. Extract the ZIP and go on with step 2: the first start
+installs RoboScope. You need no Python and no admin rights. (To install without
+starting, run `install-windows.bat`.)
 
 ### 2. Start
 
@@ -26,10 +25,9 @@ This creates a Python virtual environment and installs all dependencies.
 ./start-mac-and-linux.sh
 ```
 
-**Windows:**
-```
-start-windows.bat
-```
+**Windows:** double-click `start-windows.bat`. The first start takes about a minute,
+then your browser opens. If Windows shows a security warning because the file was
+downloaded, choose "Run". Close the window to stop RoboScope.
 
 ### 3. Stop
 
@@ -61,7 +59,8 @@ Open the printed URL in your browser. Default login:
 > Change the admin password after first login via Settings > Users.
 
 > **Tip:** set `OPEN_BROWSER=1` in `.env` to have RoboScope open the
-> URL in your default browser automatically once it's ready.
+> URL in your default browser automatically once it's ready. On Windows a
+> double-click on `start-windows.bat` does so already; `OPEN_BROWSER=0` turns it off.
 
 ## Configuration
 
@@ -70,13 +69,13 @@ All settings are in the `.env` file (created automatically from `.env.example` o
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PORT` | `8145` | Server port |
-| `HOST` | `0.0.0.0` | Bind address (`0.0.0.0` = all interfaces, `127.0.0.1` = localhost only) |
+| `HOST` | `0.0.0.0`, new Windows installations `127.0.0.1` | Bind address (`0.0.0.0` = all interfaces, for a team server; `127.0.0.1` = this computer only) |
 | `DATABASE_URL` | `sqlite:///./roboscope.db` | Database connection string |
 | `SECRET_KEY` | `CHANGE-ME-IN-PRODUCTION` | JWT signing key (change this!) |
 | `DEBUG` | `false` | Enable debug mode |
 | `LOG_LEVEL` | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `LOG_FORMAT` | `text` (standalone) / `json` (Docker, CI) | Console log format. `text` is human-readable; `json` is for log shippers. |
-| `OPEN_BROWSER` | _(off)_ | Set to `1` to auto-open the app URL in your default browser after startup. |
+| `OPEN_BROWSER` | _(off)_, on after a double-click on Windows | `1` opens the app URL in your default browser after startup, `0` never does. |
 | `WORKSPACE_DIR` | `~/.roboscope/workspace` | Directory for cloned Git repositories |
 | `REPORTS_DIR` | `~/.roboscope/reports` | Directory for test execution reports |
 | `VENVS_DIR` | `~/.roboscope/venvs` | Directory for Python virtual environments |
@@ -105,7 +104,8 @@ Note: PostgreSQL requires the `psycopg2` driver. Install it with:
 
 ## System Requirements
 
-- **Python 3.10 or higher** (3.12+ recommended)
+- **Python 3.11 or higher** (3.12 recommended) on Linux and macOS. On Windows it comes along: inside the offline package, or as a download into this folder with the online package
+- **Git**, only for projects that live in a Git repository
 - **No additional services required** (SQLite database, in-process task executor)
 - **Supported platforms:** Linux (x86_64), macOS (Intel & Apple Silicon), Windows (x64)
 
@@ -149,7 +149,7 @@ Python 3 is not installed or not in your PATH.
 
 - **macOS:** `brew install python@3.12` or download from https://www.python.org/downloads/
 - **Linux:** `sudo apt install python3` (Debian/Ubuntu) or `sudo dnf install python3` (Fedora)
-- **Windows:** Download from https://www.python.org/downloads/ and ensure "Add to PATH" is checked during installation
+- **Windows:** not needed, `install-windows.bat` brings its own Python
 
 ### "ImportError: cannot import name 'StrEnum' from 'enum'"
 
@@ -180,6 +180,17 @@ This can happen with the **offline** distribution if the bundled wheels don't in
 Another process is using port 8145. Either:
 1. Stop the other process: `kill $(lsof -ti:8145)` (Linux/macOS)
 2. Change the port in `.env`: `PORT=9000`
+
+### "Git is not installed on this computer"
+
+RoboScope runs without Git, but it cannot clone or sync Git repositories. Install Git
+(Windows: https://git-scm.com/downloads) and restart RoboScope.
+
+### Browser tests fail with "Executable doesn't exist"
+
+The browser is a separate download that runs after `robotframework-browser-batteries`
+was installed. If the computer was offline then, open **Environments** and start the
+browser setup beside the package.
 
 ### "Error: Run ./install-mac-and-linux.sh first."
 
@@ -227,6 +238,9 @@ cp roboscope.db roboscope-backup-$(date +%Y%m%d).db
 3. Run `./install-mac-and-linux.sh` again to update dependencies
 4. Run `./start-mac-and-linux.sh`
 
+On Windows, stop RoboScope, extract the new release over the directory and start it:
+`start-windows.bat` notices the new release and updates the dependencies.
+
 Your database and configuration will be preserved.
 
 ## Directory Structure
@@ -238,6 +252,7 @@ roboscope/
 ├── examples/         # Example Robot Framework test files
 ├── migrations/       # Database migration scripts
 ├── wheels/           # Python wheels for offline install (offline version only)
+├── python/           # Python for Windows (created by the installer in the online version)
 ├── .env.example      # Configuration template
 ├── .env              # Your configuration (created by install script)
 ├── requirements.txt  # Python dependencies

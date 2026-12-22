@@ -14,7 +14,7 @@ def roboscope(*args, cwd, env=None):
         ["roboscope", *args],
         check=False,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         cwd=cwd,
         env={**os.environ, **(env or {})},
     )

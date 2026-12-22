@@ -35,6 +35,17 @@ from src.main import app  # noqa: E402
 
 TEST_DATABASE_URL = "sqlite:///:memory:"
 
+
+def symlink_or_skip(link, target) -> None:
+    """Create a symbolic link; skip where the user may not (Windows without developer mode)."""
+    try:
+        os.symlink(target, link)
+    except OSError as e:
+        if getattr(e, "winerror", None) != 1314:
+            raise
+        pytest.skip("creating symbolic links needs a privilege on this Windows")
+
+
 # Test tiers (see docs/TESTING.md). Derived from what a test touches, so
 # nobody has to remember a decorator:
 #   unit — no DB, no app, no real subprocess (fast, mutation-tested)

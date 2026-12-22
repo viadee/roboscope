@@ -256,7 +256,7 @@ def page(engine, handle, region=None):
     artifact.parent.mkdir(parents=True, exist_ok=True)
     (handle["state"] / ".gitignore").write_text("*\n")  # all of .roboscope/
     full = json.dumps({**page, "items": items}, indent=1)
-    artifact.write_text(masking.mask_values(full, handle["secret_values"]))
+    artifact.write_text(masking.mask_values(full, handle["secret_values"]), encoding="utf-8")
     data = {
         "page": {"title": page["title"], "url": page["url"], "distinct": len(items)},
         "elements": [

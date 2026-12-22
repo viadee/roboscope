@@ -614,7 +614,7 @@ def v2_save_flow(
         resource_id=repo.id,
         detail={
             "session_id": parsed.session_id,
-            "path": str(target.relative_to(repo_root)),
+            "path": target.relative_to(repo_root).as_posix(),
             "command_count": len(parsed.commands),
             "bytes": len(blob),
         },
@@ -623,7 +623,7 @@ def v2_save_flow(
     db.commit()
 
     return V2SaveResponse(
-        saved_path=str(target.relative_to(repo_root)),
+        saved_path=target.relative_to(repo_root).as_posix(),
         bytes_written=len(blob),
     )
 

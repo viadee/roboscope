@@ -17,7 +17,7 @@ from src.main import app
 from src.repos.models import Repository
 from tests.assistant.conftest import new_conversation, say
 from tests.assistant.test_approval import act, approve, decline
-from tests.conftest import auth_header
+from tests.conftest import auth_header, symlink_or_skip
 
 ACCEPT = "POST /workspaces/{conversation_id}/{repo_id}/accept"
 LOGIN = "*** Test Cases ***\nLogin\n    Log    hello\n"
@@ -194,7 +194,7 @@ def test_a_symbolic_link_out_of_the_workspace_is_refused(
     secret = tmp_path / "secret.txt"
     secret.write_text("outside")
     repo = make_repo(db_session, admin_user, tmp_path / "shared", "git")
-    (Path(repo.local_path) / "tests" / "link.robot").symlink_to(secret)
+    symlink_or_skip(Path(repo.local_path) / "tests" / "link.robot", secret)
     Repo(repo.local_path).index.add(["tests/link.robot"])
     Repo(repo.local_path).index.commit("link")
     cid = new_conversation(client, admin_user)

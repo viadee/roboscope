@@ -12,6 +12,10 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.skipif(
+    os.name == "nt", reason="the benchmark driver ends agents by process group (POSIX only)"
+)
+
 BENCH = Path(__file__).resolve().parents[1] / "benchmark" / "bench.py"
 
 # Wrong password must be rejected; the `login` defect makes the shop accept any password.
@@ -68,7 +72,7 @@ def test_a_cell_records_tokens_duration_green_runs_and_the_injected_defect(
         [sys.executable, str(BENCH), "--out", str(out), "--agent", str(agent)]
         + ["--processes", "login", "--variants", "harness", "--runs", "1"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         env={
             **os.environ,

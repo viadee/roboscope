@@ -21,7 +21,7 @@ def roboscope(cwd, *args):
     (cwd / "targets.toml").write_text('[site]\ntechnology = "web"\n')
     env = {k: v for k, v in os.environ.items() if k != "ROBOSCOPE_ENGINE"}
     result = subprocess.run(
-        ["roboscope", *args], check=False, capture_output=True, text=True, cwd=cwd, env=env
+        ["roboscope", *args], check=False, capture_output=True, encoding="utf-8", cwd=cwd, env=env
     )
     return result
 

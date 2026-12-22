@@ -17,7 +17,12 @@ def test_step_uses_a_secret_by_name_without_any_output_showing_it(tmp_path):
 
     def roboscope(*args):
         result = subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, cwd=tmp_path, env=env
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            cwd=tmp_path,
+            env=env,
         )
         assert SECRET not in result.stdout + result.stderr
         return result
@@ -49,7 +54,12 @@ def test_the_engine_never_holds_the_server_api_token(tmp_path):
 
     def roboscope(*args):
         return subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, cwd=tmp_path, env=env
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            cwd=tmp_path,
+            env=env,
         )
 
     try:

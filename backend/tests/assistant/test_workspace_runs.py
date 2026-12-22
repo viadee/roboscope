@@ -8,6 +8,7 @@ Robot Framework in a subprocess on this test's interpreter (the environment's).
 """
 
 import json
+import os
 import sys
 from contextlib import nullcontext
 from pathlib import Path
@@ -287,6 +288,9 @@ def test_a_passing_run_continues_with_the_pass(
 SERVERS = {"SECRET_KEY": "the-servers-key", "GITHUB_TOKEN": "ghp-servers", "AWS_PROFILE": "ops"}
 
 
+HOME = "USERPROFILE" if os.name == "nt" else "HOME"
+
+
 def test_a_workspace_run_gets_a_minimal_environment(
     client, standin, admin_user, building, git_repo, db_session, held, monkeypatch
 ):
@@ -298,7 +302,7 @@ def test_a_workspace_run_gets_a_minimal_environment(
     absent = "".join(f"    Should Be Equal    %{{{k}=absent}}    absent\n" for k in SERVERS)
     probe = (
         "*** Test Cases ***\nMinimal\n" + absent + "    Should Not Be Empty    %{PATH}\n"
-        "    Should Not Be Empty    %{HOME}\n    Should Be Equal    %{LANG}    de_DE.UTF-8\n"
+        f"    Should Not Be Empty    %{{{HOME}}}\n    Should Be Equal    %{{LANG}}    de_DE.UTF-8\n"
         "    Should Be Equal    %{GIT_SSL_NO_VERIFY}    true\n"
         f"    Should Be Equal    %{{SHOP_PW}}    {SECRET}\n"
     )
@@ -333,7 +337,8 @@ def test_a_dry_run_gets_a_minimal_environment(
     (options,) = given
     assert not set(SERVERS) & set(options["env"])
     assert options["env"]["SHOP_PW"] == SECRET and "PATH" in options["env"]
-    assert options["env"]["npm_config_strict_ssl"] == "false"  # the insecure-TLS seam's
+    passed = {k.lower(): v for k, v in options["env"].items()}  # Windows upper-cases names
+    assert passed["npm_config_strict_ssl"] == "false"  # the insecure-TLS seam's
 
 
 # --- the boundary ------------------------------------------------------------------------------

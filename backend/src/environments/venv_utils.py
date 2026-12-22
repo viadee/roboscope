@@ -82,6 +82,10 @@ def get_uv_path() -> str:
     uv = shutil.which("uv")
     if uv:
         return uv
+    # The offline bundles ship their own uv in `uv-bin/` beside `src/`.
+    bundled = sorted((Path(__file__).resolve().parents[2] / "uv-bin").glob("uv-*"))
+    if bundled:
+        return str(bundled[0])
     raise FileNotFoundError(
         "uv not found. Install via: curl -LsSf https://astral.sh/uv/install.sh | sh"
     )
@@ -222,14 +226,18 @@ def pip_list_cmd(venv_path: str) -> list[str]:
     return [uv, "pip", "list", "--python", get_python_path(venv_path), "--format=json"]
 
 
-def rfbrowser_init_cmd(venv_path: str) -> list[str]:
-    """Build command to run 'rfbrowser init' from a venv."""
+def rfbrowser_init_cmd(venv_path: str, batteries: bool = False) -> list[str]:
+    """Build command to run 'rfbrowser init' from a venv.
+
+    The batteries variant brings its own Node.js, so it needs no 'init' (npm), but
+    it ships no browser: 'rfbrowser install chromium' downloads one.
+    """
     bin_dir = Path(get_venv_bin_dir(venv_path))
     if sys.platform == "win32":
         rfbrowser = str(bin_dir / "rfbrowser.exe")
     else:
         rfbrowser = str(bin_dir / "rfbrowser")
-    return [rfbrowser, "init"]
+    return [rfbrowser, "install", "chromium"] if batteries else [rfbrowser, "init"]
 
 
 def check_rfbrowser_initialized(venv_path: str) -> bool:
@@ -247,3 +255,10 @@ def check_rfbrowser_initialized(venv_path: str) -> bool:
     # Unix — python version in path varies, use glob
     matches = list(venv.glob("lib/python*/site-packages/Browser/wrapper/node_modules"))
     return len(matches) > 0
+
+
+def check_batteries_browser_installed(venv_path: str) -> bool:
+    """True when the batteries variant's Playwright has downloaded a Chromium."""
+    browsers = "site-packages/Browser/wrapper/node_modules/playwright-core/.local-browsers"
+    venv = Path(venv_path)
+    return any(any(venv.glob(f"{lib}/{browsers}/chromium*")) for lib in ("lib/python*", "Lib"))

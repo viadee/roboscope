@@ -34,6 +34,7 @@ from src.execution.models import ExecutionRun
 from src.main import app
 from src.repos.models import ProjectMember, Repository
 from src.webhooks.service import create_api_token
+from tests.conftest import symlink_or_skip
 
 pytestmark = pytest.mark.slow
 
@@ -158,7 +159,7 @@ def user(db_session, role, project=None):
 def roboscope(*args, cwd, url, token):
     env = {**os.environ, "ROBOSCOPE_URL": url, "ROBOSCOPE_TOKEN": token}
     return subprocess.run(
-        [ROBOSCOPE, *args], check=False, capture_output=True, text=True, cwd=cwd, env=env
+        [ROBOSCOPE, *args], check=False, capture_output=True, encoding="utf-8", cwd=cwd, env=env
     )
 
 
@@ -306,7 +307,7 @@ def test_branch_with_a_link_out_of_the_checkout_fails_the_run_and_leaves_nothing
 ):
     token = user(db_session, Role.EDITOR, project)
     git(project.agent, "checkout", "-q", "-b", "links")
-    (project.agent / "tests" / "passwd").symlink_to("/etc/passwd")
+    symlink_or_skip(project.agent / "tests" / "passwd", "/etc/passwd")
     git(project.agent, "add", ".")
     git(project.agent, "commit", "-q", "-m", "link")
     git(project.agent, "push", "-q", "origin", "links")

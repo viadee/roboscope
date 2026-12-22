@@ -48,7 +48,12 @@ def roboscope(tmp_path):
 
     def run(*args):
         return subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, env=env, cwd=tmp_path
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            env=env,
+            cwd=tmp_path,
         )
 
     (tmp_path / "targets.toml").write_text(DB_TARGET)
@@ -245,7 +250,7 @@ def test_connect_only_to_a_database_target_address(roboscope, tmp_path):
     )
     for args in [
         ("sqlite3", "orders.db"),
-        ("sqlite3", f"db_name={tmp_path / 'orders.db'}"),
+        ("sqlite3", f"db_name={(tmp_path / 'orders.db').as_posix()}"),
         ("psycopg2", "orders", "u", "p", "db.test.local", "5432"),
         ("psycopg2", "db_name=orders", "db_host=db.test.local"),
         ("psycopg2", "orders", "u", "p", "db.test.local", "5432", "connect_timeout=5"),

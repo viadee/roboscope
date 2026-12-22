@@ -6,22 +6,22 @@ at the next ``git status``. Reading ``.git/config`` also handed every role the
 remote URL, credentials included.
 """
 
-import os
-
 import pytest
 
 from src.repos.models import Repository
-from tests.conftest import auth_header
+from tests.conftest import auth_header, symlink_or_skip
 
 CONFIG = '[remote "origin"]\n\turl = https://ci:s3cret@git.example/x.git\n'
 
 
 @pytest.fixture
-def repo(db_session, admin_user, tmp_path):
+def repo(db_session, admin_user, tmp_path, request):
     (tmp_path / ".git").mkdir()
     (tmp_path / ".git" / "config").write_text(CONFIG)
     (tmp_path / "a.robot").write_text("*** Test Cases ***\n")
-    os.symlink(tmp_path / ".git", tmp_path / "linked")
+    callspec = getattr(request.node, "callspec", None)
+    if callspec and callspec.params.get("path", "").startswith("linked"):
+        symlink_or_skip(tmp_path / "linked", tmp_path / ".git")
     repo = Repository(
         name="r", repo_type="local", local_path=str(tmp_path), created_by=admin_user.id
     )

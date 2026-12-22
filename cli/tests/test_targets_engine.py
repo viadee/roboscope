@@ -19,7 +19,12 @@ def test_guard_checks_the_address_the_engine_resolves(tmp_path):
 
     def roboscope(*args):
         return subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, cwd=tmp_path, env=env
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            cwd=tmp_path,
+            env=env,
         )
 
     try:

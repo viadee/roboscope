@@ -25,6 +25,15 @@ logger = logging.getLogger("roboscope.repos.tasks")
 _STALE_SYNCING_AFTER_MINUTES = 10
 
 
+def _reason(exc: Exception | None) -> str:
+    """What the user reads when a clone or sync failed."""
+    from git import GitCommandNotFound
+
+    if isinstance(exc, GitCommandNotFound):
+        return "Git is not installed on this computer (https://git-scm.com/downloads). Install it and restart RoboScope."
+    return str(exc)
+
+
 @finishes("repo")  # the assistant's conversations waiting for it go on (#99)
 def clone_repo(repo_id: int, max_retries: int = 3) -> dict:
     """Clone a git repository (runs in background thread)."""
@@ -81,9 +90,9 @@ def clone_repo(repo_id: int, max_retries: int = 3) -> dict:
         # All retries exhausted
         logger.error("Clone failed for %s after %d attempts: %s", repo.name, max_retries, last_exc)
         repo.sync_status = "error"
-        repo.sync_error = str(last_exc)[:500]
+        repo.sync_error = _reason(last_exc)[:500]
         session.commit()
-        return {"status": "error", "message": str(last_exc)}
+        return {"status": "error", "message": _reason(last_exc)}
 
 
 @finishes("repo")
@@ -156,9 +165,9 @@ def sync_repo(repo_id: int, max_retries: int = 3) -> dict:
         # All retries exhausted
         logger.error("Sync failed for %s after %d attempts: %s", repo.name, max_retries, last_exc)
         repo.sync_status = "error"
-        repo.sync_error = str(last_exc)[:500]
+        repo.sync_error = _reason(last_exc)[:500]
         session.commit()
-        return {"status": "error", "message": str(last_exc)}
+        return {"status": "error", "message": _reason(last_exc)}
 
 
 def auto_sync_due_repos() -> dict:

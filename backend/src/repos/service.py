@@ -1,7 +1,9 @@
 """Repository management service: Git operations, CRUD."""
 
 import io
+import os
 import shutil
+import subprocess
 import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,6 +14,7 @@ from sqlalchemy.orm import Session
 from src.auth.models import User
 from src.config import settings
 from src.encryption import encrypt_value
+from src.fs import remove_tree
 from src.repos.models import ProjectMember, Repository
 from src.repos.schemas import RepoCreate, RepoUpdate
 
@@ -176,15 +179,13 @@ def delete_repository(db: Session, repo: Repository) -> None:
 
     # A local-folder repository points at the user's own folder: never removed.
     if repo.repo_type == "git" and in_workspace(repo.local_path):
-        shutil.rmtree(repo.local_path, ignore_errors=True)
+        remove_tree(repo.local_path, ignore_errors=True)
     db.delete(repo)
     db.flush()
 
 
 def list_remote_branches(git_url: str) -> list[str]:
     """List remote branches without cloning (via git ls-remote)."""
-    import subprocess
-
     try:
         result = subprocess.run(
             ["git", "ls-remote", "--heads", git_url],
@@ -214,7 +215,7 @@ def clone_repository(git_url: str, local_path: str, branch: str = "main"):
         raise ValueError(f"refusing to clone outside the workspace: {local_path}")
     path = Path(local_path)
     if path.exists():
-        shutil.rmtree(path)
+        remove_tree(path)
     return Repo.clone_from(git_url, local_path, branch=branch)
 
 
@@ -261,11 +262,28 @@ def export_branch(
         repo = Repo(local_path)
         # Goes into a refspec: refuse anything git would not accept as a branch name.
         repo.git.check_ref_format("--branch", branch)
-        repo.git.fetch("origin", f"+refs/heads/{branch}:{ref}", kill_after_timeout=timeout)
+        # Not repo.git.fetch(kill_after_timeout=...): GitPython refuses it on Windows.
+        subprocess.run(
+            ["git", "fetch", "--quiet", "origin", f"+refs/heads/{branch}:{ref}"],
+            cwd=repo.working_dir,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            check=True,
+        )
         commit = repo.commit(ref).hexsha
         archive = io.BytesIO()
         repo.archive(archive, ref, format="tar")
-    except (GitCommandError, InvalidGitRepositoryError, NoSuchPathError, ValueError):
+    except (
+        GitCommandError,
+        InvalidGitRepositoryError,
+        NoSuchPathError,
+        ValueError,
+        OSError,
+        subprocess.SubprocessError,
+    ):
         hint = f"; the repository's default branch is '{default_branch}'" if default_branch else ""
         raise BranchExportError(f"branch '{branch}' cannot be fetched from origin{hint}") from None
     archive.seek(0)

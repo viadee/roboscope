@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -33,7 +34,7 @@ class TestRfbrowserInitCmd:
     def test_unix(self):
         with patch.object(venv_utils.sys, "platform", "linux"):
             cmd = venv_utils.rfbrowser_init_cmd("/fake/venv")
-        assert cmd == ["/fake/venv/bin/rfbrowser", "init"]
+        assert cmd == [str(Path("/fake/venv/bin/rfbrowser")), "init"]
 
     def test_windows(self):
         with patch.object(venv_utils.sys, "platform", "win32"):
@@ -84,11 +85,11 @@ class TestRunRfbrowserInit:
 
         mock_run.assert_called_once()
         cmd = mock_run.call_args[0][0]
-        assert cmd == ["/fake/venv/bin/rfbrowser", "init"]
+        assert cmd == [str(Path("/fake/venv/bin/rfbrowser")), "init"]
         assert mock_run.call_args[1]["timeout"] == 600
         # PATH should include venv bin dir
         env_vars = mock_run.call_args[1]["env"]
-        assert env_vars["PATH"].startswith("/fake/venv/bin")
+        assert env_vars["PATH"].startswith(str(Path("/fake/venv/bin")))
         # Verification check called
         mock_check.assert_called_once_with("/fake/venv")
 

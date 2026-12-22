@@ -127,7 +127,7 @@ def add_environment(
     return response
 
 
-# Default RF packages for quick setup (batteries = self-contained, no Node.js needed)
+# Default RF packages for quick setup (batteries = no Node.js needed; Chromium is downloaded after the install)
 DEFAULT_RF_PACKAGES = [
     "robotframework",
     "robotframework-seleniumlibrary",
@@ -485,7 +485,10 @@ def get_packages(
 
     # Check rfbrowser init status for standard browser package
     from src.environments.tasks import _is_batteries_package, _is_browser_package
-    from src.environments.venv_utils import check_rfbrowser_initialized
+    from src.environments.venv_utils import (
+        check_batteries_browser_installed,
+        check_rfbrowser_initialized,
+    )
 
     has_standard_browser = any(
         _is_browser_package(p.package_name) and p.install_status == "installed" for p in packages
@@ -505,8 +508,10 @@ def get_packages(
                 resp.rfbrowser_status = "ok" if rfbrowser_ok else "needed"
                 resp.needs_rfbrowser_init = not rfbrowser_ok
             elif _is_batteries_package(p.package_name):
-                # Batteries variant is self-contained — always ok
-                resp.rfbrowser_status = "ok"
+                # Batteries brings Node.js but no browser: that is a download of its own
+                ok = bool(env.venv_path) and check_batteries_browser_installed(env.venv_path)
+                resp.rfbrowser_status = "ok" if ok else "needed"
+                resp.needs_rfbrowser_init = not ok
         results.append(resp)
 
     return results
@@ -764,7 +769,7 @@ def run_rfbrowser_init(
     if not env.venv_path:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No venv configured")
 
-    from src.environments.tasks import _is_browser_package
+    from src.environments.tasks import _is_any_browser_variant
 
     # Find the browser package record
     installed_packages = (
@@ -778,7 +783,7 @@ def run_rfbrowser_init(
         .all()
     )
     browser_pkg = next(
-        (p for p in installed_packages if _is_browser_package(p.package_name)),
+        (p for p in installed_packages if _is_any_browser_variant(p.package_name)),
         None,
     )
     if not browser_pkg:

@@ -379,7 +379,7 @@ def get_run_selector_health(
     except Exception:
         return SelectorHealthResponse(
             has_sidecar=False,
-            sidecar_path=str(sidecar_path.relative_to(repo_root)),
+            sidecar_path=sidecar_path.relative_to(repo_root).as_posix(),
             failed_locators=[],
         )
     commands = flow_data.get("commands") or []
@@ -430,7 +430,7 @@ def get_run_selector_health(
 
     return SelectorHealthResponse(
         has_sidecar=True,
-        sidecar_path=str(sidecar_path.relative_to(repo_root)),
+        sidecar_path=sidecar_path.relative_to(repo_root).as_posix(),
         failed_locators=hits,
     )
 
@@ -542,7 +542,7 @@ def get_run_failure_digest(
     for item, key in places:
         root = next((r for r in roots if item[key] and Path(item[key]).is_relative_to(r)), None)
         if root:
-            item[key] = str(Path(item[key]).relative_to(root))
+            item[key] = Path(item[key]).relative_to(root).as_posix()
     # The CLI can mask only names its own target map declares, so the server masks the
     # team's secrets, cut-off forms included (the digest cuts long text).
     from roboscope.masking import mask_values
@@ -748,7 +748,7 @@ def apply_heal_patch(
             ]
             if len(healed_hits) == 1:
                 return HealPatchApplyResponse(
-                    file_path=str(path.relative_to(repo_root)),
+                    file_path=path.relative_to(repo_root).as_posix(),
                     line_number=healed_hits[0] + 1,
                     applied=False,
                     reason="already_patched",
@@ -804,7 +804,7 @@ def apply_heal_patch(
         detail={
             "run_id": run.id,
             "heal_index": heal_index,
-            "file_path": str(target.relative_to(repo_root)),
+            "file_path": target.relative_to(repo_root).as_posix(),
             "line_number": line_idx + 1,
             "keyword": entry.keyword,
             "original_selector": entry.original_selector,
@@ -815,7 +815,7 @@ def apply_heal_patch(
     db.commit()
 
     return HealPatchApplyResponse(
-        file_path=str(target.relative_to(repo_root)),
+        file_path=target.relative_to(repo_root).as_posix(),
         line_number=line_idx + 1,
         applied=True,
     )
