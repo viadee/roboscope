@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-23
+
+One click on Windows, recording and repairing Windows programs, and recording,
+automatic repair and accepting changes in the chat. The new assistant switches are off
+after an upgrade; note the entries marked **Behaviour change**.
+
 ### Added
 
 - **One click on Windows**: extract the ZIP and double-click `start-windows.bat`. It
@@ -19,7 +25,6 @@
 - The auto mode of the assistant (`assistantAutonomousBuilding`) is switched at the prompt, on
   the start page too. A change can be proposed only after a run of exactly this change
   passed; the card warns when the tests check less than before.
-
 - **Record in the chat**: ask the assistant to record a test, in the browser or in a Windows
   program. A card starts it, shows the steps as they arrive and saves them; the assistant then
   runs the recording and repairs it.
