@@ -6,8 +6,6 @@ actual Playwright dispatch so these tests run without Chromium.
 
 from __future__ import annotations
 
-import sys
-
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -328,10 +326,15 @@ class TestTransportDispatch:
         assert "DM.1" in resp.json()["detail"]
 
     def test_desktop_windows_on_windows_dispatches_desktop_task(
-        self, client: TestClient, db_session: Session, admin_user: User, monkeypatch
+        self, client: TestClient, db_session: Session, admin_user: User, monkeypatch, tmp_path
     ) -> None:
         monkeypatch.delenv("ROBOSCOPE_RECORDER_DISABLED", raising=False)
         monkeypatch.setattr("sys.platform", "win32")
+        # Named like a Windows program: `shutil.which` follows the pretended platform.
+        monkeypatch.setenv("PATHEXT", ".EXE")
+        program = tmp_path / "app.exe"
+        program.write_bytes(b"")
+        program.chmod(0o755)
 
         called: dict = {}
 
@@ -351,13 +354,13 @@ class TestTransportDispatch:
         session = _mk_session(db_session, admin_user)
         resp = client.post(
             ENDPOINT.format(session.id),
-            json={"transport": "desktop_windows", "program": f'"{sys.executable}" --demo'},
+            json={"transport": "desktop_windows", "program": f'"{program}" --demo'},
             headers=auth_header(admin_user),
         )
         assert resp.status_code == 202
         assert resp.json()["task_id"] == "fake-desktop-task"
         assert called["fn"] == "run_desktop_recorder_session"
-        assert called["args"] == (session.id, [sys.executable, "--demo"])
+        assert called["args"] == (session.id, [str(program), "--demo"])
 
     def test_desktop_from_another_computer_is_refused(
         self, client: TestClient, db_session: Session, admin_user: User, monkeypatch
