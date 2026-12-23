@@ -265,3 +265,18 @@ def test_long_names_keep_the_location_and_the_budget(tmp_path):
     assert "long.robot:5" in entry.splitlines()[0]
     # about 150 tokens per failure at ~4 characters per token
     assert len(entry) <= 650, entry
+
+
+def test_the_element_that_covers_a_click_is_named():
+    from roboscope.failure_digest import _shorten
+
+    message = (
+        "TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n"
+        "  - waiting for locator('text=\"Go\"')\n  - attempting click action\n"
+        '  - <aside id="cmp-ui" class="a very long list of classes that nobody needs"></aside>'
+        " intercepts pointer events\n  - retrying\n"
+    )
+    first, cover, rest = _shorten(message)
+    assert first.startswith("TimeoutError")
+    assert cover.startswith('<aside id="cmp-ui"') and cover.endswith("intercepts pointer events")
+    assert len(cover) <= 80 and rest == "(+4 lines)"

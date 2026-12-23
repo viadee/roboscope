@@ -46,6 +46,8 @@ class Conversation(Base, TimestampMixin):
     # Autonomous building (ADR-0010, `autonomous`): set only by the owner through
     # its endpoint, outside the action catalog; off for every new conversation.
     autonomous: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    # And, with it, that a proven change goes into the project without a click (ADR-0011).
+    auto_accept: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
 
 
 class Message(Base, TimestampMixin):

@@ -551,15 +551,23 @@ const fr: DocsContent = [
 </ul>
 <p>
   Le résultat est donc un test terminé dont la dernière exécution a réussi, dans l’espace de travail ; vous lisez
-  le diff et l’approuvez une fois.
+  le diff et l’approuvez une fois. RoboScope le vérifie lui-même : dans ce mode, l’assistant ne peut proposer
+  l’acceptation qu’après une exécution réussie d’exactement cette modification, et la carte avertit quand les tests
+  vérifient moins qu’avant.
+</p>
+<h4>Réparer une exécution échouée</h4>
+<p>
+  Une exécution échouée a le bouton <strong>Réparer automatiquement</strong>. Il ouvre une conversation où l’assistant
+  trouve la cause, modifie le test dans son espace de travail et l’exécute jusqu’à ce qu’il réussisse. La première
+  réparation d’un projet demande aussi la carte des cibles : les adresses que ses tests peuvent ouvrir.
 </p>
 <h4>Activer et désactiver</h4>
 <ul>
   <li>Un administrateur active le flag <code>assistantAutonomousBuilding</code> (la construction de tests doit
       aussi être active). Le rôle requis est fixé par <code>features.assistantAutonomousBuilding.role</code>
       (<strong>Editor</strong> par défaut).</li>
-  <li>Dans une conversation, cochez <strong>Construire en autonomie</strong> au-dessus de la saisie. Chaque
-      nouvelle conversation commence désactivée ; l’assistant ne peut jamais l’activer lui-même.</li>
+  <li>Cochez <strong>Mode automatique</strong> près de la saisie, sur la page d’accueil ou dans une conversation.
+      Chaque nouvelle conversation commence sans ; l’assistant ne peut jamais l’activer lui-même.</li>
   <li>Tant qu’elle est active, un avis reste au-dessus de la saisie avec <strong>Désactiver</strong> : dès
       l’action suivante, il demande de nouveau. <strong>Arrêter</strong> termine la réponse comme toujours.</li>
 </ul>
@@ -568,6 +576,44 @@ const fr: DocsContent = [
   surveillance</em>) ; le garde sur toute l’exécution et votre lecture du diff avant de l’accepter restent les
   protections.
 </p>`
+      },
+      {
+        id: 'assistant-recording-desktop',
+        title: 'Enregistrer dans le chat et piloter des programmes Windows',
+        content: `
+<h4>Enregistrer un test dans le chat</h4>
+<ol>
+  <li>Écrivez par exemple : <em>Enregistre un test de la connexion dans le projet Shop.</em> Pour un programme Windows,
+      nommez le programme.</li>
+  <li>Cliquez sur <strong>Démarrer l'enregistrement</strong> sur la carte et faites ce que le test doit faire. Les étapes
+      apparaissent sur la carte ; supprimez les inutiles avec ×.</li>
+  <li>Cliquez sur <strong>Arrêter et enregistrer</strong>. L'enregistrement est dans l'espace de travail de la conversation,
+      pas encore dans le projet. L'assistant l'exécute et le corrige jusqu'à ce qu'il réussisse.</li>
+</ol>
+<p>L'assistant peut seulement proposer un enregistrement, jamais le démarrer.</p>
+<h4>Laisser l'assistant piloter des programmes Windows</h4>
+<p>
+  L'assistant peut piloter un programme Windows sur l'ordinateur où tourne RoboScope, avec sa souris et son clavier. Il faut :
+</p>
+<ul>
+  <li>Le flag <code>assistantDesktop</code>, activé par un administrateur (la construction de tests doit aussi être active).</li>
+  <li>Le programme dans la carte des cibles, sous <strong>Programmes Windows</strong>. Les shells et interpréteurs sont refusés.</li>
+  <li><code>robotframework-platynui</code> dans l'environnement du projet. S'il manque, l'assistant propose de l'installer.</li>
+  <li>Votre approbation de chaque session dans un navigateur sur cet ordinateur, même en mode auto.</li>
+</ul>
+<p>
+  Tant que la session est active, un avis au-dessus de la saisie l'indique, avec un bouton <strong>Terminer</strong>.
+  L'assistant n'atteint que les programmes indiqués et ne lit jamais le contenu d'un champ de mot de passe. Quand l'écran est
+  verrouillé, Windows n'accepte ni clics ni touches.
+</p>
+<h4>Tout accepter d'un coup</h4>
+<ul>
+  <li><strong>Tout accepter</strong> apparaît quand plusieurs actions attendent et approuve toutes celles affichées. Le
+      bouton indique combien sont irréversibles.</li>
+  <li><strong>Toujours reprendre directement les modifications réussies</strong> est une case du mode auto. Une modification
+      entre alors dans le projet sans clic quand sa dernière exécution a réussi et que ses tests ne vérifient pas moins
+      qu'avant. Sinon l'assistant demande comme avant. La publication et tout le reste demandent toujours.</li>
+</ul>`
       },
       {
         id: 'assistant-webhooks',
@@ -603,6 +649,7 @@ const fr: DocsContent = [
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Les sessions sur le serveur et dans le navigateur, exécutions à blanc et exécutions de l’espace de travail</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>aucun ; l’interrupteur par dépôt demande un éditeur</td><td>La réparation sans surveillance</td></tr>
     <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Construction autonome dans une conversation : sessions et exécutions de l’espace de travail sans approbation individuelle</td></tr>
+    <tr><td><code>assistantDesktop</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_DESKTOP</code></td><td>aucun ; chaque session demande une approbation sur cet ordinateur</td><td>Sessions sur le bureau : l'assistant pilote un programme Windows de la carte des cibles</td></tr>
   </tbody>
 </table>
 <p>
@@ -1192,6 +1239,31 @@ const fr: DocsContent = [
   <li>V\u00E9rifier, modifier et sauvegarder le test g\u00E9n\u00E9r\u00E9 dans votre projet</li>
 </ol>`,
         tip: 'L\u2019enregistreur int\u00E9gr\u00E9 fonctionne sans extension. L\u2019extension Chrome est utile pour enregistrer dans un navigateur o\u00F9 vous \u00EAtes d\u00E9j\u00E0 connect\u00E9.'
+      },
+      {
+        id: 'recorder-desktop',
+        title: 'Enregistrer une application Windows',
+        content: `
+<p>Choisissez <em>Desktop (Windows)</em> dans le lanceur pour enregistrer un programme Windows au lieu d’une page web. RoboScope trouve les éléments avec <strong>PlatynUI</strong> et écrit un test pour sa bibliothèque.</p>
+<ul>
+  <li><strong>Programme</strong> est lancé et seul enregistré, p. ex. <code>notepad.exe</code>. Laissez vide pour enregistrer toutes les fenêtres sauf votre navigateur.</li>
+  <li>Les clics (gauche, droit, double), la molette, le texte et les raccourcis comme <code>&lt;Ctrl+S&gt;</code> sont enregistrés. Le glisser-déposer ne l’est pas.</li>
+  <li><strong>Les mots de passe ne sont jamais enregistrés.</strong> Le test saisit <code>%{PASSWORD}</code> : définissez cette variable d’environnement pour l’exécution.</li>
+  <li>Cela ne fonctionne que dans un navigateur sur l’ordinateur qui exécute RoboScope, sous Windows : l’enregistrement voit la souris et le clavier de cet ordinateur. Les programmes lancés en administrateur ne peuvent pas être enregistrés.</li>
+</ul>
+<h4>Exécuter le test enregistré</h4>
+<p>L’environnement a besoin de <code>robotframework-platynui</code> (Environnements &gt; Paquets, ou la vérification des bibliothèques). RoboScope installe la version adaptée à l’enregistreur ; c’est une préversion qui demande Python 3.12. Le test déplace la vraie souris : le bureau doit être déverrouillé et personne ne doit l’utiliser pendant ce temps.</p>
+<pre><code>*** Settings ***
+Library           PlatynUI.BareMetal
+Library           Process
+
+*** Test Cases ***
+Recording 21
+    [Teardown]    Terminate All Processes    kill=True
+    Start Process    notepad.exe
+    Pointer Click    /app:Application[@Name="notepad"]//Edit[@Id="15"]
+    Keyboard Type    /app:Application[@Name="notepad"]//Edit[@Id="15"]    Hello</code></pre>`,
+        tip: 'Attendez « Enregistrement en cours — utilisez l’application » avant de commencer ; les étapes précédentes ne sont pas enregistrées.'
       },
       {
         id: 'recorder-anatomy',

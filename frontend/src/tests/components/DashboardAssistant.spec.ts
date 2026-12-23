@@ -17,6 +17,7 @@ const { getFeatures, api } = vi.hoisted(() => ({
     streamMessage: vi.fn(),
     stopAnswer: vi.fn(),
     getTestBuilding: vi.fn(),
+    switchAutonomous: vi.fn(),
   },
 }))
 vi.mock('@/api/governance.api', () => ({ getFeatures }))
@@ -164,6 +165,43 @@ describe('the assistant chat during and after a turn', () => {
     api.getChatProvider.mockResolvedValue({ name: 'Local', provider_type: 'ollama', model_name: 'qwen3' })
     api.listConversations.mockResolvedValue([{ id: 3, title: 'Earlier' }])
     useAssistant().reset() // the composable is a singleton
+    api.getTestBuilding.mockResolvedValue({ available: true, autonomous: true })
+  })
+
+  it('auto mode is switched at the start page prompt, before the first message is sent', async () => {
+    const order: string[] = []
+    api.createConversation.mockImplementation(async () => (order.push('create'), { id: 7, title: '' }))
+    api.switchAutonomous.mockImplementation(async (_id: number, on: boolean) => (order.push('auto'), { id: 7, title: '', autonomous: on }))
+    api.streamMessage.mockImplementation((_id: number, _c: string, h: { onOpen: () => void }) => {
+      order.push('message')
+      h.onOpen()
+      return new Promise(() => {})
+    })
+    const w = await mountDashboard()
+    expect(w.find('[data-testid="assistant-autonomous"]').exists()).toBe(false) // off by default
+    await w.find('[data-testid="assistant-autonomous-switch"]').setValue(true)
+    expect(w.find('[data-testid="assistant-autonomous"]').text()).toContain('Auto mode is on')
+    await w.find('#assistant-input').setValue('Repair it')
+    await w.find('form.assistant__prompt').trigger('submit')
+    await flushPromises()
+    expect(order).toEqual(['create', 'auto', 'message'])
+    expect(api.switchAutonomous).toHaveBeenCalledWith(7, true, false)
+    expect(w.router.currentRoute.value.fullPath).toBe('/assistant/7')
+    expect(w.find('[data-testid="assistant-autonomous-off"]').exists()).toBe(true)
+    expect(useAssistant().autonomousNext.value).toBe(false) // the next one starts off again
+  })
+
+  it('a refused auto mode sends nothing and keeps the words', async () => {
+    api.createConversation.mockResolvedValue({ id: 7, title: '' })
+    api.switchAutonomous.mockRejectedValue(new Error('Autonomous building is switched off.'))
+    const w = await mountDashboard()
+    await w.find('[data-testid="assistant-autonomous-switch"]').setValue(true)
+    await w.find('#assistant-input').setValue('Repair it')
+    await w.find('form.assistant__prompt').trigger('submit')
+    await flushPromises()
+    expect(api.streamMessage).not.toHaveBeenCalled()
+    expect(w.find('[role="alert"]').text()).toContain('switched off')
+    expect(w.find<HTMLTextAreaElement>('#assistant-input').element.value).toBe('Repair it')
   })
 
   it('names the tools used and hides their raw results', async () => {

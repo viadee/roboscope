@@ -1926,6 +1926,11 @@ const overrides: Dict = {
       heading: '开始录制',
       hint: '录制一个用户流程并将其转换为 Robot Framework 测试。浏览器将在受控窗口中打开——无需安装扩展。',
       repoLabel: '保存到仓库',
+      program: {
+        label: '程序（可选）',
+        hint: '将启动该程序并只录制它，例如 notepad.exe。留空则录制除此浏览器之外的所有窗口。密码永远不会被录制。',
+        onlyHere: '仅限运行 RoboScope 的 Windows 电脑',
+      },
       targetUrlLabel: '打开 URL（可选）',
       targetUrlPlaceholder: 'https://example.com',
       targetUrlHint: '留空则从 about:blank 开始——浏览器打开后您可以手动导航。',
@@ -1964,6 +1969,11 @@ const overrides: Dict = {
         error: '错误',
       },
       // Story RECORDER-VIS-1 — phase pill driven by backend lifecycle events.
+      desktop: {
+        browser_starting: '正在开始录制…',
+        browser_ready: '正在录制——请操作应用程序',
+        browser_crashed: '录制已中断',
+      },
       lifecycle: {
         connecting: '连接中…',
         browser_starting: '正在启动 Chromium…',

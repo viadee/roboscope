@@ -307,6 +307,10 @@ class SelectorHealthResponse(BaseModel):
 # not a full log parser. Falls back to empty list on anything we don't
 # understand rather than hallucinating.
 _LOCATOR_FAILURE_PATTERNS: tuple[str, ...] = (
+    # Playwright names the selector in single quotes, escaping those inside it:
+    # `locator('text="Go"') resolved to 3 elements`, `waiting for locator('…')`
+    r"locator\('((?:[^'\\]|\\.)+)'\)\s+resolved\s+to",
+    r"waiting\s+for\s+locator\('((?:[^'\\]|\\.)+)'\)",
     # Robot Framework `Element '<locator>' not found`
     r"Element\s+'([^']+)'\s+(?:not\s+found|did\s+not\s+appear)",
     # Browser library `locator('<locator>').click: Timeout`
@@ -325,7 +329,7 @@ def _extract_failed_locators(output_text: str) -> list[str]:
     seen: set[str] = set()
     for pattern in _LOCATOR_FAILURE_PATTERNS:
         for m in _re.finditer(pattern, output_text, flags=_re.IGNORECASE):
-            loc = m.group(1).strip()
+            loc = m.group(1).strip().replace("\\'", "'")
             if loc and loc not in seen:
                 seen.add(loc)
                 hits.append(loc)
@@ -352,6 +356,8 @@ def get_run_selector_health(
     """
     import json as _json
     from pathlib import Path
+
+    from RoboScopeHeal.candidate_finder import same_locator
 
     run = db.get(ExecutionRun, run_id)
     if run is None:
@@ -389,7 +395,7 @@ def get_run_selector_health(
         for cand in cmd.get("selector_candidates") or []:
             value = cand.get("value")
             if value:
-                locator_to_command.setdefault(value, cmd)
+                locator_to_command.setdefault(same_locator(value), cmd)
 
     # Pull failed locators out of the run output.
     output_text_parts: list[str] = []
@@ -406,7 +412,7 @@ def get_run_selector_health(
 
     hits: list[SelectorHealthHit] = []
     for loc in failed_locators:
-        cmd = locator_to_command.get(loc)
+        cmd = locator_to_command.get(same_locator(loc))
         if cmd is None:
             # Not a recorder-originated selector — still surface it so
             # the user sees "this failed but we can't offer alternatives".

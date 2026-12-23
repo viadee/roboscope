@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useDebugStore } from '@/stores/debug.store'
 import { getRunReport } from '@/api/execution.api'
 import { getReportHtmlBlobUrl, getReportZipBlobUrl, exportReportResults, reportExportFilename, type ReportExportFormat } from '@/api/reports.api'
+import { useAssistant } from '@/composables/useAssistant'
 import { useToast } from '@/composables/useToast'
 import { downloadBlob } from '@/utils/download'
 import { extractErrorDetail } from '@/utils/errors'
@@ -110,6 +111,32 @@ const envName = computed(() => {
 })
 
 const router = useRouter()
+
+/** Repair by the assistant, in a conversation of its own: in auto mode it looks,
+ *  changes, runs again until the test passes, and asks for the accept only then. */
+const assistant = useAssistant()
+onMounted(assistant.init)
+const canRepair = computed(
+  () => props.run.status === 'failed' && assistant.available.value && assistant.building.value,
+)
+let repairAsked = false
+function repairWithAssistant() {
+  repairAsked = true
+  assistant.begin(t('execution.repair.request', { id: props.run.id, path: props.run.target_path }))
+}
+watch(
+  () => assistant.current.value?.id,
+  (id) => {
+    if (repairAsked && id) router.push({ name: 'assistant-conversation', params: { id } })
+  },
+)
+// Refused before a conversation began: say why.
+watch(assistant.streamState, (state) => {
+  if (!repairAsked || state !== 'error' || assistant.current.value) return
+  repairAsked = false
+  repairError.value = assistant.error.value
+})
+const repairError = ref('')
 const reportId = ref<number | null>(null)
 const loadingReport = ref(false)
 const activeTab = ref<'summary' | 'html'>('summary')
@@ -368,6 +395,8 @@ watch(() => props.run.status, (newStatus, oldStatus) => {
         </div>
       </div>
 
+      <p v-if="repairError" class="run-error-banner" role="alert">{{ repairError }}</p>
+
       <!-- Action Buttons -->
       <div class="detail-actions">
         <BaseButton
@@ -383,6 +412,16 @@ watch(() => props.run.status, (newStatus, oldStatus) => {
           @click="emit('retry', run.id)"
         >
           {{ t('common.retry') }}
+        </BaseButton>
+        <BaseButton
+          v-if="canRepair"
+          size="sm"
+          :title="t('execution.repair.help')"
+          :disabled="assistant.busy.value"
+          data-testid="repair-btn"
+          @click="repairWithAssistant"
+        >
+          {{ t('execution.repair.label') }}
         </BaseButton>
         <BaseButton
           v-if="canDebug"

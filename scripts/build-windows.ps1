@@ -202,6 +202,7 @@ python -m pip download `
     --python-version $PYTHON_VERSION `
     --implementation cp `
     --abi $abi `
+    --abi abi3 `
     --only-binary :all: `
     2>&1 | Select-String -Pattern "error|saved" -CaseSensitive:$false | ForEach-Object { $_.Line }
 

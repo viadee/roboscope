@@ -52,4 +52,4 @@ __all__ = [
     "append_heal_audit",
 ]
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"

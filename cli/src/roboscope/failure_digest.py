@@ -53,6 +53,7 @@ WIDTH = {
 
 _LOCATOR_SHAPE = re.compile(r"^(\(?//|[#\[]|\.[\w-]|[\w -]+[=:](?!//)\S)|\s>>\s")
 _VARIABLE = re.compile(r"^[$@&%]\{.*\}$")
+_COVERED = re.compile(r"(<[^>]*>?).*intercepts pointer events")
 _IMAGE = re.compile(r'(?:src|href)="([^"]+\.(?:png|jpe?g|gif|webp))"', re.IGNORECASE)
 
 
@@ -183,6 +184,10 @@ def _looks_like_locator(arg, message):
 def _shorten(message):
     lines = [line.strip() for line in message.splitlines() if line.strip()]
     kept = [_clip(line, WIDTH["message"]) for line in lines[:MESSAGE_LINES]]
+    # Playwright names what covers the element deep in its call log: without that
+    # line the failure reads as a plain timeout.
+    if cover := next(filter(None, map(_COVERED.search, lines)), None):
+        kept[1:] = [f"{_clip(cover[1], WIDTH['message'] - 27)} intercepts pointer events"]
     if len(lines) > MESSAGE_LINES:
         kept.append(f"(+{len(lines) - MESSAGE_LINES} lines)")
     return kept

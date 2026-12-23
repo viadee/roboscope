@@ -11,6 +11,8 @@ no repository can be named so, `repos.schemas.check_repo_name`):
   (`branch`), made from the working copy's HEAD; nothing is committed there
   before an accept. For a folder that is not a git repository it is a copy of
   its test, resource and data files, beside an untouched copy `base/`.
+- `recorded/` holds each test recorded in the conversation as it was saved
+  (`recordings`), which no tool can write: what a change of it is checked against.
 - `meta.json`: `{"kind": "git", "base": <commit>}` or `{"kind": "copy"}`.
 
 Operations: read, write, list, diff against the base, accept, discard. The file
@@ -51,6 +53,7 @@ DIFF_CHARS = 20_000  # of the diff, fed back to the model
 # its options from robot.toml and pyproject.toml, which can load code
 # (pythonpath, listeners, modifiers) past the run resolver's deny-list.
 UNWRITABLE = ("targets.toml", "robot.toml", "pyproject.toml")
+RECORDED = "recorded"  # beside `work`: the recorded tests as they were saved (`recordings`)
 ACCEPT = "POST /workspaces/{conversation_id}/{repo_id}/accept"
 
 
@@ -374,6 +377,10 @@ def read_file(args: dict, ctx: ToolContext) -> str:
     return text
 
 
+# What of a written text, and of the change it makes, the conversation keeps.
+KEPT_CHARS = 4000
+
+
 def write_file(args: dict, ctx: ToolContext) -> str:
     rel, content = str(args.get("path", "")), args.get("content")
     if not isinstance(content, str):
@@ -389,13 +396,21 @@ def write_file(args: dict, ctx: ToolContext) -> str:
         raise ValueError(f"'{rel}' is ignored by git: it would never reach the working copy.")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8", newline="")
-    # The stored call keeps a note instead of the text (the file holds it): the
-    # conversation sent to the model with every later step stays small.
-    args["content"] = f"[{len(content)} characters, written to the workspace]"
+    # The stored call of a long text keeps a note instead (the file holds it): the
+    # conversation sent to the model with every later step stays small. A short one
+    # stays, and the result shows the change: a model that reads back a note where
+    # its text was believes it wrote the note, and writes the file again and again.
+    if len(content) > KEPT_CHARS:
+        args["content"] = (
+            f"(shortened here by RoboScope; all {len(content)} characters are in the file)"
+        )
+    change = diff(work.parent)
+    if len(change) > KEPT_CHARS:
+        change = f"{change[:KEPT_CHARS]}\n[Cut; show_workspace_diff shows more.]"
     return (
         f"Wrote {rel} ({len(content)} characters) in the workspace of repository {args['repo_id']}. "
         "The shared working copy is unchanged until the user accepts the diff "
-        "(propose_workspace_accept)."
+        f"(propose_workspace_accept). The workspace's change is now:\n{change or '(none)'}"
     )
 
 

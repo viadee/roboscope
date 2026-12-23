@@ -47,10 +47,11 @@ class ConversationSummary(BaseModel):
     tokens_estimated: bool = False
     repair_run_id: int | None = None  # an unattended repair of this run (#119)
     autonomous: bool = False  # autonomous building switched on (ADR-0010)
+    auto_accept: bool = False  # and a proven change accepted without a click (ADR-0011)
     created_at: datetime
     updated_at: datetime
 
-    @field_validator("autonomous", mode="before")
+    @field_validator("autonomous", "auto_accept", mode="before")
     @classmethod
     def _off(cls, v) -> bool:
         return bool(v)  # a conversation from before the column: off
@@ -62,6 +63,21 @@ class AutonomousSwitch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     on: bool
+    accept: bool = False  # a proven change goes into the project at once; only with `on`
+
+
+class RecordingIn(BaseModel):
+    """What the user recorded on the conversation's card (`recordings`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repo_id: int
+    path: str = Field("flows/recording", max_length=300)
+    flow: dict
+
+
+class RecordingSaved(BaseModel):
+    path: str  # in the conversation's workspace
 
 
 class ActionResponse(BaseModel):
@@ -206,11 +222,12 @@ class SessionStart(BaseModel):
     target: str = Field(
         ..., min_length=1, max_length=200, title="Target", description="A target of targets.toml"
     )
-    runs_in: Literal["server", "browser"] = Field(
+    runs_in: Literal["server", "browser", "desktop"] = Field(
         "server",
         title="Runs in",
         description="server: headless on the server; browser: in a tab of the user's own "
-        "browser, attached through the RoboScope extension",
+        "browser, attached through the RoboScope extension; desktop: a Windows program of the "
+        "target on this computer's desktop",
     )
 
 

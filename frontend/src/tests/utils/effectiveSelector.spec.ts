@@ -309,3 +309,13 @@ describe('effectiveSelector', () => {
     })
   })
 })
+
+describe('desktop selectors', () => {
+  it.each([
+    ['uia_name', '/app:Application[@Name="notepad"]//MenuItem[@Name="Format"]'],
+    ['xpath', '(/app:Application[@Name="notepad"]//Edit)[2]'],
+  ] as const)('are shown as they are written: %s', (strategy, value) => {
+    const cmd = makeCmd({ keyword: 'Pointer Click', selector_candidates: [cand(value, strategy, 70, false)] })
+    expect(effectiveSelector(cmd)).toBe(value)
+  })
+})

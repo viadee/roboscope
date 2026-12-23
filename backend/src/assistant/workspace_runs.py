@@ -75,6 +75,41 @@ UNCHECKED = (
     "import its base does not have: a dry run would execute or import it without approval "
     "(a library may connect while imported). Propose a run instead."
 )
+# What repairing recorded web tests has taught; for the chat and the unattended repair.
+KNOWLEDGE = (
+    "What usually breaks a recorded web test, and what to do: "
+    "(1) 'strict mode violation ... resolved to N elements': the selector is ambiguous, not "
+    "missing. Hidden elements count too (a menu that exists for desktop and for mobile). If one "
+    "match is visible, append ' >> visible=true' to the same selector; that keeps its meaning. "
+    "Use ' >> nth=' only when several visible matches are really the same thing. "
+    "(2) Alternatives were recorded: 'GET /runs/{run_id}/selector-health' lists them for the "
+    "failed selector, and the file <test>.rbs.json beside a recorded test holds them for every "
+    "step (its id is the '# rbs:<id>' comment on the step's line). "
+    "(3) A comment '# RBSCOPE: dropped Click' marks a step the recorder lost, mostly the click "
+    "on a cookie or consent banner that vanished with it. Such a banner appears seconds after "
+    "the page and then covers it: later clicks time out with '<element> intercepts pointer "
+    "events', which names the banner's element: its buttons are '#<id> button', and the text "
+    "tells which one. "
+    "Replace that comment with the missing step, a Click on the banner's button that waits for "
+    "it by itself. When the banner offers a choice and the recording does not show which, take "
+    "the one that refuses what is optional, and say so. CSS and text selectors reach into an "
+    "open shadow root, XPath does not. "
+    "(4) One broken step hides the next: in the session, walk the whole test in its order and "
+    "check every selector on the page it belongs to, before you run. "
+    "(5) A repaired test does what the test did: never remove a step, make it optional, wrap it "
+    "so that its failure is ignored, skip the test or change what it expects just to pass. "
+    "(6) A pass is a full run of the changed test. A dry run or a session is not. "
+    "A recorded test of a Windows program uses PlatynUI and its XPath selectors: "
+    '(7) Each selector starts with /app:Application[@Name="<program>"] and prefers @Id. When '
+    "several elements match, use another @Id or @Name, or (<selector>)[n]. An @Id that is a "
+    "long number changes at every start: use @Name. "
+    "(8) A step in an open menu or list needs activate=False: raising the window closes the "
+    "menu. (9) What appears later is waited for with Wait Until Exists, not with Sleep. "
+    "(10) %{NAME} stands for a password that was typed: it must be a variable of the "
+    "environment ('GET /environments/{env_id}/variables'); when it is missing, ask the user to "
+    "add it in the environment's view (/environments), never for the value itself. "
+    "(11) The test closes the program in its teardown (Terminate All Processes  kill=True). "
+)
 INSTRUCTIONS = (
     "Building and repairing tests: work in your workspace of the repository (its file "
     "tools), never in the working copy. Check what a session needs (check_session_readiness), "
@@ -86,7 +121,32 @@ INSTRUCTIONS = (
     "a session if you need to, then edit, dry-run and run the same way. Say first whether "
     "the failure is a defect of the test or of the application; for the application, change "
     "nothing and report what you found. A repair is only ever a diff the user accepts: do "
-    "not change test files in any other way."
+    "not change test files in any other way. A session and a run that touches an application "
+    "need a target map. When check_session_readiness names a missing map or package, propose "
+    "all of it in one plan before anything else, so that the user is asked once: the map "
+    "('PUT /repos/{repo_id}/targets') with the addresses the test opens and those the "
+    "repository's other tests open, since it then guards every run of the repository. A Windows "
+    "program is a target with technology 'desktop' and the program in 'programs'. "
+    "Recording: when the user wants to record a test or show you a flow, call offer_recording; "
+    "do not send them to another page. When they have saved it, the test lies in your "
+    "workspace: look at it, run it there, and repair it until it passes. "
+    "Windows programs: a session with runs_in 'desktop' drives the target's program on the "
+    "user's own desktop with the real mouse, so say so before you propose it, and end it with "
+    "stop_session when you are done. Observe before each step that depends on what the program "
+    "shows, and take the selectors from there. " + KNOWLEDGE
+)
+AUTONOMOUS = (
+    "Autonomous building is on in this conversation: session starts and workspace runs start "
+    "without a click. Do not ask between steps and do not stop at a plan: look, change, dry-run, "
+    "run, and when the run fails read its failures, correct the change and run again. Propose "
+    "accepting the change only when its last run passed; the server refuses it otherwise. When "
+    "you cannot get there, or the application itself is wrong, say what you found and propose "
+    "nothing. A session on the desktop asks the user each time it starts."
+)
+ACCEPTING = (
+    "The user also lets a change into the project without a click: propose_workspace_accept takes "
+    "effect at once when the change's last run passed and its tests check no less than before. "
+    "Call it as soon as the run passed, then say in one or two sentences what you changed."
 )
 
 
@@ -161,6 +221,9 @@ def texts(home: Path, diff_text: str):
         else:
             base = home / "base" / rel
             old = base.read_text(errors="replace") if base.is_file() else ""
+        recorded = home / workspace.RECORDED / rel
+        if not old and recorded.is_file():  # new here: the user recorded it
+            old = recorded.read_text(encoding="utf-8")
         yield rel, old, (home / "work" / rel).read_text(errors="replace")
 
 

@@ -72,4 +72,10 @@ _Avoid_: Permissions, policy, allow list
 
 **Autonomous building**:
 A mode of one conversation, switched on by its user, in which the assistant builds and runs a test in its workspace without asking for each step, and asks only for the accept of the diff and anything outside its envelope.
-_Avoid_: Auto mode, auto-approve, autopilot
+_Avoid_: auto-approve, autopilot (the switch in the interface is labelled "Auto mode")
+
+**Auto-accept**:
+The user's choice, within autonomous building, that a change goes into the project without a click once its last run passed and its tests check no less than before.
+
+**Desktop session**:
+A session in which the assistant drives a Windows program of the target map on the desktop of the computer RoboScope runs on.

@@ -115,6 +115,8 @@ try {
     Assert-That "login" $login.access_token
 
     # --- example project ---------------------------------------------------------------
+    $can = Invoke-Api GET "/recordings/sessions/capabilities"
+    Assert-That "Windows applications can be recorded" $can.desktop_windows_viable
     $repos = @(Invoke-Api GET "/repos" | ForEach-Object { $_ })
     $local = $repos | Where-Object repo_type -eq "local" | Select-Object -First 1
     Assert-That "example project exists" $local

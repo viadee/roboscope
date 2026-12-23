@@ -457,6 +457,14 @@ def _install_batteries_browser(venv_path: str, env_id: int, package_name: str) -
     return error
 
 
+def pinned(package_name: str) -> str:
+    """The requirement for a package named without a version (`PINNED_VERSIONS`)."""
+    from src.explorer.library_mapping import PINNED_VERSIONS
+
+    version = PINNED_VERSIONS.get(package_name.lower().replace("_", "-"))
+    return f"{package_name}=={version}" if version else package_name
+
+
 @finishes("package")  # waiting conversations go on (#100)
 def install_package(env_id: int, package_name: str, version: str | None = None) -> dict:
     """Install a pip package in an environment's virtualenv."""
@@ -546,7 +554,7 @@ def _install_package_inner(env_id: int, package_name: str, version: str | None =
                     env_id,
                 )
             else:
-                pkg_spec = f"{package_name}=={version}" if version else package_name
+                pkg_spec = f"{package_name}=={version}" if version else pinned(package_name)
 
             subprocess.run(
                 pip_install_cmd(
@@ -681,7 +689,7 @@ def _upgrade_package_inner(env_id: int, package_name: str) -> dict:
                 pip_install_cmd(
                     env.venv_path,
                     "--upgrade",
-                    package_name,
+                    pinned(package_name),
                     index_url=env.index_url,
                     extra_index_url=env.extra_index_url,
                 ),

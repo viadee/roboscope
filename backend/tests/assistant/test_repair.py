@@ -956,3 +956,70 @@ def test_telnet_keywords_are_denied_where_the_library_does_not_import():
 
         listed = sorted(k.name for k in LibraryDocumentation("Telnet").keywords)
         assert listed == sorted(repair._FALLBACK["Telnet"])
+
+
+# --- a repair may not weaken the test ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "body,why",
+    [
+        ("    Log    one\n    Should Be Equal    b    b\n    Log    two\n", None),
+        ("    Should Be Equal    b    b\n", "log"),
+        ("    Log    one\n", "shouldbeequal"),
+        ("    Log    one\n    # Should Be Equal    a    a\n", "shouldbeequal"),
+        (
+            "    Log    one\n    Run Keyword And Ignore Error    Should Be Equal    a    b\n",
+            "shouldbeequal",
+        ),
+        (
+            "    Log    one\n    TRY\n        Should Be Equal    a    b\n"
+            "    EXCEPT\n        No Operation\n    END\n",
+            "shouldbeequal",
+        ),
+        (
+            "    Log    one\n    IF    $x\n        Should Be Equal    a    b\n    END\n",
+            "shouldbeequal",
+        ),
+        ("    Pass Execution    ok\n    Log    one\n    Should Be Equal    a    a\n", "passex"),
+        (
+            "    Log    one\n    Should Be Equal    a    a\n*** Keywords ***\nHelper\n    RETURN\n",
+            "return",
+        ),
+        ("    [Tags]    robot:skip\n    Log    one\n    Should Be Equal    a    a\n", "robot:sk"),
+        # An optional step that is new takes nothing away.
+        (
+            "    Run Keyword And Ignore Error    Log    banner\n    Log    one\n"
+            "    Should Be Equal    a    a\n",
+            None,
+        ),
+    ],
+)
+def test_a_change_that_drops_or_silences_a_step_is_seen(monkeypatch, body, why):
+    head = "*** Test Cases ***\nT\n"
+    old = head + "    Log    one\n    Should Be Equal    a    a\n"
+    monkeypatch.setattr(repair.workspace, "diff", lambda home: "x")
+    monkeypatch.setattr(
+        repair.workspace_runs, "texts", lambda home, text: [("t.robot", old, head + body)]
+    )
+    found = repair.weakening(Path("."))
+    assert found is None if why is None else why in found
+
+
+def test_a_repair_that_drops_the_failing_step_is_not_run_and_may_correct_itself(
+    client, standin, editor, repairing, db_session, tmp_path
+):
+    repo = make_repo(db_session, editor, tmp_path, remote=False)
+    switch_on(client, editor, repo)
+    emptied = "*** Test Cases ***\nOrder Is Placed\n    No Operation\n"
+    standin.replies = [
+        [write("w", repo, emptied), run_it()],
+        [write("w2", repo, PASSING), run_it("r2")],
+        [conclude()],
+        [{"text": "ok"}],
+    ]
+    conv = repaired(db_session, scheduled_run_fails(db_session, repo, editor).id)
+    seen = {m["tool_call_id"]: m["content"] for m in messages(client, editor, conv.id)
+            if m["role"] == "tool"}  # fmt: skip
+    assert "Not run" in seen["r"] and "shouldbeequal" in seen["r"]
+    assert repairing.webhooks[0][1]["outcome"] == "waiting"

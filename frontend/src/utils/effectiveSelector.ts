@@ -39,6 +39,8 @@ function isAlreadyDisambiguated(value: string): boolean {
  * + `_is_already_disambiguated` logic exactly.
  */
 export function renderSelector(cand: SelectorCandidate): string {
+  // A desktop selector is a complete PlatynUI expression already.
+  if (/^\(?\/(app:|\/)/.test(cand.value) && cand.value.includes('app:Application')) return cand.value
   let out: string
   if (cand.strategy === 'xpath') {
     out = `xpath=${cand.value}`

@@ -438,6 +438,10 @@ POPULAR_RF_LIBRARIES = [
         ),
         "shipped_with_roboscope": True,
     },
+    {
+        "name": "robotframework-platynui",
+        "description": "Windows desktop testing — runs what the desktop recorder records",
+    },
     {"name": "robotframework-requests", "description": "HTTP API testing"},
     {"name": "robotframework-databaselibrary", "description": "Database testing"},
     {"name": "robotframework-sshlibrary", "description": "SSH connections"},

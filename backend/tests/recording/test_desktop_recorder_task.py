@@ -1,19 +1,15 @@
-"""Story D.2 — UIA event → RecordedCommand translator.
-
-The pywinauto hook wiring lives in `_desktop_loop` and needs a Windows
-host; these tests only exercise the pure-Python translator that will
-be called from that hook.
-"""
+"""The desktop recorder's translator and its loop around the capture process."""
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import threading
 import time
-import types
 
 import pytest
 
+from src.recording import desktop_recorder_task as drt
 from src.recording.desktop_recorder_task import translate_uia_event
 
 
@@ -28,72 +24,42 @@ def _el(**kwargs):
     }
 
 
-class TestClick:
-    def test_click_emits_click_keyword_with_candidates(self) -> None:
-        cmd = translate_uia_event({"kind": "click", "element": _el(automation_id="submit")}, 0)
+class TestKeywords:
+    @pytest.mark.parametrize(
+        "payload,keyword,args",
+        [
+            (
+                {"kind": "start", "program": ["a.exe", "-x"]},
+                "Start Process",
+                {"program": ["a.exe", "-x"]},
+            ),
+            ({"kind": "click"}, "Pointer Click", {}),
+            ({"kind": "click", "button": "RIGHT"}, "Pointer Click", {"button": "RIGHT"}),
+            ({"kind": "dblclick"}, "Pointer Multi Click", {}),
+            (
+                {"kind": "scroll", "direction": "UP", "ticks": 2},
+                "Pointer Scroll",
+                {"direction": "UP", "ticks": 2},
+            ),
+            ({"kind": "type", "text": "alice@corp"}, "Keyboard Type", {"text": "alice@corp"}),
+            ({"kind": "type", "secret": True}, "Keyboard Type", {"text": "%{PASSWORD}"}),
+        ],
+    )
+    def test_each_kind(self, payload, keyword, args) -> None:
+        cmd = translate_uia_event({**payload, "element": _el(automation_id="user")}, 0)
         assert cmd is not None
-        assert cmd.keyword == "Click"
-        assert any(c.strategy == "automation_id" for c in cmd.selector_candidates)
+        assert (cmd.keyword, cmd.args) == (keyword, args)
+        assert cmd.selector_candidates[0].strategy == "automation_id"
 
-    def test_dblclick_maps_to_double_click(self) -> None:
-        cmd = translate_uia_event({"kind": "dblclick", "element": _el(automation_id="row")}, 0)
-        assert cmd is not None
-        assert cmd.keyword == "Double Click"
+    def test_nothing_typed_is_no_step(self) -> None:
+        assert translate_uia_event({"kind": "type", "text": ""}, 0) is None
 
-
-class TestType:
-    def test_type_has_text_arg(self) -> None:
-        cmd = translate_uia_event(
-            {
-                "kind": "type",
-                "text": "alice@corp",
-                "element": _el(control_type="Edit", automation_id="user"),
-            },
-            0,
-        )
-        assert cmd is not None
-        assert cmd.keyword == "Type Text"
-        assert cmd.args["text"] == "alice@corp"
-
-
-class TestSelectFromCombobox:
-    def test_value_arg_present(self) -> None:
-        cmd = translate_uia_event(
-            {
-                "kind": "combobox_select",
-                "value": "Germany",
-                "element": _el(control_type="ComboBox", automation_id="country"),
-            },
-            0,
-        )
-        assert cmd is not None
-        assert cmd.keyword == "Select From Combobox"
-        assert cmd.args["value"] == "Germany"
-
-
-class TestSelectFromMenu:
-    def test_menu_item_captured(self) -> None:
-        cmd = translate_uia_event(
-            {
-                "kind": "menu_select",
-                "value": "File>Export>PDF",
-                "element": _el(control_type="MenuItem", name="PDF"),
-            },
-            0,
-        )
-        assert cmd is not None
-        assert cmd.keyword == "Select From Menu"
-        assert cmd.args["value"] == "File>Export>PDF"
-
-
-class TestWindowFocus:
-    def test_control_window(self) -> None:
-        cmd = translate_uia_event(
-            {"kind": "window_focus", "element": _el(control_type="Window", name="Payroll")},
-            0,
-        )
-        assert cmd is not None
-        assert cmd.keyword == "Control Window"
+    @pytest.mark.parametrize("inside", ["Menu", "ComboBox"])
+    def test_a_step_in_an_open_popup_does_not_raise_the_window(self, inside) -> None:
+        """Raising it closes the menu or the list, and the element is gone."""
+        el = {**_el(control_type="ListItem", name="x"), "ancestors": [{"control_type": inside}]}
+        cmd = translate_uia_event({"kind": "click", "element": el}, 0)
+        assert cmd is not None and cmd.args == {"activate": False}
 
 
 class TestUnknownKind:
@@ -120,72 +86,50 @@ class TestCandidatesShape:
         assert any(c.strategy == "xpath" for c in cmd.selector_candidates)
 
 
-class TestDesktopLoopStopLatency:
-    """`_desktop_loop` previously polled the stop event at 2Hz
-    (`stop_event.wait(timeout=0.5)` in a `while` loop). That added up
-    to half a second of latency between the user clicking Stop and
-    the desktop recorder thread exiting. The current implementation
-    is `stop_event.wait()` (no timeout) — blocks until the event
-    fires and returns instantly. Same UX win as the asyncio refactor
-    in v2_recorder_task (commit 06ee6d1)."""
+CAPTURE = """
+import sys, json
+for step in [{"kind": "ready"}, {"kind": "click", "element": {"control_type": "Button", "name": "OK"}}]:
+    print(json.dumps(step), flush=True)
+"""
 
-    @pytest.fixture
-    def _fake_pywinauto(self, monkeypatch: pytest.MonkeyPatch):
-        """Inject a stub `pywinauto` module so the deferred import
-        inside `_desktop_loop` resolves on non-Windows test hosts.
-        The loop never CALLS into pywinauto until the D.1-full hook
-        wiring lands, so a bare module is enough."""
-        fake = types.ModuleType("pywinauto")
-        monkeypatch.setitem(sys.modules, "pywinauto", fake)
 
-    def test_stop_event_unblocks_loop_immediately(self, _fake_pywinauto, monkeypatch) -> None:
-        from src.recording import desktop_recorder_task as drt
+@pytest.fixture
+def loop(monkeypatch: pytest.MonkeyPatch):
+    """`_desktop_loop` with a small program in place of the Windows capture."""
+    seen: dict = {"steps": [], "phases": [], "status": []}
+    monkeypatch.setattr(drt, "_mark_status", lambda _id, status, *_a: seen["status"].append(status))
+    monkeypatch.setattr(drt, "enqueue_command", lambda _id, cmd: seen["steps"].append(cmd.keyword))
+    monkeypatch.setattr(drt, "enqueue_lifecycle", lambda _id, ev: seen["phases"].append(ev.phase))
 
-        # Spy on _mark_status so the loop's COMPLETED side effect
-        # doesn't try to touch a real DB session.
-        monkeypatch.setattr(drt, "_mark_status", lambda *_a, **_kw: None)
-
-        ev = threading.Event()
-        # Run the loop in a thread; signal stop after a short delay
-        # and measure total elapsed time. Legacy 2Hz polling would
-        # mean ~500ms baseline lag; event-driven wait should be
-        # near-zero (just thread scheduling overhead).
-        FIRE_DELAY_S = 0.05
-        loop_thread = threading.Thread(
-            target=drt._desktop_loop,
-            args=(99999, ev),
-            daemon=True,
+    def start(code: str):
+        real = subprocess.Popen
+        monkeypatch.setattr(
+            drt.subprocess, "Popen", lambda _argv, **kw: real([sys.executable, "-c", code], **kw)
         )
-        loop_thread.start()
+        return seen
 
-        time.sleep(FIRE_DELAY_S)
-        t0 = time.perf_counter()
-        ev.set()
-        loop_thread.join(timeout=2.0)
-        elapsed = time.perf_counter() - t0
+    return start
 
-        assert not loop_thread.is_alive(), "loop thread did not exit on stop"
-        # Generous 200ms ceiling — covers thread scheduling on slow
-        # CI; the legacy 2Hz polling would routinely exceed this.
-        assert elapsed < 0.2, (
-            f"desktop loop took {elapsed:.3f}s to exit after stop_event.set() "
-            "— should be near-instant under the event-driven wait"
-        )
 
-    def test_stop_event_already_set_exits_immediately(self, _fake_pywinauto, monkeypatch) -> None:
-        """If `stop_event` is set BEFORE the loop runs, `Event.wait()`
-        returns immediately — the loop must exit without a poll
-        round-trip."""
-        from src.recording import desktop_recorder_task as drt
+class TestLoop:
+    def test_steps_arrive_and_stop_ends_the_capture_at_once(self, loop) -> None:
+        seen = loop(CAPTURE + "sys.stdin.read()")
+        stop = threading.Event()
+        thread = threading.Thread(target=drt._desktop_loop, args=(1, stop), daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 20
+        while not seen["steps"] and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert seen["phases"] == ["browser_starting", "browser_ready"]
+        assert seen["steps"] == ["Pointer Click"]
+        began = time.monotonic()
+        stop.set()
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+        assert time.monotonic() - began < 2
+        assert seen["status"] == ["completed"]
 
-        monkeypatch.setattr(drt, "_mark_status", lambda *_a, **_kw: None)
-
-        ev = threading.Event()
-        ev.set()  # already set
-        t0 = time.perf_counter()
-        drt._desktop_loop(99998, ev)  # synchronous; runs to completion
-        elapsed = time.perf_counter() - t0
-        assert elapsed < 0.1, (
-            f"loop with already-set event took {elapsed:.3f}s — must "
-            "return immediately, not after a poll tick"
-        )
+    def test_a_capture_that_fails_is_reported_with_its_reason(self, loop) -> None:
+        loop("import sys; sys.exit('There is no desktop')")
+        with pytest.raises(RuntimeError, match="There is no desktop"):
+            drt._desktop_loop(1, threading.Event())

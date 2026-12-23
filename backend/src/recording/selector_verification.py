@@ -22,8 +22,13 @@ chains (or strategy-specific equivalents) so the emitted .robot line
 is unambiguous.
 
 Drop / disambiguation rules (replaces AR-7):
-  - 0 total → drop (selector points at nothing)
-  - actionable == 1 → verified, no penalty (gold)
+  - 0 total → drop (selector points at nothing), unless EVERY candidate
+    resolves to nothing: then the click removed its own element (cookie
+    banner, dialog), and all of them stay, unverified
+  - visible == 1 but total > 1 → `>> visible=true` is appended, penalty
+    -5: Playwright's strict mode counts hidden matches too, so the plain
+    selector fails at replay (a menu that exists for desktop and mobile)
+  - actionable == 1 → verified, no further penalty (gold)
   - visible == 1 (but actionable == 0, e.g. disabled button) →
     verified, slight quality penalty (-5)
   - visible > 1 → multi-match, disambiguate via strategy-specific
@@ -79,6 +84,9 @@ def _with_nth_match(candidate: SelectorCandidate) -> SelectorCandidate:
     """Return a new candidate that picks the first match where the
     strategy allows.
 
+    CSS uses the chain as well: `button:nth-match(1)` is no valid Playwright
+    selector (`:nth-match()` takes a selector list and an index).
+
     The original Story-S.3 implementation only handled CSS / XPath /
     pw_locator. text / aria / testid passed through unchanged with
     `verified_unique=False`, because the comment claimed "Playwright's
@@ -97,14 +105,12 @@ def _with_nth_match(candidate: SelectorCandidate) -> SelectorCandidate:
     so verified-but-needs-disambiguation candidates rank below truly-
     unique ones in the picker.
     """
-    if candidate.strategy == "css":
-        value = f"{candidate.value}:nth-match(1)"
-    elif candidate.strategy == "xpath":
+    if candidate.strategy == "xpath":
         # XPath has [1] positional predicate.
         value = f"({candidate.value})[1]"
     elif candidate.strategy == "pw_locator":
         value = f"{candidate.value}.first"
-    elif candidate.strategy in ("text", "aria", "testid"):
+    elif candidate.strategy in ("css", "text", "aria", "testid"):
         # Playwright/Browser-library chained locator. `nth=0` selects
         # the first of N matches. Same semantics as `.first()` on a
         # JS Locator.
@@ -151,6 +157,7 @@ async def verify_candidates(
     # Candidates the factory couldn't decide on — preserved at the
     # tail of the output, unverified.
     unverifiable: list[SelectorCandidate] = []
+    gone: list[SelectorCandidate] = []
     for cand in candidates:
         try:
             raw = await locator_factory(cand)
@@ -163,9 +170,16 @@ async def verify_candidates(
         info = _coerce_match_info(raw)
         if info.total == 0:
             # Selector ran but resolved to nothing on the live DOM —
-            # truly stale, drop.
+            # stale, dropped if any other candidate still resolves.
+            gone.append(cand)
             continue
         resolved.append((cand, info))
+
+    if not resolved and not unverifiable:
+        # The user clicked this element and nothing finds it any more: the click
+        # removed it (accepting a cookie banner). Dropping every candidate lost
+        # the step, and the banner then covered the page at replay.
+        unverifiable = gone
 
     # Build the ranked output with score adjustments + verified flag.
     # `actionable_rank` is 0..3 with 0 best, surfaced via a synthetic
@@ -176,7 +190,13 @@ async def verify_candidates(
         SelectorCandidate,
         int,
     ]:
-        if info.actionable == 1:
+        if info.visible == 1 and info.total > 1:
+            cand = SelectorCandidate(
+                strategy=cand.strategy,
+                value=f"{cand.value} >> visible=true",
+                quality_score=max(0, cand.quality_score - 5),
+            )
+        if info.actionable == 1 and info.visible == 1:
             # Gold standard — exactly one visible + clickable match.
             return (
                 SelectorCandidate(

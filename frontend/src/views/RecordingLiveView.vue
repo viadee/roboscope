@@ -25,16 +25,19 @@ import {
 } from '@/api/recording-v2.api'
 import { extractErrorDetail } from '@/utils/errors'
 import { effectiveSelector } from '@/utils/effectiveSelector'
-import type { RecordedCommand, RecordedFlow, RecordingTransport } from '@/types/recorder.types'
+import { stashedLaunch } from '@/utils/recorderLaunch'
+import type { RecordedCommand, RecordedFlow } from '@/types/recorder.types'
 import { RECORDER_SCHEMA_VERSION } from '@/types/recorder.types'
 import SelectorPicker from '@/components/recorder/SelectorPicker.vue'
 import { applyPhase, phaseAfterCommand, type RecorderPhase } from '@/utils/recorderPhase'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
 const sessionId = Number(route.params.sessionId)
+const launch = stashedLaunch(sessionId)
+const isDesktop = launch.transport === 'desktop_windows'
 const commands = ref<RecordedCommand[]>([])
 
 /**
@@ -158,7 +161,7 @@ async function ensureBrowserStarted() {
     // and `v2_start_browser` returns 400 for any non-http(s) value
     // that somehow slipped through.
     const stashedUrl = sessionStorage.getItem(`recorder.url.${sessionId}`) ?? undefined
-    await startV2Browser(sessionId, stashedUrl)
+    await startV2Browser(sessionId, { ...launch, targetUrl: stashedUrl })
   } catch (e: unknown) {
     errorMsg.value = extractErrorDetail(e, t('recorder.live.startFailed'))
   }
@@ -222,13 +225,16 @@ async function restartRecording() {
 async function stopAndSave() {
   saving.value = true
   try {
+    // The click on this button ends the last desktop step (typed text, a single click that
+    // could have become a double one): let it arrive before the stream is closed.
+    if (isDesktop && !isTerminal.value) await new Promise((r) => setTimeout(r, 800))
     // Stop the session so Chromium tears down + the stream emits `end`.
     await abortV2Session(sessionId).catch(() => {
       /* already terminal → ignore */
     })
     const flow: RecordedFlow = {
       schema_version: RECORDER_SCHEMA_VERSION,
-      transport: 'web_playwright' as RecordingTransport,
+      transport: launch.transport,
       session_id: String(sessionId),
       name: null,
       commands: commands.value,
@@ -351,7 +357,7 @@ const uptimeLabel = computed<string | null>(() => {
           :class="['recording-live__status', `is-${phase}`]"
           data-testid="recorder-phase-pill"
         >
-          {{ t(`recorder.live.lifecycle.${phase}`) }}
+          {{ t(isDesktop && te(`recorder.live.desktop.${phase}`) ? `recorder.live.desktop.${phase}` : `recorder.live.lifecycle.${phase}`) }}
         </span>
         <span
           v-if="uptimeLabel !== null"
@@ -362,7 +368,7 @@ const uptimeLabel = computed<string | null>(() => {
           ⏱ {{ uptimeLabel }}
         </span>
         <button
-          v-if="!isTerminal"
+          v-if="!isTerminal && !isDesktop"
           type="button"
           class="recording-live__restart-browser"
           :disabled="!canRestartBrowser"

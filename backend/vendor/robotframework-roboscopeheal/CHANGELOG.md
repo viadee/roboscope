@@ -2,7 +2,15 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.3] - 2026-12-22
+
+### Added
+- A selector that matches several elements of which exactly one is visible is healed to `<selector> >> visible=true` (source `visible`): Playwright's strict mode counts hidden matches too, e.g. a menu that exists for desktop and for mobile.
+- The audit names file and line of the healed step (`source_file`, `line_number`).
+
+### Fixed
+- Recorded XPath steps found no alternatives: the `.robot` file says `xpath=//…`, the sidecar `//…`. The same for a selector with a trailing `>> visible=true` or `>> nth=0`.
+- `text="…"` was transposed with its quotes (`role=button[name=""…""]`).
 
 ## [0.2.2] — 2026-05-19
 

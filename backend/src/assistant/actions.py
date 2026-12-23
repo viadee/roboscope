@@ -18,7 +18,7 @@ import re
 import anyio.from_thread
 import httpx
 
-from src.assistant import operations
+from src.assistant import desktop, operations
 from src.assistant.tools import TOOLS, Tool, ToolContext
 from src.audit.service import log_audit
 from src.auth.constants import Role
@@ -677,9 +677,11 @@ def _request(
         app=_app(), raise_app_exceptions=False, client=(f"assistant-user-{ctx.user.id}", 0)
     )
     sent = operations.origin.get()  # the approved action this request is, if any
+    here = desktop.here.get()  # approved from a browser on this computer
 
     async def send() -> httpx.Response:
         operations.origin.set(sent)  # seen by the endpoint and the tasks it dispatches
+        desktop.here.set(here)
         async with httpx.AsyncClient(transport=transport, base_url="http://assistant") as c:
             return await c.request(
                 method,
@@ -692,13 +694,27 @@ def _request(
     return anyio.from_thread.run(send)
 
 
+def _filled_in(name: str, values: dict) -> tuple[str, dict]:
+    """'GET /runs/7/failures' is what models write for 'GET /runs/{run_id}/failures'
+    with run_id 7: taken as that, for whole numbers only. Every other name is
+    returned as it came."""
+    if name in catalog():
+        return name, values
+    for known in catalog():
+        pattern = re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[0-9]+)", re.escape(known))
+        if found := re.fullmatch(pattern, name):
+            return known, {**values, **{k: int(v) for k, v in found.groupdict().items()}}
+    return name, values
+
+
 def call_action(args: dict, ctx: ToolContext) -> str:
     name = str(args.get("name", "")).strip()
-    _action(name)  # an unknown name is refused before anything else
-    gate(ctx, name, audit=True)
     values = args.get("params") or {}
     if not isinstance(values, dict):
         raise ValueError("params must be an object of parameter names and values")
+    name, values = _filled_in(name, values)
+    _action(name)  # an unknown name is refused before anything else
+    gate(ctx, name, audit=True)
     if CLASSIFICATION[name] not in CALLABLE:
         from src.assistant.approval import propose
 

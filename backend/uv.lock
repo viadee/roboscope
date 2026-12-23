@@ -1,11 +1,12 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform != 'win32'",
-    "python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'win32'",
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
 
@@ -1251,7 +1252,7 @@ name = "importlib-metadata"
 version = "9.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "zipp", marker = "python_full_version < '3.14'" },
+    { name = "zipp" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6f/7e/1e7e8dc30634b93ebb3d58a3dea569ad146e656218d3960ab04f62047b29/importlib_metadata-9.0.1.tar.gz", hash = "sha256:ab830580bc0ef3db61ce8fae716389e5462b67e033018bab6d8f80ef17172f99", size = 59124, upload-time = "2026-08-28T15:30:34.646Z" }
 wheels = [
@@ -2160,6 +2161,15 @@ wheels = [
 ]
 
 [[package]]
+name = "platynui-native"
+version = "0.14.0.dev93"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/38/92/788e5a9c51d87fbf97b907753c3e8b27b94533f186490dd60ef71793f4c4/platynui_native-0.14.0.dev93-cp312-abi3-win_amd64.whl", hash = "sha256:94d594a640729e049a90994f3b05ef9621942f5d3291e3ef28fe4b87db48a092", size = 3184833, upload-time = "2026-12-15T01:32:11.378Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/1a/601bcc751844005165789954650969eaa664229a9b98bf178568699e0b41/platynui_native-0.14.0.dev93-cp312-abi3-win_arm64.whl", hash = "sha256:f0207b719ef45e83f5a1f0f60baf572d0f5d328d3810c90f5cbe866eb762ebf5", size = 2987793, upload-time = "2026-12-15T01:32:12.857Z" },
+]
+
+[[package]]
 name = "playwright"
 version = "1.63.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2804,6 +2814,7 @@ dependencies = [
     { name = "gitpython" },
     { name = "greenlet" },
     { name = "httpx" },
+    { name = "platynui-native", marker = "python_full_version >= '3.12' and sys_platform == 'win32'" },
     { name = "playwright" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -2870,6 +2881,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28.0" },
     { name = "mutmut", marker = "extra == 'dev'", specifier = ">=2.5,<3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13.0" },
+    { name = "platynui-native", marker = "python_full_version >= '3.12' and sys_platform == 'win32'", specifier = "==0.14.0.dev93" },
     { name = "playwright", specifier = ">=1.49.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.0.0" },
     { name = "psycopg2-binary", marker = "extra == 'postgres'", specifier = ">=2.9.9" },
@@ -2966,7 +2978,7 @@ requires-dist = [
 
 [[package]]
 name = "robotframework-roboscopeheal"
-version = "0.2.2"
+version = "0.2.3"
 source = { editable = "vendor/robotframework-roboscopeheal" }
 dependencies = [
     { name = "defusedxml" },
@@ -3163,8 +3175,8 @@ name = "secretstorage"
 version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cryptography", marker = "python_full_version >= '3.15' or sys_platform != 'win32'" },
-    { name = "jeepney", marker = "python_full_version >= '3.15' or sys_platform != 'win32'" },
+    { name = "cryptography" },
+    { name = "jeepney" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1c/03/e834bcd866f2f8a49a85eaff47340affa3bfa391ee9912a952a1faa68c7b/secretstorage-3.5.0.tar.gz", hash = "sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be", size = 19884, upload-time = "2025-11-23T19:02:53.191Z" }
 wheels = [

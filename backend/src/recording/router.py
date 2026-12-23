@@ -4,10 +4,11 @@ import json
 import json as _json
 import logging
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.audit.event_types import AuditEventType
@@ -372,8 +373,47 @@ def _web_playwright_viable() -> bool:
     return True
 
 
+def _on_this_computer(request: Request) -> bool:
+    """The browser runs on the server's own computer. A proxy in front hides who asks."""
+    host = request.client.host if request.client else ""
+    return host in ("127.0.0.1", "::1") and "x-forwarded-for" not in request.headers
+
+
+def _desktop_refusal(request: Request) -> tuple[int, str] | None:
+    """Why this server cannot record a Windows application for this user, or None.
+    Someone at another computer may not: the recording would see the mouse and the
+    keyboard of whoever sits at the server, and start programs there."""
+    import importlib.util
+    import sys
+
+    if not sys.platform.startswith("win"):
+        return 501, "Desktop (Windows) recording requires a Windows host."
+    if not _on_this_computer(request):
+        return 403, (
+            "A Windows application can only be recorded in a browser on the computer that "
+            "runs RoboScope."
+        )
+    if importlib.util.find_spec("platynui_native") is None:
+        return 501, "Desktop (Windows) recording needs the package platynui-native."
+    return None
+
+
+def _program(command: str) -> list[str]:
+    """The program and its arguments: a path with spaces needs no quotes when it is alone."""
+    import shlex
+    import shutil
+
+    alone = command.strip().strip('"')
+    parts = [alone] if Path(alone).is_file() else shlex.split(command, posix=False)
+    parts = [p.strip('"') for p in parts]
+    if not parts or not shutil.which(parts[0]):
+        raise HTTPException(status_code=400, detail=f"There is no program '{alone}'.")
+    return parts
+
+
 @router.get("/recordings/sessions/capabilities", response_model=V2CapabilitiesResponse)
 def v2_recorder_capabilities(
+    request: Request,
     _current_user: User = Depends(get_current_user),
 ) -> V2CapabilitiesResponse:
     """Tell the frontend which v2 recorder transports the *backend host*
@@ -381,11 +421,9 @@ def v2_recorder_capabilities(
     remote deployments don't silently offer "Web (Playwright)" when the
     backend has no display to render Chromium into.
     """
-    import sys as _sys
-
     return V2CapabilitiesResponse(
         web_playwright_viable=_web_playwright_viable(),
-        desktop_windows_viable=_sys.platform.startswith("win"),
+        desktop_windows_viable=_desktop_refusal(request) is None,
         desktop_macos_viable=False,  # DM.1 NO-GO lock.
     )
 
@@ -634,6 +672,8 @@ class V2StartBrowserRequest(BaseModel):
     # web recorder (backward-compatible with all existing callers). The
     # desktop transport spawns a different background task; see D.1.
     transport: RecordingTransport | None = None
+    # desktop_windows: the program to start and record alone, with its arguments.
+    program: str | None = Field(None, max_length=1000)
 
 
 class V2StartBrowserResponse(BaseModel):
@@ -648,6 +688,7 @@ class V2StartBrowserResponse(BaseModel):
 )
 def v2_start_browser(
     session_id: int,
+    request: Request,
     data: V2StartBrowserRequest | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -708,18 +749,14 @@ def v2_start_browser(
     # session. Non-Windows hosts asking for desktop_windows get a 501 so
     # the UI can surface a "this host cannot record desktop flows"
     # message instead of silently FAILing the session row.
-    import sys as _sys
-
     if transport == "desktop_windows":
-        if not _sys.platform.startswith("win"):
-            raise HTTPException(
-                status_code=status.HTTP_501_NOT_IMPLEMENTED,
-                detail="Desktop (Windows) recording requires a Windows host.",
-            )
+        if refused := _desktop_refusal(request):
+            raise HTTPException(status_code=refused[0], detail=refused[1])
+        program = _program(data.program) if data and (data.program or "").strip() else None
         try:
             from src.recording.desktop_recorder_task import run_desktop_recorder_session
 
-            result = dispatch_task(run_desktop_recorder_session, session_id)
+            result = dispatch_task(run_desktop_recorder_session, session_id, program)
             task_id = result.id
         except TaskDispatchError as exc:
             logger.error("desktop recorder dispatch failed for session %d: %s", session_id, exc)
@@ -798,6 +835,11 @@ def v2_restart_browser(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
             detail="Recorder is disabled in this deployment",
         )
+
+    from src.recording.desktop_recorder_task import is_desktop_session_active
+
+    if is_desktop_session_active(session_id):
+        raise HTTPException(status_code=409, detail="A desktop recording has no browser.")
 
     from src.recording.v2_command_queue import LifecycleEvent, enqueue_lifecycle
     from src.recording.v2_recorder_task import (

@@ -59,9 +59,11 @@ from src.environments.models import Environment, EnvironmentKeywordCache
 from src.environments.service import resolve_env_vars
 from src.environments.venv_utils import check_rfbrowser_initialized, get_python_path
 from src.execution.masking import secret_values
+from src.explorer.library_mapping import PINNED_VERSIONS
 from src.governance.dependencies import _role_at_least
 from src.governance.flags import resolve_flag
 from src.insecure_tls import CHILD_ENV
+from src.repos import target_map
 from src.repos.models import Repository
 from src.settings.service import get_setting_value
 
@@ -76,6 +78,8 @@ ROOT = ".assistant-sessions"  # a leading dot: no repository can be named so
 NAME = "chat"  # the harness's name of the session, inside its own state directory
 REPO_ROLE = Role.RUNNER  # on the repository: a session runs keywords like a run does
 BROWSER = "src.assistant.browser"  # the engine of a session in the user's browser (#116)
+DESKTOP = "src.assistant.desktop"  # and of one on the computer's desktop (ADR-0011)
+ENGINES = {"browser": BROWSER, "desktop": DESKTOP}
 
 # As the harness's skill says: Playwright's default headless shell can hang every Click
 # (and the observation's screenshot) on "stable" (seen on macOS); the full Chromium does not.
@@ -117,7 +121,8 @@ def server_env() -> dict[str, str]:
 # Which harness packages the environment's own Python has (not the server's).
 _PROBE = (
     "import importlib.util as u, json; "
-    "print(json.dumps({m: u.find_spec(m) is not None for m in ('roboscope', 'robotmcp', 'Browser')}))"
+    "print(json.dumps({m: u.find_spec(m) is not None "
+    "for m in ('roboscope', 'robotmcp', 'Browser', 'PlatynUI')}))"
 )
 
 _starting = threading.Lock()  # the limits' check and the new row: one step
@@ -225,6 +230,11 @@ def _row(db: Session, conversation_id: int) -> AssistantSession | None:
     )
 
 
+def on_desktop(ctx: ToolContext) -> bool:
+    row = _row(ctx.db, ctx.conversation.id)
+    return row is not None and row.engine == DESKTOP
+
+
 def state(db: Session, conversation_id: int) -> dict | None:
     row = _row(db, conversation_id)
     if row is None:
@@ -235,7 +245,7 @@ def state(db: Session, conversation_id: int) -> dict | None:
         "environment_id": row.environment_id,
         "target": row.target,
         "used_at": row.used_at,
-        **(_engine(BROWSER).describe(row.handle) if row.engine == BROWSER else {}),
+        **(_engine(row.engine).describe(row.handle) if row.engine in ENGINES.values() else {}),
     }
 
 
@@ -244,9 +254,11 @@ def start(
 ) -> dict:
     """Start the conversation's session against `target` of the repository's map;
     its `state`. ValueError with the reason when it may not start. In the user's
-    browser (`runs_in` browser) it waits for a tab the extension attaches."""
+    browser (`runs_in` browser) it waits for a tab the extension attaches; on the
+    desktop (`runs_in` desktop) it starts the target's program."""
     root = Path(repo.local_path)
     _target(root, target)
+    listed = _desktop(db, root, target) if runs_in == "desktop" else []
     env_row = environment_of(db, repo)
     python = get_python_path(env_row.venv_path)
     if runs_in != "browser" and not Path(python).is_file():
@@ -258,6 +270,10 @@ def start(
     with _starting:
         if _row(db, conversation_id) is not None:
             raise ValueError("This conversation has a session already. Stop it first.")
+        if runs_in == "desktop" and db.scalar(
+            select(AssistantSession.id).where(AssistantSession.engine == DESKTOP)
+        ):
+            raise ValueError("Another session drives the desktop now: there is one mouse.")
         limit = _int_setting(db, MAX_KEY, 3)
         if db.scalar(select(func.count(AssistantSession.id))) >= limit:
             raise ValueError(
@@ -265,7 +281,7 @@ def start(
                 "Try again when one has ended."
             )
         env = _child_env(db, env_row.id)
-        engine = _engine(BROWSER if runs_in == "browser" else None)
+        engine = _engine(ENGINES.get(runs_in))
         where = _state(conversation_id)
         shutil.rmtree(where, ignore_errors=True)  # nothing of an earlier session is taken over
         try:
@@ -287,6 +303,12 @@ def start(
         if runs_in == "browser":
             addresses = targets.load(root)[target].get("addresses", [])
             engine.bind(handle, conversation_id, target, addresses)
+        if runs_in == "desktop":
+            try:
+                engine.bind(handle, conversation_id, target, listed)
+            except BaseException:
+                _end(engine.__name__, handle, conversation_id)
+                raise
         try:
             db.add(
                 AssistantSession(
@@ -305,6 +327,16 @@ def start(
             _end(engine.__name__, handle, conversation_id)  # no engine without its row
             raise
     return state(db, conversation_id)
+
+
+def _desktop(db: Session, root: Path, target: str) -> list[str]:
+    """The programs a desktop session of `target` drives; ValueError when none may start."""
+    engine = _engine(DESKTOP)
+    if why := engine.refusal(db):
+        raise ValueError(why)
+    if not engine.here.get():
+        raise ValueError(engine.NOT_HERE)
+    return engine.programs(root, target)
 
 
 def stop(db: Session, conversation_id: int) -> bool:
@@ -374,6 +406,11 @@ def step(ctx: ToolContext, keyword: str, args: list[str]) -> str:
     row, engine, handle, _, values = _live(ctx)
     if row.engine == BROWSER:
         engine.supported(keyword)  # the extension runs a subset only (ADR-0009)
+    elif row.engine == DESKTOP:
+        merged = {**handle, **row.handle}
+        if targets._normal(keyword).rsplit(".", 1)[-1] == engine.START:
+            return _masked(ctx, row, values, lambda: engine.starts(merged, keyword, args))
+        keyword, args = engine.prepare(keyword, args)
     else:
         _headless(keyword, args)
     return _masked(ctx, row, values, lambda: session.step(engine, handle, keyword, args)[1])
@@ -393,10 +430,13 @@ def observe(ctx: ToolContext, region: str | None = None, target: str | None = No
             ctx, row, values, lambda: digest(databases.observe(engine, handle, target)[1])
         )
 
+    shot = screenshot(ctx.conversation.id, ctx.call_id)
+    shot.parent.mkdir(parents=True, exist_ok=True)
+    if row.engine == DESKTOP:
+        return _masked(ctx, row, values, lambda: engine.observe(row.handle, shot))
+
     def page() -> str:
         text = digest(observer.page(engine, handle, region)[1])
-        shot = screenshot(ctx.conversation.id, ctx.call_id)
-        shot.parent.mkdir(parents=True, exist_ok=True)
         # Forward slashes: Robot Framework reads a backslash as an escape.
         r = session.execute(
             engine, handle, "Take Screenshot", [f"filename={shot.with_suffix('').as_posix()}"]
@@ -593,18 +633,35 @@ def readiness(db: Session, repo: Repository) -> str:
     else:
         if data is None:
             ready = False
+            named = ", ".join(f"{url} ({rel})" for url, rel in target_map.opened(root).items())
             lines.append(
-                "Target map: none (targets.toml). Ask the user which targets and addresses "
-                "a session may use; the map is set with the action 'PUT /repos/{repo_id}/targets' "
-                "or in the repository's target map form."
+                "Target map: none (targets.toml), and a session needs one. Set it with the action "
+                "'PUT /repos/{repo_id}/targets' (or in the repository's target map form): the "
+                "addresses the test in question opens, and those the repository's other tests "
+                "open, since the map then guards every run. Ask the user only for addresses the "
+                "tests do not name."
+                + (f" The tests open: {named}." if named else " The tests name no web address.")
             )
         else:
             listed = "; ".join(
-                f"{n} ({', '.join(t.get('addresses', []))})" for n, t in data.items()
+                f"{n} ({', '.join([*t.get('addresses', []), *t.get('programs', [])])})"
+                for n, t in data.items()
             )
             lines.append(f"Target map: {listed or 'no targets'}")
     from src.recording.router import _web_playwright_viable
 
+    # Web unless every target of the map is a program.
+    web = not data or any(not t.get("programs") for t in data.values())
+    desktop = any(t.get("programs") for t in (data or {}).values())
+    why = _engine(DESKTOP).refusal(db)
+    lines.append(
+        "Windows programs: "
+        + (
+            why
+            or "a session can drive one on this computer's desktop (propose_session_start with "
+            "runs_in 'desktop'), for a target that lists it in 'programs'"
+        )
+    )
     lines.append(
         "The user's browser: a session can also run in a tab of the user's own browser through "
         "the RoboScope extension (propose_session_start with runs_in 'browser'), for a target "
@@ -644,7 +701,18 @@ def readiness(db: Session, repo: Repository) -> str:
             "Harness (robotframework-roboscope with rf-mcp): missing; "
             f"{install} package_name 'robotframework-roboscope' (the one RoboScope ships)"
         )
-    if not found["Browser"]:
+    if desktop and not found.get("PlatynUI"):
+        ready = False
+        lines.append(
+            "PlatynUI (Windows programs): missing; "
+            f"{install} package_name 'robotframework-platynui', version "
+            f"'{PINNED_VERSIONS['robotframework-platynui']}'"
+        )
+    elif desktop:
+        lines.append("PlatynUI (Windows programs): installed")
+    if not web:
+        pass  # no target needs a browser
+    elif not found["Browser"]:
         ready = False
         lines.append(
             "Browser library (web targets): missing; "
@@ -678,8 +746,12 @@ def _propose_start(args: dict, ctx: ToolContext) -> str:
     if _row(ctx.db, ctx.conversation.id) is not None:
         raise ValueError("This conversation has a session already: step in it, or stop it first.")
     values = {"conversation_id": ctx.conversation.id, "repo_id": repo.id, "target": target}
-    if args.get("runs_in") == "browser":  # the approval card names where it runs
-        values["runs_in"] = "browser"
+    if args.get("runs_in") in ENGINES:  # the approval card names where it runs
+        values["runs_in"] = args["runs_in"]
+    if values.get("runs_in") == "desktop":
+        if why := _engine(DESKTOP).refusal(ctx.db):
+            raise ValueError(why)
+        _engine(DESKTOP).programs(Path(repo.local_path), target)
     return propose(ctx, START, values)
 
 
@@ -732,12 +804,13 @@ for _tool in (
         "approves or declines it. Then step and observe in it without approval. With runs_in "
         "'browser' it runs in a tab of the user's own browser instead (for a target the server "
         "cannot reach, or when the user asks): it waits until the user attaches a tab in the "
-        "RoboScope extension, and runs only a subset of Browser keywords.",
+        "RoboScope extension, and runs only a subset of Browser keywords. With runs_in 'desktop' "
+        "it drives a Windows program of the target on this computer's own desktop.",
         _params(
             ["repo_id", "target"],
             repo_id={"type": "integer"},
             target={**_STR, "description": "A target's name in targets.toml"},
-            runs_in={"type": "string", "enum": ["server", "browser"]},
+            runs_in={"type": "string", "enum": ["server", "browser", "desktop"]},
         ),
         _propose_start,
         offered,
@@ -759,7 +832,8 @@ for _tool in (
     Tool(
         "observe_session",
         "Digest of the open web page in this conversation's session, with verified locators; "
-        "or, given target, of that connected database target. The user also sees a screenshot.",
+        "of the windows of a desktop session's program; or, given target, of that connected "
+        "database target. The user also sees a screenshot.",
         _params(
             [],
             region={**_STR, "description": "Locator of a region: only the elements inside it"},

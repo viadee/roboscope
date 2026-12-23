@@ -158,6 +158,7 @@ def propose(ctx: ToolContext, name: str, values: dict) -> str:
     """Store a changing action as pending; the turn ends after this step."""
     _attended(ctx, name)
     check(name, values)
+    autonomous.hold(ctx, name, values)
     auto, why = autonomous.decide(ctx, name, values)
     if auto:
         return _automatic(ctx, [_pending(ctx, name, values, state="approved", automatic=True)])
@@ -224,6 +225,7 @@ def propose_plan(args: dict, ctx: ToolContext) -> str:
         try:
             actions.gate(ctx, name, audit=True)
             check(name, values, i)
+            autonomous.hold(ctx, name, values)
         except ValueError as e:
             raise ValueError(f"step {i}: {e}") from e
         checked.append((name, values))
@@ -379,6 +381,44 @@ def approve_plan(
             "approved on its own.",
         )
     return _advance(db, request, user, conv, plan_id, ids)
+
+
+def approve_all(
+    db: Session, request: Request, user: User, conv: Conversation, seen: dict[str, str]
+) -> tuple[list[PendingAction], bool]:
+    """Approve everything the user sees waiting, with one click (ADR-0011), in the order it
+    was proposed. The irreversible ones too: the click names them. Left waiting is only an
+    irreversible step whose target is not known, and shown, yet."""
+    waiting = db.scalars(
+        select(PendingAction)
+        .where(PendingAction.conversation_id == conv.id, PendingAction.state == "pending")
+        .order_by(PendingAction.id)
+    ).all()
+    chosen = [
+        p
+        for p in waiting
+        if p.classification != actions.IRREVERSIBLE
+        or not references(p.values, p.step) - set(resolved(db, p))
+    ]
+    if not chosen:
+        raise HTTPException(status_code=409, detail="Nothing waits for an approval.")
+    _unchanged(chosen, seen)
+    shown, ran = [], False
+    plans: dict[int, set[int]] = {}
+    for p in chosen:
+        if p.plan_id:
+            plans.setdefault(p.plan_id, set()).add(p.id)
+    for p in chosen:
+        if p.plan_id is None:
+            if _claim(db, [PendingAction.id == p.id, PendingAction.state == "pending"], "approved"):
+                db.refresh(p)
+                _record(db, request, user, conv, [_execute(db, user, conv, p, [])])
+                shown, ran = [*shown, p], True
+        elif ids := plans.pop(p.plan_id, None):
+            _claim(db, [PendingAction.id.in_(ids), PendingAction.state == "pending"], "accepted")
+            steps, went = _advance(db, request, user, conv, p.plan_id, ids)
+            shown, ran = [*shown, *steps], ran or went
+    return shown, ran
 
 
 def decline(

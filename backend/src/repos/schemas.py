@@ -284,6 +284,11 @@ class Target(BaseModel):
     addresses: list[str] = Field(
         [], description="The only addresses a session may touch: host, host:port, URL, file:PATH"
     )
+    programs: list[Annotated[str, StringConstraints(max_length=1000)]] = Field(
+        [],
+        description="The only Windows programs a desktop session may drive: a file name or path, "
+        "e.g. C:\\Program Files\\App\\app.exe",
+    )
     secrets: list[SecretName] = Field(
         [], description="NAMES of environment variables holding its secrets, never values"
     )
@@ -292,7 +297,10 @@ class Target(BaseModel):
 
 class TargetMapUpdate(BaseModel):
     targets: dict[TargetName, Target] = Field(
-        description="The whole map by target name (letters, digits, _ and -)"
+        description=(
+            "The whole map by target name (letters, digits, _ and -), each an object, e.g. "
+            '{"shop": {"technology": "web", "addresses": ["https://shop.example"]}}'
+        )
     )
 
 

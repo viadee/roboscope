@@ -6,13 +6,17 @@ actual Playwright dispatch so these tests run without Chromium.
 
 from __future__ import annotations
 
+import sys
+
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from src.auth.models import User
 from src.auth.service import hash_password
 from src.recording.models import RecordingSession, RecordingStatus
+from src.recording.router import _program
 from src.repos.models import Repository
 from tests.conftest import auth_header
 
@@ -342,17 +346,46 @@ class TestTransportDispatch:
         import src.recording.router as rr
 
         monkeypatch.setattr(rr, "dispatch_task", _fake_dispatch)
+        monkeypatch.setattr(rr, "_desktop_refusal", lambda _r: None)
 
+        session = _mk_session(db_session, admin_user)
+        resp = client.post(
+            ENDPOINT.format(session.id),
+            json={"transport": "desktop_windows", "program": f'"{sys.executable}" --demo'},
+            headers=auth_header(admin_user),
+        )
+        assert resp.status_code == 202
+        assert resp.json()["task_id"] == "fake-desktop-task"
+        assert called["fn"] == "run_desktop_recorder_session"
+        assert called["args"] == (session.id, [sys.executable, "--demo"])
+
+    def test_desktop_from_another_computer_is_refused(
+        self, client: TestClient, db_session: Session, admin_user: User, monkeypatch
+    ) -> None:
+        monkeypatch.delenv("ROBOSCOPE_RECORDER_DISABLED", raising=False)
+        monkeypatch.setattr("sys.platform", "win32")
+        monkeypatch.setattr("src.recording.router._on_this_computer", lambda _r: False)
+        monkeypatch.setattr(
+            "src.recording.router.dispatch_task", lambda *_a: pytest.fail("started")
+        )
         session = _mk_session(db_session, admin_user)
         resp = client.post(
             ENDPOINT.format(session.id),
             json={"transport": "desktop_windows"},
             headers=auth_header(admin_user),
         )
-        assert resp.status_code == 202
-        assert resp.json()["task_id"] == "fake-desktop-task"
-        assert called["fn"] == "run_desktop_recorder_session"
-        assert called["args"] == (session.id,)
+        assert resp.status_code == 403
+
+    def test_the_program_to_start(self, tmp_path) -> None:
+        spaced = tmp_path / "My App" / "app.exe"
+        spaced.parent.mkdir()
+        spaced.write_bytes(b"")
+        spaced.chmod(0o755)
+        assert _program(str(spaced)) == [str(spaced)]
+        assert _program(f'"{spaced}" --file "a b"') == [str(spaced), "--file", "a b"]
+        with pytest.raises(HTTPException) as refused:
+            _program("no-such-program-here")
+        assert refused.value.status_code == 400
 
     def test_chrome_extension_rejected_as_400(
         self, client: TestClient, db_session: Session, admin_user: User, monkeypatch

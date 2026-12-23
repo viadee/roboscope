@@ -515,3 +515,21 @@ def test_leftovers_of_deleted_conversations_are_removed_at_startup(
         pass
     assert not leftover.parent.parent.exists()
     assert kept.exists()
+
+
+def test_a_short_file_stays_in_the_conversation_and_the_result_shows_the_change(
+    client, standin, admin_user, repo
+):
+    cid = new_conversation(client, admin_user)
+    text = "*** Test Cases ***\nT\n    Log    changed\n"
+    standin.replies = [
+        [tool("w", "write_workspace_file", repo_id=repo.id, path="tests/new.robot", content=text)],
+        [{"text": "ok"}],
+    ]
+    events = say(client, admin_user, cid, "write")
+    assert "+    Log    changed" in results(events)["w"]
+    stored = client.get(
+        f"/api/v1/assistant/conversations/{cid}", headers=auth_header(admin_user)
+    ).json()["messages"]
+    (call,) = [c for m in stored for c in m.get("tool_calls") or []]
+    assert call["arguments"]["content"] == text

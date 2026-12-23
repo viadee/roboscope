@@ -175,6 +175,7 @@ export interface Target {
   access?: string
   library?: string
   addresses?: string[]
+  programs?: string[]
   secrets?: string[]
   writes?: boolean
 }

@@ -516,9 +516,15 @@ def test_the_instructions_and_tiles_follow_test_building(
     assert workspace_runs.INSTRUCTIONS in standin.calls[-1]["system"]
     assert {t["name"] for t in standin.calls[-1]["tools"]} >= TOOLS
     url = "/api/v1/assistant/test-building"
-    assert client.get(url, headers=auth_header(admin_user)).json() == {"available": True}
+    assert client.get(url, headers=auth_header(admin_user)).json() == {
+        "available": True,
+        "autonomous": False,
+    }
     # Below the floor (editor by default): no tools, no instructions, no tiles.
-    assert client.get(url, headers=auth_header(runner_user)).json() == {"available": False}
+    assert client.get(url, headers=auth_header(runner_user)).json() == {
+        "available": False,
+        "autonomous": False,
+    }
     mine = new_conversation(client, runner_user)
     turn(client, standin, runner_user, mine)
     assert workspace_runs.INSTRUCTIONS not in standin.calls[-1]["system"]

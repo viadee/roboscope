@@ -103,7 +103,7 @@ watch(
               class="selector-health__quality"
               :title="t('execution.selectorHealth.qualityTitle')"
             >
-              {{ (c.quality_score * 100).toFixed(0) }}%
+              {{ Math.round(c.quality_score) }}%
             </span>
             <button
               type="button"

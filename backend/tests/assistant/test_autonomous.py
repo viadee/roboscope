@@ -329,11 +329,6 @@ def test_the_change_check_sends_a_run_back_to_the_card_with_its_reason(
         ("POST /repos/{repo_id}/sync", {"repo_id": "REPO"}),
         ("DELETE /repos/{repo_id}", {"repo_id": "REPO"}),
         ("PUT /repos/{repo_id}/targets", {"repo_id": "REPO", "targets": {}}),
-        ("POST /workspaces/{conversation_id}/{repo_id}/accept",
-         {"conversation_id": "CID", "repo_id": "REPO", "diff_sha256": "x"}),
-        ("POST /workspaces/{conversation_id}/{repo_id}/publish",
-         {"conversation_id": "CID", "repo_id": "REPO", "title": "t", "body": "b", "message": "m",
-          "diff_sha256": "x"}),
         # The allow-listed actions, but for another conversation of the same user.
         ("POST /sessions/{conversation_id}/{repo_id}",
          {"conversation_id": "OTHER", "repo_id": "REPO", "target": "shop"}),
@@ -354,15 +349,6 @@ def test_everything_outside_the_allow_list_still_asks(
     assert "Not run yet" in results(events)["c"]
     assert db_session.scalar(select(AssistantSession)) is None
     assert db_session.query(ExecutionRun).count() == 0
-
-
-def test_the_accept_still_asks_through_its_tool(client, standin, editor, building, repo):
-    cid = autonomous_conversation(client, editor)
-    events = turn(
-        client, standin, editor, cid,
-        [write(repo, PASSING), act("a", "propose_workspace_accept", repo_id=repo.id)],
-    )  # fmt: skip
-    assert [(a["state"], a["automatic"]) for a in shown_actions(events)] == [("pending", False)]
 
 
 def test_switched_off_or_with_the_flag_off_the_next_action_asks_again(
@@ -533,3 +519,95 @@ def test_a_later_plan_step_is_decided_again_when_its_turn_comes(
     ]
     assert "no longer allows" in stored[1]["outcome"]
     assert db_session.query(ExecutionRun).count() == 1
+
+
+# --- passed means passed --------------------------------------------------------------------
+
+
+STEPS = "*** Test Cases ***\nOrder Is Placed\n    Log    one\n    Should Be Equal    a    a\n"
+
+
+def ran(client, standin, editor, cid, repo, held, content, path="tests"):
+    """The model writes `content`, runs it, and proposes the accept when the run ended."""
+    turn(
+        client, standin, editor, cid,
+        [write(repo, content)],
+        [act("r", "propose_workspace_run", repo_id=repo.id, path=path)],
+    )  # fmt: skip
+    standin.replies = [
+        [act("a", "propose_workspace_accept", repo_id=repo.id)],
+        [{"text": "done"}],
+    ]
+    held.run()
+    return [a for a in actions_of(client, editor, cid) if a["action"].endswith("/accept")]
+
+
+def answer(client, editor, cid, call_id) -> str:
+    r = client.get(f"{URL}/{cid}", headers=auth_header(editor)).json()
+    return next(m["content"] for m in r["messages"] if m.get("tool_call_id") == call_id)
+
+
+def test_a_change_never_run_is_not_proposed(client, standin, editor, building, repo):
+    cid = autonomous_conversation(client, editor)
+    accept = act("a", "propose_workspace_accept", repo_id=repo.id)
+    events = turn(client, standin, editor, cid, [write(repo, PASSING)], [accept])
+    assert shown_actions(events) == []
+    assert "never run" in results(events)["a"]
+
+
+def test_a_change_whose_run_failed_is_not_proposed(client, standin, editor, building, repo, held):
+    cid = autonomous_conversation(client, editor)
+    assert ran(client, standin, editor, cid, repo, held, PASSING.replace("shipped\n", "x\n")) == []
+    assert "the last run of the change is failed" in answer(client, editor, cid, "a")
+
+
+def test_a_change_made_after_its_run_is_not_proposed(client, standin, editor, building, repo, held):
+    cid = autonomous_conversation(client, editor)
+    turn(
+        client, standin, editor, cid,
+        [write(repo, PASSING)],
+        [act("r", "propose_workspace_run", repo_id=repo.id, path="tests")],
+    )  # fmt: skip
+    standin.replies = [
+        [write(repo, STEPS, id="w2"), act("a", "propose_workspace_accept", repo_id=repo.id)],
+        [{"text": "done"}],
+    ]
+    held.run()
+    assert "not the one the last run ran" in answer(client, editor, cid, "a")
+
+
+def test_a_test_that_lost_a_step_is_proposed_with_a_warning(
+    client, standin, editor, building, repo, held
+):
+    cid = autonomous_conversation(client, editor)
+    lost = "*** Test Cases ***\nOrder Is Placed\n    Log    one\n"
+    (accept,) = ran(client, standin, editor, cid, repo, held, lost)
+    assert accept["state"] == "pending"
+    assert "shouldbeequal" in accept["outcome"] and "A pass says less" in accept["outcome"]
+
+
+def test_without_autonomous_building_the_accept_is_the_users_as_before(
+    client, standin, editor, building, repo
+):
+    cid = new_conversation(client, editor)
+    accept = act("a", "propose_workspace_accept", repo_id=repo.id)
+    events = turn(client, standin, editor, cid, [write(repo, PASSING)], [accept])
+    assert [a["state"] for a in shown_actions(events)] == ["pending"]
+
+
+def test_the_assistant_is_told_how_to_repair_and_when_it_works_alone(
+    client, standin, editor, building, repo
+):
+    cid = new_conversation(client, editor)
+    turn(client, standin, editor, cid)
+    system = standin.calls[-1]["system"]
+    assert ">> visible=true" in system and "RBSCOPE: dropped" in system
+    assert "Autonomous building is on" not in system
+    switch(client, editor, cid)
+    turn(client, standin, editor, cid)
+    assert "Autonomous building is on" in standin.calls[-1]["system"]
+
+
+def test_the_start_page_knows_whether_the_switch_can_be_offered(client, editor, building):
+    r = client.get("/api/v1/assistant/test-building", headers=auth_header(editor))
+    assert r.json() == {"available": True, "autonomous": True}

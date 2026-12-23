@@ -52,10 +52,41 @@ async def test_unique_candidate_gets_verified_flag():
 @pytest.mark.asyncio
 async def test_zero_match_candidate_dropped():
     out = await verify_candidates(
-        [_c("css", ".stale", 50)],
-        _factory({".stale": 0}),
+        [_c("css", ".stale", 50), _c("css", "#ok", 60)],
+        _factory({".stale": 0, "#ok": 1}),
     )
-    assert out == []
+    assert [c.value for c in out] == ["#ok"]
+
+
+@pytest.mark.asyncio
+async def test_step_that_removes_its_own_element_keeps_its_candidates():
+    """Accepting a cookie banner removes the button before the candidates are
+    counted. Dropping them all lost the step, and the banner covered the page
+    at replay."""
+    out = await verify_candidates(
+        [_c("xpath", "//button", 25), _c("text", 'text="Akzeptieren"', 70)],
+        _factory({}),
+    )
+    assert [c.value for c in out] == ['text="Akzeptieren"', "//button"]
+    assert not any(c.verified_unique for c in out)
+
+
+@pytest.mark.asyncio
+async def test_hidden_twins_are_filtered_from_the_selector():
+    """One visible match among hidden ones is not unique for Playwright: strict
+    mode counts all of them (menu for desktop and mobile)."""
+    out = await verify_candidates(
+        [_c("text", 'text="Leistungen"', 70), _c("css", ".nav", 50)],
+        _info_factory(
+            {
+                'text="Leistungen"': MatchInfo(total=3, visible=1, actionable=1),
+                ".nav": MatchInfo(total=3, visible=2, actionable=1),
+            }
+        ),
+    )
+    assert out[0].value == 'text="Leistungen" >> visible=true'
+    assert (out[0].quality_score, out[0].verified_unique) == (65, True)
+    assert out[1].value == ".nav >> nth=0"
 
 
 @pytest.mark.asyncio
@@ -65,7 +96,7 @@ async def test_multi_match_css_gets_nth_match_and_penalty():
         _factory({".generic": 7}),
     )
     assert len(out) == 1
-    assert out[0].value == ".generic:nth-match(1)"
+    assert out[0].value == ".generic >> nth=0"
     assert out[0].quality_score == 50 - 15
     assert out[0].verified_unique is True
 
@@ -312,14 +343,15 @@ async def test_zero_total_drops_even_when_visible_count_implausible():
     visible/actionable, we still drop the candidate. The contract is
     'total is the source of truth for existence'."""
     out = await verify_candidates(
-        [_c("css", "#nope", 50)],
+        [_c("css", "#nope", 50), _c("css", "#ok", 50)],
         _info_factory(
             {
                 "#nope": MatchInfo(total=0, visible=2, actionable=2),
+                "#ok": MatchInfo(total=1, visible=1, actionable=1),
             }
         ),
     )
-    assert out == []
+    assert [c.value for c in out] == ["#ok"]
 
 
 @pytest.mark.asyncio

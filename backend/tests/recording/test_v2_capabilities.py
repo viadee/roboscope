@@ -6,9 +6,13 @@ Linux with DISPLAY → yes, explicit override beats heuristic either way.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
 from fastapi.testclient import TestClient
 
 from src.auth.models import User
+from src.recording.router import _on_this_computer
 from tests.conftest import auth_header
 
 ENDPOINT = "/api/v1/recordings/sessions/capabilities"
@@ -85,11 +89,27 @@ class TestDesktopTransports:
         assert body["desktop_macos_viable"] is False
 
         monkeypatch.setattr("sys.platform", "win32")
+        monkeypatch.setattr("src.recording.router._on_this_computer", lambda _r: True)
+        monkeypatch.setattr("importlib.util.find_spec", lambda _n: object())
         resp = client.get(ENDPOINT, headers=auth_header(admin_user))
         body = resp.json()
         assert body["desktop_windows_viable"] is True
         # DM.1 NO-GO lock — macOS stays false regardless of host platform.
         assert body["desktop_macos_viable"] is False
+
+    @pytest.mark.parametrize(
+        "host,headers,here",
+        [
+            ("127.0.0.1", {}, True),
+            ("::1", {}, True),
+            ("192.168.1.20", {}, False),
+            ("127.0.0.1", {"x-forwarded-for": "192.168.1.20"}, False),
+        ],
+    )
+    def test_only_the_person_at_this_computer_records_it(self, host, headers, here) -> None:
+        """The recording sees every key pressed on the server's desktop."""
+        request = SimpleNamespace(client=SimpleNamespace(host=host), headers=headers)
+        assert _on_this_computer(request) is here  # type: ignore[arg-type]
 
 
 class TestAuth:
