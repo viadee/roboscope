@@ -188,6 +188,8 @@ def append_heal_audit(
     confidence: float,
     source: str,
     command_id: str | None = None,
+    line_number: int | None = None,
+    source_file: str | None = None,
 ) -> None:
     """Append a single JSONL record to the audit file. Best-effort — a
     filesystem error does NOT take the test down; we log to stderr and
@@ -216,6 +218,9 @@ def append_heal_audit(
     }
     if command_id:
         record["command_id"] = command_id
+    if line_number and source_file:  # where the healed step stands
+        record["line_number"] = line_number
+        record["source_file"] = source_file
     try:
         audit_path.parent.mkdir(parents=True, exist_ok=True)
         with audit_path.open("a", encoding="utf-8") as f:

@@ -27,6 +27,8 @@ export interface ConversationSummary {
   repair_run_id?: number | null
   /** Autonomous building is on (ADR-0010): building steps run without a click. */
   autonomous?: boolean
+  /** And, with it: a change whose run passed goes into the project without a click (ADR-0011). */
+  auto_accept?: boolean
   created_at: string
   updated_at: string
 }
@@ -105,9 +107,13 @@ export async function getChatProvider(): Promise<ProviderInUse | null> {
   return (await apiClient.get<ProviderInUse | null>('/assistant/provider')).data
 }
 
-/** Whether the user may build and repair tests in the chat now (#114). */
-export async function getTestBuilding(): Promise<{ available: boolean }> {
-  return (await apiClient.get<{ available: boolean }>('/assistant/test-building')).data
+/** Whether the user may build and repair tests in the chat now (#114), and do so in auto mode. */
+export interface TestBuilding {
+  available: boolean
+  autonomous?: boolean
+}
+export async function getTestBuilding(): Promise<TestBuilding> {
+  return (await apiClient.get<TestBuilding>('/assistant/test-building')).data
 }
 
 export async function getUsage(): Promise<UsageRow[]> {
@@ -127,9 +133,22 @@ export async function getConversation(id: number): Promise<Conversation> {
 }
 
 /** Switch autonomous building of a conversation on or off; refused (403) with the reason. */
-export async function switchAutonomous(id: number, on: boolean): Promise<ConversationSummary> {
-  return (await apiClient.put<ConversationSummary>(`/assistant/conversations/${id}/autonomous`, { on }))
+export async function switchAutonomous(
+  id: number,
+  on: boolean,
+  accept = false,
+): Promise<ConversationSummary> {
+  const body = { on, accept: on && accept }
+  return (await apiClient.put<ConversationSummary>(`/assistant/conversations/${id}/autonomous`, body))
     .data
+}
+
+/** Save what was recorded on the conversation's card into its workspace. */
+export async function saveChatRecording(
+  id: number,
+  body: { repo_id: number; path: string; flow: unknown },
+): Promise<{ path: string }> {
+  return (await apiClient.post<{ path: string }>(`/assistant/conversations/${id}/recordings`, body)).data
 }
 
 export async function renameConversation(id: number, title: string): Promise<ConversationSummary> {
@@ -159,12 +178,17 @@ export async function discardWorkspace(conversationId: number, repoId: number): 
  *  or is attached (#117). */
 export interface SessionState {
   target: string
-  runs_in: 'server' | 'browser'
+  runs_in: 'server' | 'browser' | 'desktop'
   status: 'running' | 'waiting' | 'attached'
 }
 
 export async function getSession(conversationId: number): Promise<SessionState | null> {
   return (await apiClient.get<SessionState | null>(`/sessions/${conversationId}`)).data
+}
+
+/** End the conversation's session. */
+export async function stopSession(conversationId: number): Promise<void> {
+  await apiClient.delete(`/sessions/${conversationId}`)
 }
 
 /** The screenshot an observation in the conversation's session took (#113), as an image. */
@@ -235,6 +259,15 @@ export function approvePlan(
   h: StreamHandlers,
 ): Promise<void> {
   return streamPost(`${id}/plans/${planId}/approve`, { digests }, h)
+}
+
+/** Approve everything that waits in the conversation, as the digests show it. */
+export function approveAll(
+  id: number,
+  digests: Record<number, string>,
+  h: StreamHandlers,
+): Promise<void> {
+  return streamPost(`${id}/approve-all`, { digests }, h)
 }
 
 /** Replace a pending action's values with the user's (all of them); it stays pending. */

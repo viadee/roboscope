@@ -40,11 +40,15 @@ export interface StartBrowserResponse {
 
 export async function startV2Browser(
   sessionId: number,
-  targetUrl?: string,
+  options: { targetUrl?: string; transport?: RecordingTransport; program?: string } = {},
 ): Promise<StartBrowserResponse> {
   const response = await apiClient.post<StartBrowserResponse>(
     `/recordings/sessions/${sessionId}/start-browser`,
-    { target_url: targetUrl ?? null },
+    {
+      target_url: options.targetUrl ?? null,
+      transport: options.transport ?? 'web_playwright',
+      program: options.program ?? null,
+    },
   )
   return response.data
 }

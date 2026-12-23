@@ -15,7 +15,7 @@ pytestmark = pytest.mark.engine
 def roboscope(cwd, *args):
     env = {k: v for k, v in os.environ.items() if k != "ROBOSCOPE_ENGINE"}
     return subprocess.run(
-        ["roboscope", *args], check=False, capture_output=True, text=True, cwd=cwd, env=env
+        ["roboscope", *args], check=False, capture_output=True, encoding="utf-8", cwd=cwd, env=env
     )
 
 

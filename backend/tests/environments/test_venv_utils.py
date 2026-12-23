@@ -1,5 +1,6 @@
 """Unit tests for cross-platform venv utilities."""
 
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -15,7 +16,7 @@ from src.environments.venv_utils import (
 class TestGetPythonPath:
     def test_unix(self):
         with patch.object(venv_utils.sys, "platform", "linux"):
-            assert venv_utils.get_python_path("/fake/venv") == "/fake/venv/bin/python"
+            assert venv_utils.get_python_path("/fake/venv") == str(Path("/fake/venv/bin/python"))
 
     def test_windows(self):
         with patch.object(venv_utils.sys, "platform", "win32"):
@@ -28,7 +29,7 @@ class TestGetPythonPath:
 class TestGetVenvBinDir:
     def test_unix(self):
         with patch.object(venv_utils.sys, "platform", "linux"):
-            assert venv_utils.get_venv_bin_dir("/fake/venv") == "/fake/venv/bin"
+            assert venv_utils.get_venv_bin_dir("/fake/venv") == str(Path("/fake/venv/bin"))
 
     def test_windows(self):
         with patch.object(venv_utils.sys, "platform", "win32"):
@@ -60,7 +61,7 @@ class TestPipInstallCmd:
             "pip",
             "install",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "requests",
         ]
 
@@ -75,7 +76,7 @@ class TestPipInstallCmd:
             "pip",
             "install",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "requests",
             "flask",
         ]
@@ -93,7 +94,7 @@ class TestPipInstallCmd:
             "pip",
             "install",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "--index-url",
             "https://my-registry.example.com/simple/",
             "requests",
@@ -112,7 +113,7 @@ class TestPipInstallCmd:
             "pip",
             "install",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "--extra-index-url",
             "https://extra.example.com/simple/",
             "requests",
@@ -134,7 +135,7 @@ class TestPipInstallCmd:
             "pip",
             "install",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "--index-url",
             "https://main.example.com/simple/",
             "--extra-index-url",
@@ -155,7 +156,7 @@ class TestPipInstallCmd:
             "pip",
             "install",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "requests",
         ]
 
@@ -172,7 +173,7 @@ class TestPipUninstallCmd:
             "pip",
             "uninstall",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "requests",
         ]
 
@@ -189,7 +190,7 @@ class TestPipShowCmd:
             "pip",
             "show",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "requests",
         ]
 
@@ -206,7 +207,7 @@ class TestPipListCmd:
             "pip",
             "list",
             "--python",
-            "/my/venv/bin/python",
+            str(Path("/my/venv/bin/python")),
             "--format=json",
         ]
 

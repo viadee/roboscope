@@ -17,7 +17,7 @@ from src.main import app
 from src.repos.models import Repository
 from tests.assistant.conftest import new_conversation, say
 from tests.assistant.test_approval import act, approve, decline
-from tests.conftest import auth_header
+from tests.conftest import auth_header, symlink_or_skip
 
 ACCEPT = "POST /workspaces/{conversation_id}/{repo_id}/accept"
 LOGIN = "*** Test Cases ***\nLogin\n    Log    hello\n"
@@ -194,7 +194,7 @@ def test_a_symbolic_link_out_of_the_workspace_is_refused(
     secret = tmp_path / "secret.txt"
     secret.write_text("outside")
     repo = make_repo(db_session, admin_user, tmp_path / "shared", "git")
-    (Path(repo.local_path) / "tests" / "link.robot").symlink_to(secret)
+    symlink_or_skip(Path(repo.local_path) / "tests" / "link.robot", secret)
     Repo(repo.local_path).index.add(["tests/link.robot"])
     Repo(repo.local_path).index.commit("link")
     cid = new_conversation(client, admin_user)
@@ -515,3 +515,21 @@ def test_leftovers_of_deleted_conversations_are_removed_at_startup(
         pass
     assert not leftover.parent.parent.exists()
     assert kept.exists()
+
+
+def test_a_short_file_stays_in_the_conversation_and_the_result_shows_the_change(
+    client, standin, admin_user, repo
+):
+    cid = new_conversation(client, admin_user)
+    text = "*** Test Cases ***\nT\n    Log    changed\n"
+    standin.replies = [
+        [tool("w", "write_workspace_file", repo_id=repo.id, path="tests/new.robot", content=text)],
+        [{"text": "ok"}],
+    ]
+    events = say(client, admin_user, cid, "write")
+    assert "+    Log    changed" in results(events)["w"]
+    stored = client.get(
+        f"/api/v1/assistant/conversations/{cid}", headers=auth_header(admin_user)
+    ).json()["messages"]
+    (call,) = [c for m in stored for c in m.get("tool_calls") or []]
+    assert call["arguments"]["content"] == text

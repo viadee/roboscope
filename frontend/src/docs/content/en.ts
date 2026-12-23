@@ -548,14 +548,22 @@ const en: DocsContent = [
 </ul>
 <p>
   So the result is a finished test whose last run passed, in the workspace; you read the diff and approve it once.
+  RoboScope checks this itself: in this mode the assistant cannot propose the accept before a run of exactly this
+  change has passed, and the card warns when the tests check less than before.
+</p>
+<h4>Repairing a failed run</h4>
+<p>
+  A failed run has the button <strong>Repair automatically</strong>. It opens a conversation in which the assistant
+  finds the cause, changes the test in its workspace and runs it until it passes. The first repair in a project also asks
+  for the target map: the addresses its tests may open.
 </p>
 <h4>Switching it on and off</h4>
 <ul>
   <li>An administrator switches on the flag <code>assistantAutonomousBuilding</code> (test building must be on
       too). The role needed is set by <code>features.assistantAutonomousBuilding.role</code> (default
       <strong>Editor</strong>).</li>
-  <li>In a conversation, tick <strong>Build autonomously</strong> above the prompt. Every new conversation
-      starts with it off; the assistant itself can never switch it.</li>
+  <li>Tick <strong>Auto mode</strong> at the prompt, on the start page or in a conversation. Every new
+      conversation starts with it off; the assistant itself can never switch it.</li>
   <li>While it is on, a notice stays above the prompt with <strong>Switch off</strong>: from the next action on
       it asks again. <strong>Stop</strong> ends the answer as always.</li>
 </ul>
@@ -563,6 +571,44 @@ const en: DocsContent = [
   <strong>Limit:</strong> the change check is static (see <em>Unattended Repair</em>); the whole-run guard and
   your reading of the diff before you accept it are the remaining safeguards.
 </p>`
+      },
+      {
+        id: 'assistant-recording-desktop',
+        title: 'Recording in the Chat and Driving Windows Programs',
+        content: `
+<h4>Record a test in the chat</h4>
+<ol>
+  <li>Write, for example: <em>Record a test of the login in the project Shop.</em> For a Windows program, name the
+      program.</li>
+  <li>Click <strong>Start recording</strong> on the card and do what the test should do. The steps appear on the card;
+      remove the ones you do not need with ×.</li>
+  <li>Click <strong>Stop and save</strong>. The recording is in the conversation's workspace, not in the project yet. The
+      assistant runs it and repairs it until it passes.</li>
+</ol>
+<p>The assistant can only offer a recording, never start one.</p>
+<h4>Let the assistant drive Windows programs</h4>
+<p>
+  The assistant can drive a Windows program on the computer RoboScope runs on, with its mouse and keyboard. It needs:
+</p>
+<ul>
+  <li>The flag <code>assistantDesktop</code>, switched on by an administrator (test building must be on too).</li>
+  <li>The program in the target map, under <strong>Windows programs</strong>. Shells and interpreters are not allowed.</li>
+  <li><code>robotframework-platynui</code> in the project's environment. If it is missing, the assistant proposes to install it.</li>
+  <li>Your approval of each session in a browser on that computer, in auto mode too.</li>
+</ul>
+<p>
+  While the session lives, a notice above the prompt says so, with a button to <strong>End</strong> it. The assistant
+  reaches only the listed programs and never reads what a password field holds. While the screen is locked, Windows takes
+  no clicks or keys.
+</p>
+<h4>Accept everything at once</h4>
+<ul>
+  <li><strong>Accept all</strong> appears when more than one action waits, and approves all that are shown. It says how
+      many of them cannot be undone.</li>
+  <li><strong>Always accept passed changes at once</strong> is a checkbox of the auto mode. A change then goes into the
+      project without a click when its last run passed and its tests check no less than before. Otherwise the assistant asks
+      as before. Publishing and everything else always asks.</li>
+</ul>`
       },
       {
         id: 'assistant-webhooks',
@@ -598,6 +644,7 @@ const en: DocsContent = [
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Sessions on the server and in the browser, dry runs and runs of the workspace</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>none; the per-repository switch needs an editor</td><td>Unattended repair</td></tr>
     <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Autonomous building in a conversation: sessions and runs of the workspace without an approval each</td></tr>
+    <tr><td><code>assistantDesktop</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_DESKTOP</code></td><td>none; each session needs an approval on that computer</td><td>Sessions on the desktop: the assistant drives a Windows program of the target map</td></tr>
   </tbody>
 </table>
 <p>
@@ -1221,6 +1268,31 @@ const en: DocsContent = [
   <li>Review, edit, and save the generated test into your project</li>
 </ol>`,
         tip: 'The in-app recorder works without any browser extension. The Chrome extension is useful when you need to record in a browser where you are already logged in.'
+      },
+      {
+        id: 'recorder-desktop',
+        title: 'Recording a Windows application',
+        content: `
+<p>Choose <em>Desktop (Windows)</em> in the launcher to record a Windows program instead of a web page. RoboScope finds the elements with <strong>PlatynUI</strong> and writes a test for its library.</p>
+<ul>
+  <li><strong>Program</strong> is started and recorded alone, e.g. <code>notepad.exe</code>. Leave it blank to record every window except your browser.</li>
+  <li>Clicks (left, right, double), the mouse wheel, text and shortcuts such as <code>&lt;Ctrl+S&gt;</code> are recorded. Dragging is not.</li>
+  <li><strong>Passwords are never recorded.</strong> The test types <code>%{PASSWORD}</code>: set this environment variable for the run.</li>
+  <li>It works only in a browser on the computer that runs RoboScope, under Windows: the recording sees that computer\'s mouse and keyboard. Programs run as administrator cannot be recorded.</li>
+</ul>
+<h4>Running the recorded test</h4>
+<p>The environment needs <code>robotframework-platynui</code> (Environments &gt; Packages, or the library check). RoboScope installs the version that fits the recorder; it is a pre-release and needs Python 3.12. The test moves the real mouse, so the desktop must be unlocked and nobody should use it meanwhile.</p>
+<pre><code>*** Settings ***
+Library           PlatynUI.BareMetal
+Library           Process
+
+*** Test Cases ***
+Recording 21
+    [Teardown]    Terminate All Processes    kill=True
+    Start Process    notepad.exe
+    Pointer Click    /app:Application[@Name="notepad"]//Edit[@Id="15"]
+    Keyboard Type    /app:Application[@Name="notepad"]//Edit[@Id="15"]    Hello</code></pre>`,
+        tip: 'Wait for “Recording — use the application” before you start; steps before that are not recorded.'
       },
       {
         id: 'recorder-anatomy',

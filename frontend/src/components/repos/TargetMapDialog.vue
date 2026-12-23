@@ -25,6 +25,7 @@ interface Row {
   access: string
   library: string
   addresses: string
+  programs: string
   secrets: string
   writes: boolean
 }
@@ -45,6 +46,7 @@ const toRow = (name: string, x: Target): Row => ({
   access: x.access ?? '',
   library: x.library ?? '',
   addresses: (x.addresses ?? []).join('\n'),
+  programs: (x.programs ?? []).join('\n'),
   secrets: (x.secrets ?? []).join('\n'),
   writes: x.writes ?? false,
 })
@@ -55,6 +57,7 @@ function toTarget(r: Row): Target {
   const x: Target = {}
   for (const k of ['technology', 'access', 'library'] as const) if (r[k].trim()) x[k] = r[k].trim()
   if (lines(r.addresses).length) x.addresses = lines(r.addresses)
+  if (lines(r.programs).length) x.programs = lines(r.programs)
   if (lines(r.secrets).length) x.secrets = lines(r.secrets)
   if (r.writes) x.writes = true
   return x
@@ -176,6 +179,11 @@ async function save() {
           <span class="form-label">{{ t('repos.targetMap.addresses') }}</span>
           <textarea v-model="row.addresses" class="form-textarea" rows="3" data-testid="target-map-addresses" />
           <span class="text-sm text-muted">{{ t('repos.targetMap.addressesHint') }}</span>
+        </label>
+        <label class="form-group">
+          <span class="form-label">{{ t('repos.targetMap.programs') }}</span>
+          <textarea v-model="row.programs" class="form-textarea" rows="2" data-testid="target-map-programs" />
+          <span class="text-sm text-muted">{{ t('repos.targetMap.programsHint') }}</span>
         </label>
         <label class="form-group">
           <span class="form-label">{{ t('repos.targetMap.secrets') }}</span>

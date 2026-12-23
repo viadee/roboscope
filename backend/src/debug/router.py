@@ -554,7 +554,7 @@ async def _start_from_step(
 
 def _make_repo_relative(repo_path: str, abs_path: str) -> str:
     try:
-        return str(Path(abs_path).relative_to(repo_path))
+        return Path(abs_path).relative_to(repo_path).as_posix()
     except ValueError:
         return abs_path
 

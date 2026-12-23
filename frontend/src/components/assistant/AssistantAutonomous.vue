@@ -7,6 +7,8 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useAuthStore } from '@/stores/auth.store'
+import { settingsLink } from '@/utils/settingsLayout'
 
 const props = defineProps<{
   on: boolean
@@ -14,16 +16,26 @@ const props = defineProps<{
   available: boolean
   /** Rejects with the server's reason. */
   toggle: (on: boolean) => Promise<void>
+  /** A change whose run passed goes into the project without a click (ADR-0011). */
+  accept: boolean
+  setAccept: (accept: boolean) => Promise<void>
 }>()
 const { t } = useI18n()
+const auth = useAuthStore()
 const failure = ref('')
 const saving = ref(false)
 
-async function set(on: boolean) {
+const set = (on: boolean) => save(() => props.toggle(on))
+async function setAccept(e: Event) {
+  const box = e.target as HTMLInputElement
+  await save(() => props.setAccept(box.checked))
+  box.checked = props.accept // refused: show what holds
+}
+async function save(change: () => Promise<void>) {
   failure.value = ''
   saving.value = true
   try {
-    await props.toggle(on)
+    await change()
   } catch (e) {
     failure.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -34,7 +46,7 @@ async function set(on: boolean) {
 
 <template>
   <div v-if="on" class="autonomous autonomous--on" role="status" data-testid="assistant-autonomous">
-    <span>{{ t('assistant.autonomous.on') }}</span>
+    <span>{{ t(accept ? 'assistant.autoAccept.on' : 'assistant.autonomous.on') }}</span>
     <BaseButton
       type="button"
       variant="secondary"
@@ -45,6 +57,17 @@ async function set(on: boolean) {
     >
       {{ t('assistant.autonomous.off') }}
     </BaseButton>
+    <label class="autonomous__accept" :title="t('assistant.autoAccept.help')">
+      <input
+        type="checkbox"
+        :checked="accept"
+        :disabled="saving"
+        data-testid="assistant-auto-accept"
+        @change="setAccept"
+      />
+      {{ t('assistant.autoAccept.label') }}
+    </label>
+    <span class="text-muted text-sm autonomous__help">{{ t('assistant.autoAccept.help') }}</span>
   </div>
   <div v-else-if="available" class="autonomous">
     <label>
@@ -58,6 +81,13 @@ async function set(on: boolean) {
       {{ t('assistant.autonomous.label') }}
     </label>
     <span class="text-muted text-sm">{{ t('assistant.autonomous.help') }}</span>
+  </div>
+  <!-- Not available: an administrator can change that; everyone else sees nothing. -->
+  <div v-else-if="auth.hasMinRole('admin')" class="autonomous" data-testid="assistant-autonomous-setup">
+    <span class="text-muted text-sm">{{ t('assistant.autonomous.unavailable') }}</span>
+    <RouterLink :to="settingsLink('features.assistantAutonomousBuilding')">
+      {{ t('assistant.setup.go') }}
+    </RouterLink>
   </div>
   <p v-if="failure" class="autonomous__error" role="alert">{{ failure }}</p>
 </template>
@@ -83,6 +113,9 @@ async function set(on: boolean) {
   align-items: center;
   gap: 6px;
   font-weight: 600;
+}
+.autonomous__help {
+  font-weight: 400;
 }
 .autonomous__error {
   color: var(--color-danger, #c0392b);

@@ -1,5 +1,7 @@
 """The target map of a repository through the API (#111): read, replace."""
 
+import os
+
 import pytest
 from sqlalchemy.orm import Session
 
@@ -125,7 +127,8 @@ def test_an_editor_replaces_the_map_and_the_harness_reads_it(client, editor_user
     assert targets.secret_names(tmp_path) == ("DB_PASSWORD",)
     assert client.get(url(repo), headers=auth_header(editor_user)).json()["targets"] == new
     assert [p.name for p in tmp_path.iterdir()] == ["targets.toml"]  # no temporary file left
-    assert (tmp_path / "targets.toml").stat().st_mode & 0o777 == 0o640
+    if os.name == "posix":  # Windows has no such mode
+        assert (tmp_path / "targets.toml").stat().st_mode & 0o777 == 0o640
 
 
 @pytest.mark.parametrize(

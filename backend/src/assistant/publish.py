@@ -74,6 +74,8 @@ def _where(url: str) -> tuple[str, str, str, str] | None:
         return web, name, netloc, parts.path
     if ":" in url and "/" not in url.split(":", 1)[0]:  # scp form; a local path has none
         name = url.split(":", 1)[0].rsplit("@", 1)[-1].lower()
+        if len(name) == 1:  # a Windows drive (C:\\repos\\x.git), so a local path
+            return None
         return "https", name, name, url.split(":", 1)[1]
     return None
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import sys
 from pathlib import Path
 
 import pytest
@@ -142,6 +143,18 @@ def _make_robot_file(tmp_path: Path) -> Path:
 
 @pytest.mark.slow  # spawns real fake-robotcode subprocesses + timeout waits (5-7s each)
 class TestSpawnAndHandshake:
+    @pytest.fixture(autouse=True)
+    def _run_scripts_on_windows(self, monkeypatch) -> None:
+        """The fakes are scripts with a `#!` line, which Windows cannot execute."""
+        if sys.platform != "win32":
+            return
+        real = asyncio.create_subprocess_exec
+
+        async def spawn(program, *args, **kwargs):
+            return await real(sys.executable, program, *args, **kwargs)
+
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+
     @pytest.mark.asyncio
     async def test_full_lifecycle_with_fake_robotcode(self, tmp_path: Path) -> None:
         env_python = _make_fake_robotcode(tmp_path)

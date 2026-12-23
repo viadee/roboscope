@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -55,7 +55,7 @@ class HealCandidate:
     value: str
     strategy: str
     confidence: float
-    source: str  # "sidecar" | "transposition"
+    source: str  # "visible" | "sidecar" | "transposition" | "fingerprint"
 
 
 # ---------------------------------------------------------------------------
@@ -138,6 +138,8 @@ def transpose_selector(failed: str) -> list[HealCandidate]:
             ("css", f"input[name={_css_escape(value)}]"),
         ]
     elif strat == "text":
+        if len(value) > 1 and value[0] == value[-1] == '"':
+            value = value[1:-1]  # `text="Submit"`: the quotes ask for an exact match
         alternates += [
             ("text", f"text=/{re.escape(value)}/i"),      # case-insensitive regex
             ("text", f"text={value.strip()}"),            # normalised whitespace
@@ -220,6 +222,18 @@ def _quote_for_role(s: str) -> str:
 _LEGACY_DROPPED_STRATEGIES: frozenset[str] = frozenset({"pw_locator"})
 
 
+_VISIBLE = " >> visible=true"
+
+
+def same_locator(selector: str) -> str:
+    """The recorded value behind a selector as written in the `.robot`: the
+    emitter puts `xpath=` in front of XPath candidates and appends
+    `>> visible=true` / `>> nth=0`, which the sidecar's values do not all have."""
+    s = selector.strip()
+    s = re.sub(r"(\s*>>\s*(visible=true|nth=0))+$", "", s)
+    return s[len("xpath="):] if s.startswith("xpath=") else s
+
+
 def _sidecar_candidates(failed_selector: str, sidecar_path: Path) -> list[HealCandidate]:
     try:
         data = json.loads(sidecar_path.read_text(encoding="utf-8"))
@@ -232,7 +246,7 @@ def _sidecar_candidates(failed_selector: str, sidecar_path: Path) -> list[HealCa
         # Match by value OR by string-equality-within-trimmed-quotes
         match_idx = None
         for i, c in enumerate(cands):
-            if (c.get("value") or "").strip() == failed_selector.strip():
+            if same_locator(c.get("value") or "") == same_locator(failed_selector):
                 match_idx = i
                 break
         if match_idx is None:
@@ -248,6 +262,8 @@ def _sidecar_candidates(failed_selector: str, sidecar_path: Path) -> list[HealCa
                 continue
             if strategy in _LEGACY_DROPPED_STRATEGIES:
                 continue
+            if strategy == "xpath" and not value.startswith("xpath="):
+                value = f"xpath={value}"  # as the emitter writes it
             quality = c.get("quality_score")
             if isinstance(quality, (int, float)):
                 # C1: recorder sidecars store quality_score on a 0–100 scale,
@@ -336,6 +352,11 @@ def find_heal_candidates(
             page. Without a verify callback, all candidates are kept
             and the caller is responsible for live-page validation.
 
+    A selector that matches several elements of which exactly one is visible is
+    offered as `<selector> >> visible=true`: Playwright's strict mode counts
+    hidden matches too. The failed selector itself comes first in that form
+    (source "visible"), since it still names what the author meant.
+
     Ordering: sidecar matches first (recorder's original ranking), then
     transposition matches (generic strategy fallbacks). Within each
     group, higher confidence first. Candidates are de-duplicated by
@@ -392,9 +413,15 @@ def find_heal_candidates(
 
     out: list[HealCandidate] = []
     verify_errors = 0
-    for c in deduped:
+    original = HealCandidate(failed_selector, "visible", 0.95, "visible")
+    for c in [original, *deduped]:
         try:
             count = verify(c.value)
+            if count > 1 and ">> visible=" not in c.value and ">> nth=" not in c.value:
+                c = replace(c, value=c.value + _VISIBLE)
+                count = verify(c.value)
+            elif c is original:
+                continue
         except Exception as exc:
             # Two distinct failure shapes both land here:
             #   1. permanent — invalid selector syntax (some xpath /

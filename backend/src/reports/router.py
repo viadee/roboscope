@@ -618,7 +618,7 @@ def get_report_zip(
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         for file_path in output_dir.rglob("*"):
             if file_path.is_file():
-                arcname = str(file_path.relative_to(output_dir))
+                arcname = file_path.relative_to(output_dir).as_posix()
                 zf.writestr(arcname, mask_bytes(file_path.read_bytes(), mask))
 
     zip_buffer.seek(0)

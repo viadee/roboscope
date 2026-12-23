@@ -1,6 +1,7 @@
 """Unit tests for environment background tasks."""
 
 import subprocess
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from src.environments.models import Environment, EnvironmentPackage
@@ -71,9 +72,9 @@ class TestCreateVenv:
         assert "install" in install_cmd
         assert "robotframework" in install_cmd
         heal_cmd = mock_run.call_args_list[2][0][0]
-        assert any("vendor/robotframework-roboscopeheal" in str(arg) for arg in heal_cmd), (
-            f"heal vendor path missing from third subprocess call: {heal_cmd!r}"
-        )
+        assert any(
+            "vendor/robotframework-roboscopeheal" in Path(arg).as_posix() for arg in heal_cmd
+        ), f"heal vendor path missing from third subprocess call: {heal_cmd!r}"
 
     @patch("src.environments.tasks._broadcast_package_status")
     @patch("subprocess.run")
@@ -189,9 +190,9 @@ class TestInstallPackage:
         install_cmd = mock_run.call_args_list[0][0][0]
         # The argv positional should be the absolute vendor path,
         # NOT the bare package name (which would trigger PyPI).
-        assert any("vendor/robotframework-roboscopeheal" in str(arg) for arg in install_cmd), (
-            f"vendor path not in pip argv: {install_cmd!r}"
-        )
+        assert any(
+            "vendor/robotframework-roboscopeheal" in Path(arg).as_posix() for arg in install_cmd
+        ), f"vendor path not in pip argv: {install_cmd!r}"
         assert "robotframework-roboscopeheal" not in install_cmd, (
             "bare package name leaked into argv — would resolve to PyPI"
         )
@@ -235,9 +236,9 @@ class TestInstallPackage:
         install_cmd = mock_run.call_args_list[0][0][0]
         # PyPI-style pinned spec — no vendor path leakage.
         assert "robotframework-roboscopeheal==0.4.0" in install_cmd
-        assert not any("vendor/robotframework-roboscopeheal" in str(arg) for arg in install_cmd), (
-            "vendor path leaked into versioned install argv"
-        )
+        assert not any(
+            "vendor/robotframework-roboscopeheal" in Path(arg).as_posix() for arg in install_cmd
+        ), "vendor path leaked into versioned install argv"
 
 
 class TestUpgradePackage:

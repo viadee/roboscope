@@ -546,15 +546,23 @@ const es: DocsContent = [
 </ul>
 <p>
   El resultado es, por tanto, una prueba terminada cuya última ejecución pasó, en el espacio de trabajo; lees el
-  diff y lo apruebas una vez.
+  diff y lo apruebas una vez. RoboScope lo comprueba por sí mismo: en este modo el asistente solo puede proponer la
+  aceptación cuando una ejecución de exactamente este cambio ha pasado, y la tarjeta avisa si las pruebas comprueban
+  menos que antes.
+</p>
+<h4>Reparar una ejecución fallida</h4>
+<p>
+  Una ejecución fallida tiene el botón <strong>Reparar automáticamente</strong>. Abre una conversación en la que el
+  asistente encuentra la causa, cambia la prueba en su espacio de trabajo y la ejecuta hasta que pasa. La primera
+  reparación de un proyecto pide también el mapa de objetivos: las direcciones que sus pruebas pueden abrir.
 </p>
 <h4>Activar y desactivar</h4>
 <ul>
   <li>Un administrador activa el flag <code>assistantAutonomousBuilding</code> (la construcción de pruebas también
       debe estar activa). El rol necesario lo fija <code>features.assistantAutonomousBuilding.role</code>
       (<strong>Editor</strong> por defecto).</li>
-  <li>En una conversación, marca <strong>Construir de forma autónoma</strong> encima de la entrada. Cada
-      conversación nueva empieza desactivada; el asistente nunca puede activarla por sí mismo.</li>
+  <li>Marca <strong>Modo automático</strong> junto a la entrada, en la página de inicio o en una conversación.
+      Cada conversación nueva empieza sin él; el asistente nunca puede activarlo por sí mismo.</li>
   <li>Mientras está activa, un aviso permanece encima de la entrada con <strong>Desactivar</strong>: desde la
       siguiente acción vuelve a preguntar. <strong>Detener</strong> termina la respuesta como siempre.</li>
 </ul>
@@ -562,6 +570,44 @@ const es: DocsContent = [
   <strong>Límite:</strong> la comprobación de cambios es estática (ver <em>Reparación desatendida</em>); el guardián
   de toda la ejecución y tu lectura del diff antes de aceptarlo siguen siendo las protecciones.
 </p>`
+      },
+      {
+        id: 'assistant-recording-desktop',
+        title: 'Grabar en el chat y manejar programas de Windows',
+        content: `
+<h4>Grabar una prueba en el chat</h4>
+<ol>
+  <li>Escribe, por ejemplo: <em>Graba una prueba del inicio de sesión en el proyecto Shop.</em> Para un programa de Windows,
+      nombra el programa.</li>
+  <li>Haz clic en <strong>Iniciar grabación</strong> en la tarjeta y haz lo que debe hacer la prueba. Los pasos aparecen en
+      la tarjeta; quita los que sobren con ×.</li>
+  <li>Haz clic en <strong>Detener y guardar</strong>. La grabación está en el espacio de trabajo de la conversación, todavía
+      no en el proyecto. El asistente la ejecuta y la corrige hasta que se supera.</li>
+</ol>
+<p>El asistente solo puede ofrecer una grabación, nunca iniciarla.</p>
+<h4>Dejar que el asistente maneje programas de Windows</h4>
+<p>
+  El asistente puede manejar un programa de Windows en el equipo donde se ejecuta RoboScope, con su ratón y su teclado. Hace falta:
+</p>
+<ul>
+  <li>El flag <code>assistantDesktop</code>, activado por un administrador (la construcción de pruebas también debe estar activa).</li>
+  <li>El programa en el mapa de objetivos, en <strong>Programas de Windows</strong>. No se permiten shells ni intérpretes.</li>
+  <li><code>robotframework-platynui</code> en el entorno del proyecto. Si falta, el asistente propone instalarlo.</li>
+  <li>Tu aprobación de cada sesión en un navegador de ese equipo, también en modo automático.</li>
+</ul>
+<p>
+  Mientras la sesión está activa, un aviso sobre la entrada lo indica, con un botón para <strong>Finalizar</strong>. El
+  asistente solo alcanza los programas indicados y nunca lee lo que contiene un campo de contraseña. Con la pantalla
+  bloqueada, Windows no acepta clics ni teclas.
+</p>
+<h4>Aceptarlo todo de una vez</h4>
+<ul>
+  <li><strong>Aceptar todo</strong> aparece cuando espera más de una acción y aprueba todas las mostradas. El botón indica
+      cuántas son irreversibles.</li>
+  <li><strong>Aplicar siempre directamente los cambios superados</strong> es una casilla del modo automático. Un cambio entra
+      entonces en el proyecto sin clic cuando su última ejecución se superó y sus pruebas no comprueban menos que antes. Si no,
+      el asistente pregunta como antes. Publicar y todo lo demás siempre pregunta.</li>
+</ul>`
       },
       {
         id: 'assistant-webhooks',
@@ -597,6 +643,7 @@ const es: DocsContent = [
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Las sesiones en el servidor y en el navegador, ejecuciones en seco y ejecuciones del espacio de trabajo</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>ninguno; el interruptor por repositorio necesita un editor</td><td>La reparación desatendida</td></tr>
     <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Construcción autónoma en una conversación: sesiones y ejecuciones del espacio de trabajo sin aprobación individual</td></tr>
+    <tr><td><code>assistantDesktop</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_DESKTOP</code></td><td>ninguno; cada sesión necesita una aprobación en ese equipo</td><td>Sesiones en el escritorio: el asistente maneja un programa de Windows del mapa de objetivos</td></tr>
   </tbody>
 </table>
 <p>
@@ -1200,6 +1247,31 @@ const es: DocsContent = [
   <li>Revisar, editar y guardar la prueba generada en su proyecto</li>
 </ol>`,
         tip: 'El grabador integrado funciona sin extensi\u00F3n del navegador. La extensi\u00F3n de Chrome es \u00FAtil para grabar en un navegador donde ya ha iniciado sesi\u00F3n.'
+      },
+      {
+        id: 'recorder-desktop',
+        title: 'Grabar una aplicación de Windows',
+        content: `
+<p>Elija <em>Desktop (Windows)</em> en el lanzador para grabar un programa de Windows en lugar de una página web. RoboScope encuentra los elementos con <strong>PlatynUI</strong> y escribe una prueba para su biblioteca.</p>
+<ul>
+  <li><strong>Programa</strong> se inicia y se graba solo ese, p. ej. <code>notepad.exe</code>. Déjelo en blanco para grabar todas las ventanas salvo su navegador.</li>
+  <li>Se graban los clics (izquierdo, derecho, doble), la rueda del ratón, el texto y atajos como <code>&lt;Ctrl+S&gt;</code>. Arrastrar no se graba.</li>
+  <li><strong>Las contraseñas nunca se graban.</strong> La prueba escribe <code>%{PASSWORD}</code>: defina esta variable de entorno para la ejecución.</li>
+  <li>Solo funciona en un navegador en el ordenador que ejecuta RoboScope, con Windows: la grabación ve el ratón y el teclado de ese ordenador. Los programas ejecutados como administrador no se pueden grabar.</li>
+</ul>
+<h4>Ejecutar la prueba grabada</h4>
+<p>El entorno necesita <code>robotframework-platynui</code> (Entornos &gt; Paquetes, o la comprobación de bibliotecas). RoboScope instala la versión que corresponde al grabador; es una versión preliminar y necesita Python 3.12. La prueba mueve el ratón real: el escritorio debe estar desbloqueado y nadie debería usarlo mientras tanto.</p>
+<pre><code>*** Settings ***
+Library           PlatynUI.BareMetal
+Library           Process
+
+*** Test Cases ***
+Recording 21
+    [Teardown]    Terminate All Processes    kill=True
+    Start Process    notepad.exe
+    Pointer Click    /app:Application[@Name="notepad"]//Edit[@Id="15"]
+    Keyboard Type    /app:Application[@Name="notepad"]//Edit[@Id="15"]    Hello</code></pre>`,
+        tip: 'Espere a «Grabando — usa la aplicación» antes de empezar; los pasos anteriores no se graban.'
       },
       {
         id: 'recorder-anatomy',

@@ -20,7 +20,7 @@ import { useReposStore } from '@/stores/repos.store'
 import { useToast } from '@/composables/useToast'
 import { extractErrorDetail } from '@/utils/errors'
 import type { RecordingTransport } from '@/types/recorder.types'
-import { isValidTargetUrl, stashTargetUrl } from '@/utils/recorderLaunch'
+import { isValidTargetUrl, stashLaunch, stashTargetUrl } from '@/utils/recorderLaunch'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -37,6 +37,8 @@ const repoId = ref<number | null>(null)
 // applies (`http(s)://` only) is mirrored here so users see an inline
 // validation message instead of a 400 round-trip.
 const targetUrl = ref<string>('')
+/** desktop_windows: the program to start; empty = record every window. */
+const program = ref('')
 const targetUrlError = computed<string | null>(() =>
   isValidTargetUrl(targetUrl.value) ? null : t('recorder.launcher.targetUrlInvalid'),
 )
@@ -121,6 +123,7 @@ async function start() {
     // Stash the target URL (if any) so the live view's
     // `startV2Browser(sessionId, targetUrl)` call carries it through.
     stashTargetUrl(session.session_id, targetUrl.value)
+    stashLaunch(session.session_id, transport.value, program.value)
     router.push(`/recordings/live/${session.session_id}`)
   } catch (e: unknown) {
     error.value = extractErrorDetail(e, t('recorder.launcher.startFailed'))
@@ -203,6 +206,21 @@ onMounted(async () => {
       </small>
     </div>
 
+    <div v-if="transport === 'desktop_windows'" class="launcher__field">
+      <label class="launcher__label" for="rec-program">{{ t('recorder.launcher.program.label') }}</label>
+      <input
+        id="rec-program"
+        v-model="program"
+        type="text"
+        class="launcher__input"
+        placeholder="notepad.exe"
+        spellcheck="false"
+        maxlength="1000"
+        data-testid="rec-program"
+      />
+      <small class="launcher__field-hint">{{ t('recorder.launcher.program.hint') }}</small>
+    </div>
+
     <div class="launcher__field">
       <span class="launcher__label">{{ t('recorder.launcher.transportLabel') }}</span>
       <div class="launcher__radios">
@@ -218,7 +236,9 @@ onMounted(async () => {
             :disabled="opt.disabled"
           />
           <span>{{ t(opt.labelKey) }}</span>
-          <small v-if="opt.disabled" class="launcher__soon">{{ t('recorder.launcher.comingSoon') }}</small>
+          <small v-if="opt.disabled" class="launcher__soon">{{
+            t(opt.value === 'desktop_windows' ? 'recorder.launcher.program.onlyHere' : 'recorder.launcher.comingSoon')
+          }}</small>
         </label>
       </div>
     </div>

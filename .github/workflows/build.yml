@@ -120,6 +120,11 @@ jobs:
       - name: Test install (dry-run)
         run: powershell -ExecutionPolicy Bypass -File scripts/test-install-windows.ps1
 
+      # The real thing: extract, start-windows.bat, log in, run, report, stop, without
+      # the Python, Node and Git of the build host.
+      - name: Test one-click start end to end
+        run: powershell -ExecutionPolicy Bypass -File scripts/test-e2e-windows.ps1 -Environment
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

@@ -191,6 +191,47 @@ async def lifespan(app: FastAPI):
             else:
                 logger.warning("Examples directory not found: %s", examples_dir)
 
+    # Reset stuck background tasks from previous runs. Before the first clone is
+    # dispatched below: the task sets 'syncing' itself and must not be taken for a stuck one.
+    with SessionLocal() as session:
+        from src.environments.models import Environment, EnvironmentPackage
+        from src.repos.models import Repository
+
+        stuck_builds = (
+            session.query(Environment).filter(Environment.docker_build_status == "building").all()
+        )
+        for env in stuck_builds:
+            env.docker_build_status = "error"
+            env.docker_build_error = "Build interrupted — application was restarted."
+            logger.warning("Reset stuck Docker build for env '%s' (id=%d)", env.name, env.id)
+
+        stuck_pkgs = (
+            session.query(EnvironmentPackage)
+            .filter(EnvironmentPackage.install_status.in_(["pending", "installing"]))
+            .all()
+        )
+        for pkg in stuck_pkgs:
+            pkg.install_status = "failed"
+            pkg.install_error = "Installation interrupted — application was restarted."
+            logger.warning(
+                "Reset stuck package '%s' in env %d",
+                pkg.package_name,
+                pkg.environment_id,
+            )
+
+        # Repositories whose `sync_repo` task was killed mid-pull keep
+        # `sync_status='syncing'` forever — auto-sync skips them as
+        # "in flight" and the UI shows an indefinite spinner. Surface
+        # the interrupt so the user can re-trigger a manual sync.
+        stuck_syncs = session.query(Repository).filter(Repository.sync_status == "syncing").all()
+        for repo in stuck_syncs:
+            repo.sync_status = "error"
+            repo.sync_error = "Sync interrupted — application was restarted."
+            logger.warning("Reset stuck sync for repo '%s' (id=%d)", repo.name, repo.id)
+
+        if stuck_builds or stuck_pkgs or stuck_syncs:
+            session.commit()
+
     # Seed "Robot Framework Examples" git project — public reference
     # suite living at github.com/raffelino/robot-framework-examples.
     # Covers the typical RF libraries + language concepts; first-time
@@ -240,46 +281,6 @@ async def lifespan(app: FastAPI):
                     "Initial clone dispatch failed for %s — user can click Sync manually to retry",
                     EXAMPLES_REPO_NAME,
                 )
-
-    # Reset stuck background tasks from previous runs
-    with SessionLocal() as session:
-        from src.environments.models import Environment, EnvironmentPackage
-        from src.repos.models import Repository
-
-        stuck_builds = (
-            session.query(Environment).filter(Environment.docker_build_status == "building").all()
-        )
-        for env in stuck_builds:
-            env.docker_build_status = "error"
-            env.docker_build_error = "Build interrupted — application was restarted."
-            logger.warning("Reset stuck Docker build for env '%s' (id=%d)", env.name, env.id)
-
-        stuck_pkgs = (
-            session.query(EnvironmentPackage)
-            .filter(EnvironmentPackage.install_status.in_(["pending", "installing"]))
-            .all()
-        )
-        for pkg in stuck_pkgs:
-            pkg.install_status = "failed"
-            pkg.install_error = "Installation interrupted — application was restarted."
-            logger.warning(
-                "Reset stuck package '%s' in env %d",
-                pkg.package_name,
-                pkg.environment_id,
-            )
-
-        # Repositories whose `sync_repo` task was killed mid-pull keep
-        # `sync_status='syncing'` forever — auto-sync skips them as
-        # "in flight" and the UI shows an indefinite spinner. Surface
-        # the interrupt so the user can re-trigger a manual sync.
-        stuck_syncs = session.query(Repository).filter(Repository.sync_status == "syncing").all()
-        for repo in stuck_syncs:
-            repo.sync_status = "error"
-            repo.sync_error = "Sync interrupted — application was restarted."
-            logger.warning("Reset stuck sync for repo '%s' (id=%d)", repo.name, repo.id)
-
-        if stuck_builds or stuck_pkgs or stuck_syncs:
-            session.commit()
 
     # #99: conversations waiting for an operation of the previous process go on.
     try:

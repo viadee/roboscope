@@ -81,7 +81,8 @@ def test_targets_keywords_and_dry_run_read_the_given_directory_not_the_cwd(tmp_p
 
     targets.add(project, "site", {"technology": "web", "addresses": ["file:db.sqlite"]})
     found = keywords.sources(project)
-    digest = run.local("suite.robot", root=project, env={}, dry_run=True)
+    env = {k: v for k, v in os.environ.items() if k.upper() == "SYSTEMROOT"}  # Windows needs it
+    digest = run.local("suite.robot", root=project, env=env, dry_run=True)
 
     assert targets.read(project)[1] == "site  web  ?  ?  file:db.sqlite"
     assert targets.facts(project)[0]["targets"][0]["state"] == "file missing"

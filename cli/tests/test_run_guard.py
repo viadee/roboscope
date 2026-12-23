@@ -39,7 +39,12 @@ def roboscope(tmp_path, env):
 
     def run(*args):
         return subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, env=env, cwd=tmp_path
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            env=env,
+            cwd=tmp_path,
         )
 
     return run

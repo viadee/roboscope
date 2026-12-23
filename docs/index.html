@@ -833,7 +833,7 @@
       <div class="feature-card fade-up fade-up-delay-2">
         <div class="feature-icon feature-icon-purple">&#x1F916;</div>
         <h3 data-i18n="features.ai.title">Assistant &amp; AI Analysis</h3>
-        <p data-i18n="features.ai.desc">State a wish in the chat: the Assistant plans, builds and repairs tests in its own workspace and changes nothing without your approval; unattended repair ends in a pull request. Plus LLM failure analysis. OpenAI, Anthropic, OpenRouter, Ollama or LiteLLM; opt-in.</p>
+        <p data-i18n="features.ai.desc">State a wish in the chat: the Assistant plans, builds and repairs tests in its own workspace and changes your project only with your approval, or by itself after a passed run if you switch that on; it records tests in the browser and in Windows programs; unattended repair ends in a pull request. Plus LLM failure analysis. OpenAI, Anthropic, OpenRouter, Ollama or LiteLLM; opt-in.</p>
       </div>
       <div class="feature-card fade-up fade-up-delay-3">
         <div class="feature-icon feature-icon-blue">&#x1F512;</div>
@@ -932,7 +932,7 @@
               <div class="os-tabs"><button class="os-tab active" onclick="switchOS(this, 'zip', 'unix')">macOS / Linux</button><button class="os-tab" onclick="switchOS(this, 'zip', 'win')">Windows</button></div>
               <div class="os-panel active" id="zip-unix"><div class="code-block"><button class="copy-btn" data-i18n="copy">Copy</button><code>chmod +x install-mac-and-linux.sh
 ./install-mac-and-linux.sh</code></div></div>
-              <div class="os-panel" id="zip-win"><div class="code-block"><button class="copy-btn" data-i18n="copy">Copy</button><code>install-windows.bat</code></div></div>
+              <div class="os-panel" id="zip-win"><div class="code-block"><button class="copy-btn" data-i18n="copy">Copy</button><code><span class="comment">REM nothing to do: the first start installs</span></code></div></div>
             </div>
           </div>
           <div class="step-mini">
@@ -1158,7 +1158,7 @@ const T = {
     'features.reports.title': 'Reports & Deep Analysis',
     'features.reports.desc': 'Auto-parse output.xml, export results as CSV/JSON/JUnit. Detect trends, find flaky tests, 15 KPIs across 5 categories in the deep analysis.',
     'features.ai.title': 'Assistant & AI Analysis',
-    'features.ai.desc': 'State a wish in the chat: the Assistant plans, builds and repairs tests in its own workspace and changes nothing without your approval; unattended repair ends in a pull request. Plus LLM failure analysis. OpenAI, Anthropic, OpenRouter, Ollama or LiteLLM; opt-in.',
+    'features.ai.desc': 'State a wish in the chat: the Assistant plans, builds and repairs tests in its own workspace and changes your project only with your approval, or by itself after a passed run if you switch that on; it records tests in the browser and in Windows programs; unattended repair ends in a pull request. Plus LLM failure analysis. OpenAI, Anthropic, OpenRouter, Ollama or LiteLLM; opt-in.',
     'features.rbac.title': 'Roles & Access Control',
     'features.rbac.desc': 'RBAC with four levels: Viewer, Runner, Editor, Admin. JWT authentication, multi-user ready.',
     'screenshots.title': 'RoboScope in Action',
@@ -1239,7 +1239,7 @@ const T = {
     'features.reports.title': 'Reports & Tiefenanalyse',
     'features.reports.desc': 'output.xml automatisch parsen, Ergebnisse als CSV/JSON/JUnit exportieren. Trends erkennen, Flaky Tests aufsp\u00fcren, 15 KPIs in 5 Kategorien in der Tiefenanalyse.',
     'features.ai.title': 'Assistent & KI-Analyse',
-    'features.ai.desc': 'Einen Wunsch in den Chat schreiben: Der Assistent plant, baut und repariert Tests in einem eigenen Arbeitsbereich und \u00e4ndert nichts ohne Ihre Freigabe; die unbeaufsichtigte Reparatur endet in einem Pull Request. Dazu LLM-Fehleranalyse. OpenAI, Anthropic, OpenRouter, Ollama oder LiteLLM; opt-in.',
+    'features.ai.desc': 'Einen Wunsch in den Chat schreiben: Der Assistent plant, baut und repariert Tests in einem eigenen Arbeitsbereich und \u00e4ndert Ihr Projekt nur mit Ihrer Freigabe oder, wenn Sie das einschalten, selbst nach einem bestandenen Lauf; er nimmt Tests im Browser und in Windows-Programmen auf; die unbeaufsichtigte Reparatur endet in einem Pull Request. Dazu LLM-Fehleranalyse. OpenAI, Anthropic, OpenRouter, Ollama oder LiteLLM; opt-in.',
     'features.rbac.title': 'Rollen & Zugriff',
     'features.rbac.desc': 'RBAC mit vier Stufen: Viewer, Runner, Editor, Admin. JWT-Authentifizierung, Multi-User ready.',
     'screenshots.title': 'RoboScope in Aktion',
@@ -1320,7 +1320,7 @@ const T = {
     'features.reports.title': 'Rapports & analyse approfondie',
     'features.reports.desc': 'Analyse automatique d\u2019output.xml, export CSV/JSON/JUnit. D\u00e9tectez les tendances, trouvez les tests instables, 15 KPIs dans 5 cat\u00e9gories.',
     'features.ai.title': 'Assistant & analyse IA',
-    'features.ai.desc': 'Formulez un souhait dans le chat : l\u2019Assistant planifie, construit et r\u00e9pare des tests dans son propre espace de travail et ne change rien sans votre approbation ; la r\u00e9paration sans surveillance aboutit \u00e0 une pull request. Plus l\u2019analyse des \u00e9checs par LLM. OpenAI, Anthropic, OpenRouter, Ollama ou LiteLLM ; sur activation.',
+    'features.ai.desc': 'Formulez un souhait dans le chat : l\u2019Assistant planifie, construit et r\u00e9pare des tests dans son propre espace de travail et ne modifie votre projet qu\u2019avec votre approbation ou, si vous l\u2019activez, de lui-m\u00eame apr\u00e8s une ex\u00e9cution r\u00e9ussie ; il enregistre des tests dans le navigateur et dans des programmes Windows ; la r\u00e9paration sans surveillance aboutit \u00e0 une pull request. Plus l\u2019analyse des \u00e9checs par LLM. OpenAI, Anthropic, OpenRouter, Ollama ou LiteLLM ; sur activation.',
     'features.rbac.title': 'R\u00f4les & contr\u00f4le d\u2019acc\u00e8s',
     'features.rbac.desc': 'RBAC \u00e0 quatre niveaux\u00a0: Viewer, Runner, Editor, Admin. Authentification JWT, multi-utilisateurs.',
     'screenshots.title': 'RoboScope en action',
@@ -1401,7 +1401,7 @@ const T = {
     'features.reports.title': 'Informes y an\u00e1lisis profundo',
     'features.reports.desc': 'Parseo autom\u00e1tico de output.xml, exportaci\u00f3n CSV/JSON/JUnit. Detecta tendencias, encuentra pruebas inestables, 15 KPIs en 5 categor\u00edas.',
     'features.ai.title': 'Asistente y an\u00e1lisis IA',
-    'features.ai.desc': 'Exprese un deseo en el chat: el Asistente planifica, construye y repara pruebas en su propio espacio de trabajo y no cambia nada sin su aprobaci\u00f3n; la reparaci\u00f3n desatendida termina en una pull request. Adem\u00e1s, an\u00e1lisis de fallos con LLM. OpenAI, Anthropic, OpenRouter, Ollama o LiteLLM; opcional.',
+    'features.ai.desc': 'Exprese un deseo en el chat: el Asistente planifica, construye y repara pruebas en su propio espacio de trabajo y solo cambia su proyecto con su aprobaci\u00f3n o, si usted lo activa, por s\u00ed mismo tras una ejecuci\u00f3n superada; graba pruebas en el navegador y en programas de Windows; la reparaci\u00f3n desatendida termina en una pull request. Adem\u00e1s, an\u00e1lisis de fallos con LLM. OpenAI, Anthropic, OpenRouter, Ollama o LiteLLM; opcional.',
     'features.rbac.title': 'Roles y control de acceso',
     'features.rbac.desc': 'RBAC con cuatro niveles: Viewer, Runner, Editor, Admin. Autenticaci\u00f3n JWT, multi-usuario.',
     'screenshots.title': 'RoboScope en acci\u00f3n',

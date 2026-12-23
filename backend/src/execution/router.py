@@ -307,6 +307,10 @@ class SelectorHealthResponse(BaseModel):
 # not a full log parser. Falls back to empty list on anything we don't
 # understand rather than hallucinating.
 _LOCATOR_FAILURE_PATTERNS: tuple[str, ...] = (
+    # Playwright names the selector in single quotes, escaping those inside it:
+    # `locator('text="Go"') resolved to 3 elements`, `waiting for locator('…')`
+    r"locator\('((?:[^'\\]|\\.)+)'\)\s+resolved\s+to",
+    r"waiting\s+for\s+locator\('((?:[^'\\]|\\.)+)'\)",
     # Robot Framework `Element '<locator>' not found`
     r"Element\s+'([^']+)'\s+(?:not\s+found|did\s+not\s+appear)",
     # Browser library `locator('<locator>').click: Timeout`
@@ -325,7 +329,7 @@ def _extract_failed_locators(output_text: str) -> list[str]:
     seen: set[str] = set()
     for pattern in _LOCATOR_FAILURE_PATTERNS:
         for m in _re.finditer(pattern, output_text, flags=_re.IGNORECASE):
-            loc = m.group(1).strip()
+            loc = m.group(1).strip().replace("\\'", "'")
             if loc and loc not in seen:
                 seen.add(loc)
                 hits.append(loc)
@@ -353,6 +357,8 @@ def get_run_selector_health(
     import json as _json
     from pathlib import Path
 
+    from RoboScopeHeal.candidate_finder import same_locator
+
     run = db.get(ExecutionRun, run_id)
     if run is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
@@ -379,7 +385,7 @@ def get_run_selector_health(
     except Exception:
         return SelectorHealthResponse(
             has_sidecar=False,
-            sidecar_path=str(sidecar_path.relative_to(repo_root)),
+            sidecar_path=sidecar_path.relative_to(repo_root).as_posix(),
             failed_locators=[],
         )
     commands = flow_data.get("commands") or []
@@ -389,7 +395,7 @@ def get_run_selector_health(
         for cand in cmd.get("selector_candidates") or []:
             value = cand.get("value")
             if value:
-                locator_to_command.setdefault(value, cmd)
+                locator_to_command.setdefault(same_locator(value), cmd)
 
     # Pull failed locators out of the run output.
     output_text_parts: list[str] = []
@@ -406,7 +412,7 @@ def get_run_selector_health(
 
     hits: list[SelectorHealthHit] = []
     for loc in failed_locators:
-        cmd = locator_to_command.get(loc)
+        cmd = locator_to_command.get(same_locator(loc))
         if cmd is None:
             # Not a recorder-originated selector — still surface it so
             # the user sees "this failed but we can't offer alternatives".
@@ -430,7 +436,7 @@ def get_run_selector_health(
 
     return SelectorHealthResponse(
         has_sidecar=True,
-        sidecar_path=str(sidecar_path.relative_to(repo_root)),
+        sidecar_path=sidecar_path.relative_to(repo_root).as_posix(),
         failed_locators=hits,
     )
 
@@ -542,7 +548,7 @@ def get_run_failure_digest(
     for item, key in places:
         root = next((r for r in roots if item[key] and Path(item[key]).is_relative_to(r)), None)
         if root:
-            item[key] = str(Path(item[key]).relative_to(root))
+            item[key] = Path(item[key]).relative_to(root).as_posix()
     # The CLI can mask only names its own target map declares, so the server masks the
     # team's secrets, cut-off forms included (the digest cuts long text).
     from roboscope.masking import mask_values
@@ -748,7 +754,7 @@ def apply_heal_patch(
             ]
             if len(healed_hits) == 1:
                 return HealPatchApplyResponse(
-                    file_path=str(path.relative_to(repo_root)),
+                    file_path=path.relative_to(repo_root).as_posix(),
                     line_number=healed_hits[0] + 1,
                     applied=False,
                     reason="already_patched",
@@ -804,7 +810,7 @@ def apply_heal_patch(
         detail={
             "run_id": run.id,
             "heal_index": heal_index,
-            "file_path": str(target.relative_to(repo_root)),
+            "file_path": target.relative_to(repo_root).as_posix(),
             "line_number": line_idx + 1,
             "keyword": entry.keyword,
             "original_selector": entry.original_selector,
@@ -815,7 +821,7 @@ def apply_heal_patch(
     db.commit()
 
     return HealPatchApplyResponse(
-        file_path=str(target.relative_to(repo_root)),
+        file_path=target.relative_to(repo_root).as_posix(),
         line_number=line_idx + 1,
         applied=True,
     )

@@ -385,3 +385,12 @@ def test_a_long_result_is_cut_with_a_note(client, standin, admin_user, db_sessio
     assert out["c"].startswith("[{")
     assert "[Cut: 100 of " in out["c"]
     assert len(out["c"]) < 300
+
+
+def test_an_id_written_into_the_name_is_taken_as_the_parameter():
+    assert actions._filled_in("GET /runs/7/failures", {}) == (
+        "GET /runs/{run_id}/failures",
+        {"run_id": 7},
+    )
+    assert actions._filled_in("GET /runs", {"page": 2}) == ("GET /runs", {"page": 2})
+    assert actions._filled_in("GET /runs/../settings", {}) == ("GET /runs/../settings", {})

@@ -163,6 +163,7 @@ class SubprocessRunner(AbstractRunner):
                 cwd=repo_path,
                 env=env,
                 text=True,
+                errors="replace",  # an undecodable byte must not end the reader thread
                 bufsize=1,
                 preexec_fn=preexec,
             )

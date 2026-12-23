@@ -536,15 +536,23 @@ const de: DocsContent = [
 </ul>
 <p>
   Das Ergebnis ist also ein fertiger Test, dessen letzter Lauf bestanden hat, im Arbeitsbereich; du liest den
-  Diff und gibst ihn einmal frei.
+  Diff und gibst ihn einmal frei. RoboScope prüft das selbst: In diesem Modus kann der Assistent das Übernehmen erst
+  vorschlagen, wenn ein Lauf genau dieser Änderung bestanden hat, und die Karte warnt, wenn die Tests weniger prüfen
+  als vorher.
+</p>
+<h4>Einen fehlgeschlagenen Lauf reparieren</h4>
+<p>
+  Ein fehlgeschlagener Lauf hat den Knopf <strong>Automatisch reparieren</strong>. Er öffnet eine Unterhaltung, in der
+  der Assistent die Ursache findet, den Test in seinem Arbeitsbereich ändert und ihn ausführt, bis er besteht. Die erste
+  Reparatur in einem Projekt fragt auch nach der Zielkarte: den Adressen, die seine Tests öffnen dürfen.
 </p>
 <h4>Ein- und ausschalten</h4>
 <ul>
   <li>Ein Administrator schaltet das Flag <code>assistantAutonomousBuilding</code> ein (Testbau muss auch an
       sein). Die nötige Rolle legt <code>features.assistantAutonomousBuilding.role</code> fest (Standard
       <strong>Editor</strong>).</li>
-  <li>In einer Unterhaltung setzt du über der Eingabe das Häkchen <strong>Autonom bauen</strong>. Jede neue
-      Unterhaltung beginnt ohne; der Assistent selbst kann es nie einschalten.</li>
+  <li>Setze an der Eingabe das Häkchen <strong>Auto-Modus</strong>, auf der Startseite oder in einer
+      Unterhaltung. Jede neue Unterhaltung beginnt ohne; der Assistent selbst kann es nie einschalten.</li>
   <li>Solange es an ist, steht über der Eingabe ein Hinweis mit <strong>Ausschalten</strong>: ab der nächsten
       Aktion wird wieder gefragt. <strong>Stopp</strong> beendet die Antwort wie immer.</li>
 </ul>
@@ -552,6 +560,45 @@ const de: DocsContent = [
   <strong>Grenze:</strong> Die Änderungsprüfung ist statisch (siehe <em>Unbeaufsichtigte Reparatur</em>); der
   Wächter über den ganzen Lauf und dein Lesen des Diffs vor dem Übernehmen bleiben als Schutz.
 </p>`
+      },
+      {
+        id: 'assistant-recording-desktop',
+        title: 'Im Chat aufnehmen und Windows-Programme bedienen',
+        content: `
+<h4>Einen Test im Chat aufnehmen</h4>
+<ol>
+  <li>Schreib zum Beispiel: <em>Nimm einen Test für die Anmeldung im Projekt Shop auf.</em> Für ein Windows-Programm nenne
+      das Programm.</li>
+  <li>Klick auf der Karte auf <strong>Aufnahme starten</strong> und mach vor, was der Test tun soll. Die Schritte
+      erscheinen auf der Karte; überflüssige entfernst du mit ×.</li>
+  <li>Klick auf <strong>Stoppen und speichern</strong>. Die Aufnahme liegt im Arbeitsbereich der Unterhaltung, noch nicht
+      im Projekt. Der Assistent führt sie aus und bessert nach, bis sie besteht.</li>
+</ol>
+<p>Der Assistent kann eine Aufnahme nur anbieten, nie selbst starten.</p>
+<h4>Windows-Programme bedienen lassen</h4>
+<p>
+  Der Assistent kann ein Windows-Programm auf dem Computer bedienen, auf dem RoboScope läuft, mit dessen Maus und
+  Tastatur. Voraussetzungen:
+</p>
+<ul>
+  <li>Ein Administrator schaltet das Flag <code>assistantDesktop</code> ein (der Testbau muss auch an sein).</li>
+  <li>Die Zielkarte nennt das Programm unter <strong>Windows-Programme</strong>. Shells und Interpreter sind nicht erlaubt.</li>
+  <li>Die Umgebung des Projekts enthält <code>robotframework-platynui</code>. Fehlt es, schlägt der Assistent die Installation vor.</li>
+  <li>Du gibst jede Sitzung in einem Browser an diesem Computer frei, auch im Auto-Modus.</li>
+</ul>
+<p>
+  Solange die Sitzung läuft, steht das über der Eingabe, mit einem Knopf zum <strong>Beenden</strong>. Der Assistent
+  erreicht nur die genannten Programme und liest nie, was in einem Passwortfeld steht. Bei gesperrtem Bildschirm nimmt
+  Windows keine Klicks und Tasten an.
+</p>
+<h4>Alles auf einmal annehmen</h4>
+<ul>
+  <li><strong>Alle annehmen</strong> erscheint, sobald mehr als eine Aktion wartet, und gibt alle gezeigten frei. Der Knopf
+      nennt, wie viele davon nicht rückgängig zu machen sind.</li>
+  <li><strong>Bestandene Änderungen immer direkt übernehmen</strong> ist ein Häkchen im Auto-Modus. Eine Änderung kommt dann
+      ohne Klick ins Projekt, wenn ihr letzter Lauf bestanden ist und ihre Tests nicht weniger prüfen als vorher. Sonst fragt
+      der Assistent wie bisher. Veröffentlichen und alles andere fragt immer.</li>
+</ul>`
       },
       {
         id: 'assistant-webhooks',
@@ -587,6 +634,7 @@ const de: DocsContent = [
     <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Sitzungen auf dem Server und im Browser, Probeläufe und Läufe des Arbeitsbereichs</td></tr>
     <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>keine; der Schalter je Repository braucht einen Editor</td><td>Unbeaufsichtigte Reparatur</td></tr>
     <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Autonomes Bauen in einer Unterhaltung: Sitzungen und Läufe des Arbeitsbereichs ohne einzelne Freigabe</td></tr>
+    <tr><td><code>assistantDesktop</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_DESKTOP</code></td><td>keine; jede Sitzung braucht eine Freigabe an diesem Computer</td><td>Sitzungen auf dem Desktop: der Assistent bedient ein Windows-Programm der Zielkarte</td></tr>
   </tbody>
 </table>
 <p>
@@ -1172,6 +1220,31 @@ const de: DocsContent = [
   <li>\u00DCberpr\u00FCfen, bearbeiten und speichern Sie den generierten Test in Ihrem Projekt</li>
 </ol>`,
         tip: 'Der In-App-Recorder funktioniert ohne Browser-Erweiterung. Die Chrome-Erweiterung ist n\u00FCtzlich, wenn Sie in einem Browser aufnehmen m\u00F6chten, in dem Sie bereits angemeldet sind.'
+      },
+      {
+        id: 'recorder-desktop',
+        title: 'Eine Windows-Anwendung aufzeichnen',
+        content: `
+<p>Wählen Sie im Launcher <em>Desktop (Windows)</em>, um statt einer Webseite ein Windows-Programm aufzuzeichnen. RoboScope findet die Elemente mit <strong>PlatynUI</strong> und schreibt einen Test für dessen Library.</p>
+<ul>
+  <li><strong>Programm</strong> wird gestartet und allein aufgezeichnet, z. B. <code>notepad.exe</code>. Leer lassen, um alle Fenster außer Ihrem Browser aufzuzeichnen.</li>
+  <li>Aufgezeichnet werden Klicks (links, rechts, doppelt), das Mausrad, Text und Tastenkürzel wie <code>&lt;Ctrl+S&gt;</code>. Ziehen mit der Maus nicht.</li>
+  <li><strong>Passwörter werden nie aufgezeichnet.</strong> Der Test tippt <code>%{PASSWORD}</code>: Setzen Sie diese Umgebungsvariable für den Lauf.</li>
+  <li>Das geht nur in einem Browser an dem Computer, auf dem RoboScope läuft, unter Windows: Die Aufnahme sieht Maus und Tastatur dieses Computers. Als Administrator gestartete Programme lassen sich nicht aufzeichnen.</li>
+</ul>
+<h4>Den aufgezeichneten Test ausführen</h4>
+<p>Die Umgebung braucht <code>robotframework-platynui</code> (Umgebungen &gt; Pakete oder die Library-Prüfung). RoboScope installiert die Version, die zum Recorder passt; sie ist eine Vorabversion und braucht Python 3.12. Der Test bewegt die echte Maus: Der Desktop muss entsperrt sein, und niemand sollte ihn währenddessen benutzen.</p>
+<pre><code>*** Settings ***
+Library           PlatynUI.BareMetal
+Library           Process
+
+*** Test Cases ***
+Recording 21
+    [Teardown]    Terminate All Processes    kill=True
+    Start Process    notepad.exe
+    Pointer Click    /app:Application[@Name="notepad"]//Edit[@Id="15"]
+    Keyboard Type    /app:Application[@Name="notepad"]//Edit[@Id="15"]    Hello</code></pre>`,
+        tip: 'Warten Sie auf „Aufnahme läuft — bediene die Anwendung“, bevor Sie beginnen; frühere Schritte werden nicht aufgezeichnet.'
       },
       {
         id: 'recorder-anatomy',

@@ -54,6 +54,9 @@ FEATURE_FLAGS: dict[str, bool] = {
     # Autonomous building (ADR-0010): building a test in a conversation runs
     # without the user's click inside a fixed allow-list. Default OFF.
     "assistantAutonomousBuilding": False,
+    # ADR-0011: the assistant drives a Windows program on the server's own desktop, for
+    # the person who sits at it.
+    "assistantDesktop": False,
 }
 
 SETTINGS_CATEGORY = "features"

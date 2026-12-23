@@ -47,7 +47,7 @@ def build_tree(base_path: str, relative_path: str = "") -> TreeNode:
         if item.name.startswith(".") and item.is_dir():
             continue
 
-        rel = str(item.relative_to(Path(base_path)))
+        rel = item.relative_to(Path(base_path)).as_posix()
 
         if item.is_dir():
             child = build_tree(base_path, rel)
@@ -309,7 +309,7 @@ def search_in_repo(base_path: str, query: str, file_type: str | None = None) -> 
         if any(part in IGNORE_DIRS for part in file_path.parts):
             continue
 
-        rel_path = str(file_path.relative_to(base))
+        rel_path = file_path.relative_to(base).as_posix()
 
         # Match filename
         if query_lower in file_path.name.lower():
@@ -363,7 +363,7 @@ def list_all_testcases(base_path: str) -> list[TestCaseInfo]:
     for robot_file in base.rglob("*.robot"):
         if any(part in IGNORE_DIRS for part in robot_file.parts):
             continue
-        rel_path = str(robot_file.relative_to(base))
+        rel_path = robot_file.relative_to(base).as_posix()
         testcases.extend(parse_robot_testcases(base_path, rel_path))
 
     return testcases
@@ -529,7 +529,7 @@ def extract_libraries(base_path: str) -> list[dict]:
         if any(part in IGNORE_DIRS for part in file_path.parts):
             continue
 
-        rel_path = str(file_path.relative_to(base))
+        rel_path = file_path.relative_to(base).as_posix()
 
         try:
             content = file_path.read_text(encoding="utf-8-sig", errors="replace")

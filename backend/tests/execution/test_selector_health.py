@@ -114,6 +114,13 @@ class TestLocatorExtractor:
         txt = 'TimeoutError: waiting for selector "text=Submit" failed'
         assert _extract_failed_locators(txt) == ["text=Submit"]
 
+    def test_matches_an_ambiguous_locator_with_quotes_inside(self) -> None:
+        txt = (
+            "Error: locator.click: Error: strict mode violation: locator('text=\"Go\"') resolved "
+            "to 3 elements:\n  - waiting for locator('text=\"Go\"')\n"
+        )
+        assert _extract_failed_locators(txt) == ['text="Go"']
+
     def test_deduplicates_repeated_locators(self) -> None:
         txt = "Element 'id=x' not found\nwaiting for selector \"id=x\" failed\n"
         assert _extract_failed_locators(txt) == ["id=x"]

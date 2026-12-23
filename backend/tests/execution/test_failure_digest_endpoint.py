@@ -124,7 +124,7 @@ def team_run(tmp_path, db_session: Session, admin_user: User) -> ExecutionRun:
 def local(*args, cwd):
     """The local command, standing in the project checkout like an agent would."""
     return subprocess.run(
-        [ROBOSCOPE, "failures", *args], check=False, capture_output=True, text=True, cwd=cwd
+        [ROBOSCOPE, "failures", *args], check=False, capture_output=True, encoding="utf-8", cwd=cwd
     )
 
 
@@ -239,7 +239,7 @@ def server_mode(run_id, url, token, cwd):
         [ROBOSCOPE, "failures", "--run", str(run_id)],
         check=False,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         cwd=cwd,
         env=env,
     )

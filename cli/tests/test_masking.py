@@ -34,7 +34,12 @@ def roboscope(tmp_path, env):
 
     def run(*args):
         result = subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, env=env, cwd=tmp_path
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            env=env,
+            cwd=tmp_path,
         )
         for value in (SECRET, TOKEN[:12], TOKEN[-12:]):
             assert value not in result.stdout + result.stderr
@@ -136,7 +141,7 @@ _CHILDREN = {f"subprocess.{f}" for f in ("run", "Popen", "call", "check_call", "
 
 def _bypasses(path):
     found = []
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         name = ast.unparse(node) if isinstance(node, ast.Attribute) else ""
         if name in _RAW_WRITES or name.endswith((".buffer", ".fileno")):
             found.append(f"{path.name}:{node.lineno} {name}")

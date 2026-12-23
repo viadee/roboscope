@@ -307,6 +307,8 @@ _PLAN_COLUMNS = (
     # action run without the user's click
     ("assistant_conversations", "autonomous", "BOOLEAN"),
     ("assistant_actions", "automatic", "BOOLEAN"),
+    # (ADR-0011) a proven change goes into the project without a click
+    ("assistant_conversations", "auto_accept", "BOOLEAN"),
 )
 _EXEC_COLUMNS = (
     ("execution_runs", "advanced_config"),

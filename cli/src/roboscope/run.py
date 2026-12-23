@@ -144,7 +144,9 @@ def local(
     # Absolute, as robot runs in `root`.
     argv = build_robot_argv(spec, python=python, output_dir=os.path.abspath(out_dir))
     # Captured, never inherited: robot's console output would bypass the secret mask.
-    done = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=root, env=env)
+    done = subprocess.run(
+        argv, capture_output=True, text=True, errors="replace", check=False, cwd=root, env=env
+    )
     try:
         digest = failure_digest.build(output)
     except (DataError, OSError):

@@ -25,8 +25,10 @@ from src.assistant import (
     approval,
     autonomous,
     budget,
+    desktop,
     lease,
     publish,
+    recordings,
     repair,  # noqa: F401  (registers the repair's own tools)
     sessions,
     workspace,
@@ -53,6 +55,8 @@ from src.assistant.schemas import (
     MessageIn,
     MessageResponse,
     ProviderInUse,
+    RecordingIn,
+    RecordingSaved,
     SessionStart,
     SessionState,
     UsageRow,
@@ -100,16 +104,29 @@ NO_DISPLAY = (
 )
 
 
-def _system_prompt(locale: str | None, building: bool = False) -> str:
-    """`building`: the test-building tools are offered, with their instructions."""
+def _system_prompt(
+    locale: str | None, building: bool = False, alone: bool = False, accepts: bool = False
+) -> str:
+    """`building`: the test-building tools are offered, with their instructions;
+    `alone`: autonomous building is on; `accepts`: and takes a proven change over."""
     prompt = SYSTEM_PROMPT
     if building:
         from src.recording.router import _web_playwright_viable
 
         display = "" if _web_playwright_viable() else f" {NO_DISPLAY}"
         prompt = f"{SYSTEM_PROMPT} {workspace_runs.INSTRUCTIONS} {BROWSER}{display}"
+        if alone:
+            prompt = f"{prompt} {workspace_runs.AUTONOMOUS}"
+        if accepts:
+            prompt = f"{prompt} {workspace_runs.ACCEPTING}"
     language = LANGUAGES.get(locale or "")
     return f"{prompt} Answer in {language}." if language else prompt
+
+
+def _on_this_computer(request: Request) -> bool:
+    from src.recording.router import _on_this_computer as here
+
+    return here(request)
 
 
 def role_floor(db: Session) -> Role:
@@ -350,13 +367,14 @@ def switch_autonomous(
     """Switch autonomous building of the conversation on or off, by its owner only
     (ADR-0010). Outside the action catalog (`/assistant`): the model never reaches
     it. On: 403, audited, with the flags or the role floor against it; off: always,
-    also while a turn runs, whose next action then asks again."""
+    also while a turn runs, whose next action then asks again. `accept`, only with it:
+    a proven change goes into the project without a click (ADR-0011)."""
     conv = _own_conversation(db, user, conversation_id)
     if body.on and (why := autonomous.refusal(db, user)):
         kind = "feature_disabled" if "switched off" in why else f"insufficient_role:{user.role}"
         _audit_block(db, request, user, f"{kind}:assistant_autonomous_building", "assistant")
         raise HTTPException(status_code=403, detail=why)
-    conv.autonomous = body.on
+    conv.autonomous, conv.auto_accept = body.on, body.on and body.accept
     db.commit()
     db.refresh(conv)
     return conv
@@ -432,8 +450,12 @@ def provider_in_use(db: Session = Depends(get_db)) -> AiProvider | None:
 @router.get("/test-building")
 def test_building(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """Whether the user may build and repair tests in the chat now (the start
-    page shows its tiles then)."""
-    return {"available": sessions.refusal(db, user) is None}
+    page shows its tiles then), and switch autonomous building on (its switch is
+    beside the prompt before the first message, too)."""
+    return {
+        "available": sessions.refusal(db, user) is None,
+        "autonomous": autonomous.refusal(db, user) is None,
+    }
 
 
 def _tool_provider(db: Session) -> AiProvider:
@@ -461,7 +483,9 @@ def _turn(
     lease.clear_stop(conv.id, token)
     ctx = ToolContext(db=db, user=user, conversation=conv, token=token)
     try:
-        system = _system_prompt(locale, sessions.offered(ctx))
+        system = _system_prompt(
+            locale, sessions.offered(ctx), autonomous.on(ctx), autonomous.accepts(ctx)
+        )
         yield from run_turn(db, conv, provider, system, ctx, token)
     except (RuntimeError, ValueError) as e:
         db.rollback()
@@ -496,6 +520,7 @@ def approve_action(
     in-process call needs this request's event loop (`actions._request`).
     """
     conv = _own_conversation(db, user, conversation_id)
+    desktop.here.set(_on_this_computer(request))
     return _decided(
         db,
         user,
@@ -517,6 +542,7 @@ def approve_plan(
     """Approve a plan as a whole: its changing steps run in order; an
     irreversible step waits for its own approval. Streams like approving an action."""
     conv = _own_conversation(db, user, conversation_id)
+    desktop.here.set(_on_this_computer(request))
     return _decided(
         db,
         user,
@@ -524,6 +550,44 @@ def approve_plan(
         body,
         lambda: approval.approve_plan(db, request, user, conv, plan_id, body.digests),
     )
+
+
+@router.post("/conversations/{conversation_id}/approve-all")
+def approve_everything(
+    conversation_id: int,
+    request: Request,
+    body: DecisionIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    """Approve every action and plan waiting in the conversation, with one click of its
+    owner, who sees them all (the digests). Streams like approving an action."""
+    conv = _own_conversation(db, user, conversation_id)
+    desktop.here.set(_on_this_computer(request))
+    return _decided(
+        db, user, conv, body, lambda: approval.approve_all(db, request, user, conv, body.digests)
+    )
+
+
+@router.post(
+    "/conversations/{conversation_id}/recordings",
+    response_model=RecordingSaved,
+    status_code=201,
+)
+def save_recording(
+    conversation_id: int,
+    body: RecordingIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Save what the user recorded on the conversation's card as a test in its workspace;
+    it reaches the project as an accepted change. 409 with the reason when it cannot."""
+    conv = _own_conversation(db, user, conversation_id)
+    if why := sessions.refusal(db, user):
+        raise HTTPException(status_code=403, detail=why)
+    with _occupied(db, conv), _refused():
+        path = recordings.save(db, user, conv.id, body.repo_id, body.path, body.flow)
+        return {"path": path}
 
 
 def _decided(db, user, conv, body: DecisionIn, decide) -> StreamingResponse:

@@ -25,7 +25,12 @@ def test_schema_query_and_write_permission_through_databaselibrary(tmp_path):
 
     def roboscope(*args):
         return subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, cwd=tmp_path, env=env
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            cwd=tmp_path,
+            env=env,
         )
 
     def step(*args):

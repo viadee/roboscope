@@ -8,7 +8,7 @@ import pytest
 from git import Repo
 
 from src.repos.service import GitOperationError, get_file_diff
-from tests.conftest import auth_header
+from tests.conftest import auth_header, symlink_or_skip
 from tests.repos.test_save_loop import (  # noqa: F401  (fixtures)
     bare_remote,
     editor_user,
@@ -91,7 +91,7 @@ class TestService:
     def test_symlink_escape_rejected(self, working_clone: Path, tmp_path: Path):
         secret = tmp_path / "secret.txt"
         secret.write_text("secret\n", encoding="utf-8")
-        (working_clone / "link.txt").symlink_to(secret)
+        symlink_or_skip(working_clone / "link.txt", secret)
         with pytest.raises(GitOperationError) as ei:
             get_file_diff(str(working_clone), "link.txt")
         assert ei.value.kind == "bad_path"

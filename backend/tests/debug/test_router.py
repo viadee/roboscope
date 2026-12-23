@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,11 @@ from src.environments.models import Environment
 from src.execution.models import ExecutionRun
 from src.repos.models import Repository
 from tests.conftest import auth_header
+
+# Where the prerequisite check looks for RobotCode in an environment.
+WIN = os.name == "nt"
+BIN, ROBOTCODE = ("Scripts", "robotcode.exe") if WIN else ("bin", "robotcode")
+SITE = "Lib/site-packages" if WIN else "lib/python3.12/site-packages"
 
 # ---------------------------------------------------------------------------
 # Test doubles
@@ -133,14 +139,14 @@ def _make_repo_run(
 
     venv_dir = tmp_path / "venv"
     venv_dir.mkdir()
-    bin_dir = venv_dir / ("Scripts" if hasattr(__import__("os"), "name") and False else "bin")
+    bin_dir = venv_dir / BIN
     bin_dir.mkdir()
     (bin_dir / "python").write_text("# placeholder", encoding="utf-8")
     # DEBUG-4: existing tests assume RobotCode + debugger plugin are
     # installed. Prereq check looks for the binary AND the debugger
     # site-packages dir, so seed both placeholders.
-    (bin_dir / "robotcode").write_text("# placeholder", encoding="utf-8")
-    debugger_dir = venv_dir / "lib" / "python3.12" / "site-packages" / "robotcode" / "debugger"
+    (bin_dir / ROBOTCODE).write_text("# placeholder", encoding="utf-8")
+    debugger_dir = venv_dir / SITE / "robotcode" / "debugger"
     debugger_dir.mkdir(parents=True)
     (debugger_dir / "__init__.py").write_text("", encoding="utf-8")
 
@@ -372,11 +378,11 @@ def _make_repo_with_test(
 
     venv_dir = tmp_path / "venv2"
     venv_dir.mkdir(exist_ok=True)
-    bin_dir = venv_dir / "bin"
+    bin_dir = venv_dir / BIN
     bin_dir.mkdir(exist_ok=True)
     (bin_dir / "python").write_text("# placeholder", encoding="utf-8")
-    (bin_dir / "robotcode").write_text("# placeholder", encoding="utf-8")
-    debugger_dir = venv_dir / "lib" / "python3.12" / "site-packages" / "robotcode" / "debugger"
+    (bin_dir / ROBOTCODE).write_text("# placeholder", encoding="utf-8")
+    debugger_dir = venv_dir / SITE / "robotcode" / "debugger"
     debugger_dir.mkdir(parents=True, exist_ok=True)
     (debugger_dir / "__init__.py").write_text("", encoding="utf-8")
 
@@ -630,7 +636,7 @@ class TestPrereq424:
         # check fires.
         env = db_session.query(Environment).first()
         assert env is not None
-        (Path(env.venv_path) / "bin" / "robotcode").unlink()
+        (Path(env.venv_path) / BIN / ROBOTCODE).unlink()
 
         resp = client.post(
             "/api/v1/debug/sessions",
@@ -650,7 +656,7 @@ class TestPrereq424:
         repo, rel_path = _make_repo_with_test(db_session, runner_user, tmp_path)
         env = db_session.get(Environment, repo.environment_id)
         assert env is not None
-        (Path(env.venv_path) / "bin" / "robotcode").unlink()
+        (Path(env.venv_path) / BIN / ROBOTCODE).unlink()
 
         resp = client.post(
             "/api/v1/debug/sessions",
@@ -668,7 +674,7 @@ class TestPrereq424:
     def test_no_audit_emitted_for_424(self, client: TestClient, db_session, runner_user, tmp_path):
         _, run = _make_repo_run(db_session, runner_user, tmp_path)
         env = db_session.query(Environment).first()
-        (Path(env.venv_path) / "bin" / "robotcode").unlink()
+        (Path(env.venv_path) / BIN / ROBOTCODE).unlink()
 
         resp = client.post(
             "/api/v1/debug/sessions",
@@ -706,13 +712,13 @@ class TestPrereqInstallEndpoint:
     ):
         repo, _ = _make_repo_run(db_session, runner_user, tmp_path)
         env = db_session.query(Environment).first()
-        (Path(env.venv_path) / "bin" / "robotcode").unlink()
+        (Path(env.venv_path) / BIN / ROBOTCODE).unlink()
 
         # Stub the install: drop a fresh placeholder + return success.
         async def fake_install(venv_path: str) -> str:
             v = Path(venv_path)
-            (v / "bin" / "robotcode").write_text("# installed", encoding="utf-8")
-            (v / "lib" / "python3.12" / "site-packages" / "robotcode" / "debugger").mkdir(
+            (v / BIN / ROBOTCODE).write_text("# installed", encoding="utf-8")
+            (v / SITE / "robotcode" / "debugger").mkdir(
                 parents=True,
                 exist_ok=True,
             )
@@ -744,7 +750,7 @@ class TestPrereqInstallEndpoint:
     ):
         repo, _ = _make_repo_run(db_session, runner_user, tmp_path)
         env = db_session.query(Environment).first()
-        (Path(env.venv_path) / "bin" / "robotcode").unlink()
+        (Path(env.venv_path) / BIN / ROBOTCODE).unlink()
 
         from src.debug.prereq import PrereqInstallFailed
 

@@ -277,6 +277,13 @@ DEFAULT_SETTINGS = [
         "description": "Lowest role that may switch on autonomous building in a conversation (viewer, runner, editor, admin).",
     },
     {
+        "key": "features.assistantDesktop",
+        "value": "false",
+        "value_type": "bool",
+        "category": "features",
+        "description": "Let the assistant drive a Windows program of the target map on the desktop of the computer RoboScope runs on. Each session starts with a click in a browser on that computer; test building must be on.",
+    },
+    {
         "key": "assistant_sessions_max",
         "value": "3",
         "value_type": "int",

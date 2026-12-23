@@ -14,6 +14,7 @@ import { extractErrorDetail } from '@/utils/errors'
 import i18n from '@/i18n'
 import {
   approveAction,
+  approveAll,
   approvePlan,
   createConversation,
   declineAction,
@@ -21,6 +22,7 @@ import {
   editAction,
   getChatProvider,
   getConversation,
+  getTestBuilding,
   renameConversation,
   listConversations,
   stopAnswer,
@@ -55,6 +57,15 @@ const busy = computed(() => streamState.value === 'connecting' || streamState.va
 /** The server continues the open conversation by itself, after a run or build
  *  it waited for ended (#99): no stream of ours, the result arrives on reload. */
 const continuing = computed(() => !busy.value && !!current.value?.working)
+/** The user may build and repair tests in the chat, and may do so in auto mode. */
+const building = ref(false)
+const autonomousAvailable = ref(false)
+/** Auto mode for the conversation the next message begins: off again after each. */
+const autonomousNext = ref(false)
+/** With auto mode: a change whose run passed goes into the project at once. The
+ *  user's last choice, kept in this browser for the next conversations. */
+const ACCEPT_KEY = 'assistant.autoAccept'
+const acceptNext = ref(localStorage.getItem(ACCEPT_KEY) === 'true')
 /** The prompt's text, shared so a tile on the start page can fill it. */
 const draft = ref('')
 
@@ -80,7 +91,15 @@ async function load(): Promise<void> {
     // Refused (403) below the chat's role floor: the prompt stays hidden, and
     // so does the setup card (the assistant is set up, just not for this user).
     provider.value = enabled ? await getChatProvider() : null
-    if (provider.value) conversations.value = await listConversations()
+    if (provider.value) {
+      const [list, may] = await Promise.all([
+        listConversations(),
+        getTestBuilding().catch(() => ({ available: false, autonomous: false })), // refused: not offered
+      ])
+      conversations.value = list
+      building.value = may.available
+      autonomousAvailable.value = !!may.autonomous
+    }
     available.value = provider.value !== null
     if (available.value) {
       setup.value = null
@@ -121,11 +140,21 @@ async function send(content: string): Promise<void> {
   streamState.value = 'connecting'
   try {
     if (!current.value) {
-      current.value = { ...(await createConversation()), messages: [], actions: [] }
+      let begun = await createConversation()
+      // Before the first message, so that its answer already works in auto mode.
+      if (autonomousNext.value) begun = { ...begun, ...(await switchAutonomous(begun.id, true, acceptNext.value)) }
+      autonomousNext.value = false
+      current.value = {
+        ...begun,
+        autonomous_available: autonomousAvailable.value,
+        messages: [],
+        actions: [],
+      }
     }
   } catch (e) {
     streamState.value = 'error'
-    error.value = message(e)
+    error.value = extractErrorDetail(e, message(e))
+    if (!draft.value) draft.value = content // nothing was sent: the words stay
     return
   }
   const conv = current.value
@@ -154,6 +183,18 @@ async function approveWholePlan(planId: number): Promise<void> {
     (conv.actions ?? []).filter((a) => a.plan_id === planId).map((a) => [a.id, a.digest ?? '']),
   )
   await follow(conv, 0, (h) => approvePlan(conv.id, planId, digests, h))
+}
+
+/** Approve everything that waits in the conversation, in order, as it is shown. */
+async function approveEverything(): Promise<void> {
+  const conv = current.value
+  if (!hasToken() || !conv || busy.value) return
+  error.value = ''
+  streamState.value = 'connecting'
+  const digests = Object.fromEntries(
+    (conv.actions ?? []).filter((a) => a.state === 'pending').map((a) => [a.id, a.digest ?? '']),
+  )
+  await follow(conv, 0, (h) => approveAll(conv.id, digests, h))
 }
 
 async function decline(action: PendingAction): Promise<void> {
@@ -302,19 +343,39 @@ function reset(): void {
   setup.value = null
   conversations.value = []
   draft.value = ''
+  building.value = false
+  autonomousAvailable.value = false
+  autonomousNext.value = false
   startNew()
+}
+
+/** Begin a new conversation, in auto mode when the user may, with this request. */
+function begin(content: string): Promise<void> {
+  startNew()
+  autonomousNext.value = autonomousAvailable.value
+  return send(content)
 }
 
 /** Switch autonomous building of the open conversation; off works also while it
  *  answers. Throws the server's reason (flag off, role too low) for the switch to show. */
-async function setAutonomous(on: boolean): Promise<void> {
+async function setAutonomous(on: boolean, accept = acceptNext.value): Promise<void> {
   const conv = current.value
   if (!hasToken() || !conv) return
   try {
-    conv.autonomous = (await switchAutonomous(conv.id, on)).autonomous
+    const now = await switchAutonomous(conv.id, on, accept)
+    conv.autonomous = now.autonomous
+    conv.auto_accept = now.auto_accept
   } catch (e) {
     throw new Error(extractErrorDetail(e, message(e)))
   }
+}
+
+/** Whether a proven change goes into the project at once: remembered for the next
+ *  conversations, and set in the open one when its auto mode is on. */
+async function setAutoAccept(accept: boolean, open: boolean): Promise<void> {
+  if (open) await setAutonomous(true, accept)
+  acceptNext.value = accept
+  localStorage.setItem(ACCEPT_KEY, String(accept))
 }
 
 async function rename(id: number, title: string): Promise<void> {
@@ -344,12 +405,17 @@ export function useAssistant() {
     changed,
     error,
     draft,
+    building,
+    autonomousAvailable,
+    autonomousNext,
+    begin,
     init,
     open,
     startNew,
     send,
     approve,
     approveWholePlan,
+    approveEverything,
     decline,
     edit,
     stop,
@@ -357,5 +423,7 @@ export function useAssistant() {
     remove,
     reset,
     setAutonomous,
+    acceptNext,
+    setAutoAccept,
   }
 }

@@ -9,11 +9,14 @@ import { useI18n } from 'vue-i18n'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAssistant } from '@/composables/useAssistant'
 import type { AssistantMessage, PendingAction } from '@/api/assistant.api'
+import AssistantApproveAll from './AssistantApproveAll.vue'
 import AssistantAutonomous from './AssistantAutonomous.vue'
 import AssistantBlock from './AssistantBlock.vue'
 import AssistantBrowserSession from './AssistantBrowserSession.vue'
+import AssistantDesktopSession from './AssistantDesktopSession.vue'
 import AssistantPendingAction from './AssistantPendingAction.vue'
 import AssistantPlan from './AssistantPlan.vue'
+import AssistantRecording from './AssistantRecording.vue'
 import { blocksOf, viewsOf } from './blocks'
 
 const props = defineProps<{ page?: boolean }>()
@@ -31,10 +34,34 @@ const {
   stop,
   approve,
   approveWholePlan,
+  approveEverything,
   decline,
   edit,
   setAutonomous,
+  autonomousAvailable,
+  autonomousNext,
+  acceptNext,
+  setAutoAccept,
 } = useAssistant()
+/** Auto mode, of the open conversation or, on the start page, of the one the
+ *  next message begins. */
+const auto = computed(() => (props.page ? !!current.value?.autonomous : autonomousNext.value))
+const autoAvailable = computed(() =>
+  props.page ? !!current.value?.autonomous_available : autonomousAvailable.value,
+)
+async function toggleAuto(on: boolean) {
+  if (props.page) await setAutonomous(on)
+  else autonomousNext.value = on
+}
+const accept = computed(() => (props.page ? !!current.value?.auto_accept : acceptNext.value))
+/** The start page has no conversation yet: only the choice is kept. */
+const toggleAccept = (on: boolean) => setAutoAccept(on, props.page && !!current.value)
+/** A recording can start only as the conversation's latest word: no later message
+ *  of the user, and no answer on its way. */
+const lastUser = computed(() =>
+  (current.value?.messages ?? []).reduce((last, m, i) => (m.role === 'user' ? i : last), -1),
+)
+const recorded = (path: string) => send(t('assistant.recording.savedMessage', { path }))
 const blocks = computed(() => blocksOf(current.value?.messages ?? []))
 const views = computed(() => viewsOf(current.value?.messages ?? []))
 
@@ -60,16 +87,17 @@ watch(
   () => atEnd && toEnd(),
 )
 
-/** The latest approved start of a session in the user's browser: its hint follows it. */
-const browserStart = computed(
-  () =>
-    [...(current.value?.actions ?? [])].reverse().find(
-      (a) =>
-        a.action === 'POST /sessions/{conversation_id}/{repo_id}' &&
-        a.values.runs_in === 'browser' &&
-        a.state === 'executed',
-    )?.id ?? 0,
-)
+/** The latest approved start of a session in the user's browser, or on this computer's
+ *  desktop: its hint follows it. */
+const startedIn = (where: string) =>
+  [...(current.value?.actions ?? [])].reverse().find(
+    (a) =>
+      a.action === 'POST /sessions/{conversation_id}/{repo_id}' &&
+      a.values.runs_in === where &&
+      a.state === 'executed',
+  )?.id ?? 0
+const browserStart = computed(() => startedIn('browser'))
+const desktopStart = computed(() => startedIn('desktop'))
 
 const actionsOf = (callId: string) =>
   (current.value?.actions ?? []).filter((a) => a.tool_call_id === callId)
@@ -162,6 +190,13 @@ function onKeydown(e: KeyboardEvent) {
               @approve="(s) => (toPrompt(), approve(s))"
               @decline="(s) => (toPrompt(), decline(s))"
             />
+            <AssistantRecording
+              v-if="c.name === 'offer_recording'"
+              :conversation-id="current.id"
+              :offer="c.arguments"
+              :open="i > lastUser && !busy && !continuing"
+              @saved="recorded"
+            />
           </template>
           <AssistantBlock
             v-for="b in blocks[i]"
@@ -187,6 +222,11 @@ function onKeydown(e: KeyboardEvent) {
       :conversation-id="current.id"
       :started="browserStart"
     />
+    <AssistantDesktopSession
+      v-if="page && current && desktopStart"
+      :conversation-id="current.id"
+      :started="desktopStart"
+    />
     <p v-if="current?.tokens_used" class="text-muted text-sm" data-testid="assistant-usage">
       {{
         t(current.tokens_estimated ? 'assistant.tokensEstimated' : 'assistant.tokensUsed', {
@@ -204,11 +244,18 @@ function onKeydown(e: KeyboardEvent) {
       {{ error || t('assistant.failed') }}
     </p>
 
-    <AssistantAutonomous
+    <AssistantApproveAll
       v-if="page && current"
-      :on="!!current.autonomous"
-      :available="!!current.autonomous_available"
-      :toggle="setAutonomous"
+      :actions="current.actions ?? []"
+      :disabled="busy || continuing"
+      @approve="toPrompt(); approveEverything()"
+    />
+    <AssistantAutonomous
+      :on="auto"
+      :available="autoAvailable"
+      :toggle="toggleAuto"
+      :accept="accept"
+      :set-accept="toggleAccept"
     />
     <p v-if="provider" class="text-muted text-sm" data-testid="assistant-provider">
       {{ t('assistant.providerInUse', { name: provider.name, model: provider.model_name }) }}

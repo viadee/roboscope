@@ -19,6 +19,31 @@ def read(root: str) -> dict | None:
     return targets.load(root)
 
 
+_WEB = re.compile(r"https?://[^\s'\"<>`$|/\\]+", re.IGNORECASE)
+_SAID = re.compile(r"\s*(#|\.\.\.|\[?documentation\b|metadata\b)", re.IGNORECASE)
+
+
+def opened(root: str, limit: int = 30) -> dict[str, str]:
+    """The web addresses the repository's test and resource files name in their
+    steps and variables, each with the first file that does: a map must hold them
+    all, or it stops the runs that open the missing ones. An address put together
+    from variables is not seen."""
+    found: dict[str, str] = {}
+    for path in sorted(Path(root).rglob("*")):
+        rel = path.relative_to(root)
+        if path.suffix not in (".robot", ".resource") or any(p[0] == "." for p in rel.parts):
+            continue
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if not _SAID.match(line):
+                for url in _WEB.findall(line):
+                    found.setdefault(url.lower(), rel.as_posix())
+    return dict(list(found.items())[:limit])
+
+
 _STRINGS = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'')
 
 

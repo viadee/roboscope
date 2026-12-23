@@ -25,6 +25,11 @@ page, a redirect, a keyword from a resource file that opens its own address), an
 `name.domain` passed positionally (`Connect To Database  ...  db.prod  5432`), which looks
 like a CSS locator or a file name. Named arguments (`db_host=`, `url=`) and URLs are seen.
 
+A step of PlatynUI drives the desktop of the computer it runs on. It must name an element
+by an XPath that starts at a program some target lists in `programs`, and stays below it
+(`_check_desktop`), so it reaches no other window. What the program itself opens is part
+of it.
+
 `roboscope run` (and a server run in a directory with a target map) applies the same
 guard to every library keyword of the run (`roboscope.run_guard`).
 """
@@ -51,10 +56,12 @@ HEADER = """\
 #               * matches within one part of a host name; a port, or a scheme without
 #               a port, limits the port; paths are ignored. file:PATH names an SQLite
 #               database file, relative to this directory.
+#   programs    the only Windows programs a desktop session may drive: a file name or a path,
+#               like notepad.exe
 #   writes      true lets a database target take writing statements (clean-up);
 #               without it the target is read-only.
 """
-FIELDS = ["technology", "access", "library", "addresses", "secrets", "writes"]
+FIELDS = ["technology", "access", "library", "addresses", "programs", "secrets", "writes"]
 
 # An address inside any argument: a URL with a host. `jdbc:postgresql://h` counts too, and
 # so do the forms a browser also accepts for web URLs: `https:host`, `https:\\host`.
@@ -90,6 +97,32 @@ _TOUCHES_TARGETS = re.compile(
     r"|shouldbetrue|shouldnotbetrue|if$|unless$"  # evaluate their conditions as Python
 )
 
+# PlatynUI's keywords no other common library has; the rest only with the library's name.
+_DESKTOP = re.compile(
+    r"platynui\b|(pointer(click|multiclick|press|release|moveto|scroll)|keyboard(type|press|release)"
+    r"|(activate|close|maximize|minimize|move|resize|restore|moveandresize)window"
+    r"|bringtofront|getelementatpoint)$"
+)
+_DESKTOP_FREE = ("setquerysettings", "getpointerposition")  # touch no element
+_PROGRAM_ROOT = re.compile(r"/app:Application\[@Name=(?:\"([^\"]+)\"|'([^']+)')\](?=/)")
+# Another way out of the program: a union, a parent or other axis, a path from the root,
+# a function as a step (`/root()`), a comment, a variable.
+_LEAVES = re.compile(
+    r"\||\.\.|::|\bapp:|\(:|,\s*/|(?<![\w\])/])(?<!/\*)/|/\s*[\w:.-]+\s*\(|[$@&%]\{"
+    r"|\b(?:union|intersect|except|return)\b"
+)
+# Shells and interpreters: a program that runs whatever is typed into it is no target.
+_SHELLS = {
+    "cmd", "powershell", "powershell_ise", "pwsh", "wt", "windowsterminal", "conhost", "bash",
+    "wsl", "wscript", "cscript", "mshta", "python", "pythonw", "explorer", "regedit", "mmc",
+    "rundll32", "taskmgr",
+}  # fmt: skip
+
+NO_PROGRAM = (
+    "{what}: a step on the desktop must name its element by an XPath that starts with "
+    '/app:Application[@Name="..."] for a program in {map} (programs: {names}) and stays below '
+    "it. Stop and ask the user before you touch another program."
+)
 NO_MAP = (
     "no target map ({map}), so no step may touch a target. Stop and ask the user which "
     "targets and addresses you may use, then record them with `roboscope targets add`."
@@ -121,7 +154,7 @@ def load(root):
     for name, target in data.items():
         if not isinstance(target, dict):
             raise MapError(f"{MAP}: {name} must be a table, written [{name}]")
-        for key in ("addresses", "secrets"):
+        for key in ("addresses", "programs", "secrets"):
             value = target.get(key, [])
             if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
                 raise MapError(f'{MAP}: {name}.{key} must be a list of strings, like ["a"]')
@@ -130,7 +163,18 @@ def load(root):
         for address in target.get("addresses", []):
             if not _readable(address):
                 raise MapError(f"{MAP}: {name}.addresses: {address!r} is not an address")
+        for program in target.get("programs", []):
+            if not _drivable(program):
+                raise MapError(
+                    f"{MAP}: {name}.programs: {program!r} is not a program a session may drive "
+                    "(a file name or path of an application; no shell or interpreter)"
+                )
     return data
+
+
+def _drivable(program):
+    name = program_name(program).lower()
+    return bool(name) and '"' not in name and name not in _SHELLS
 
 
 def _readable(address):
@@ -140,6 +184,17 @@ def _readable(address):
         return bool(_host_port(address)[0])
     except ValueError:
         return False
+
+
+def program_name(program):
+    """What PlatynUI calls the application of `program`: its file name without the ending."""
+    name = re.split(r"[\\/]", program.strip().strip('"'))[-1]
+    return re.sub(r"\.exe$", "", name, flags=re.IGNORECASE)
+
+
+def programs(data):
+    """The names of the programs the map's targets list."""
+    return [program_name(p) for t in data.values() for p in t.get("programs", [])]
 
 
 def is_file(address):
@@ -218,6 +273,7 @@ def check_step(keyword, args, resolve, root):
             "addresses. Write the value literally or as a variable; if that is not possible, "
             "stop and ask the user."
         )
+    _check_desktop(keyword, args, data)
     allowed = [allowed_host_ports(t) for t in data.values()]
     allowed = [a for host_ports in allowed for a in host_ports]
     for arg in args:
@@ -232,6 +288,32 @@ def check_step(keyword, args, resolve, root):
                 host = address  # unreadable: matches no allowed address
             if host and not address_allowed(address, allowed):
                 raise Refused(FOREIGN.format(address=address, map=MAP))
+
+
+def _check_desktop(keyword, args, data):
+    """A PlatynUI step stays inside a program of the map (see the module's text)."""
+    name = _normal(keyword)
+    if not _DESKTOP.search(name) or name.rsplit(".", 1)[-1] in _DESKTOP_FREE:
+        return
+    names = programs(data)
+    locator = args[0] if args else ""
+    if named := re.fullmatch(r"(descriptor|expression|locator)=(.*)", locator, re.DOTALL):
+        locator = named.group(2)
+    if not stays_below(locator, names):
+        what = f"{keyword} {locator[:80]!r}"
+        raise Refused(NO_PROGRAM.format(what=what, map=MAP, names=", ".join(names) or "none"))
+
+
+def stays_below(locator, names):
+    """Whether the XPath `locator` can only find elements of the programs `names`."""
+    text = locator.strip()
+    if whole := re.fullmatch(r"\((.*)\)\[\d+\]", text, re.DOTALL):
+        text = whole.group(1)
+    root = _PROGRAM_ROOT.match(text)
+    if not root or (root[1] or root[2]).lower() not in [n.lower() for n in names]:
+        return False
+    rest = "s" + re.sub(r"\"[^\"]*\"|'[^']*'", "s", text[root.end() :])  # names may hold anything
+    return "'" not in rest and '"' not in rest and not _LEAVES.search(rest)
 
 
 def unescape(arg):
@@ -340,6 +422,10 @@ def register(commands):
         help="an address the agent may touch (repeat for several)",
     )  # fmt: skip
     add.add_argument(
+        "--program", action="append", dest="programs",
+        help="a Windows program the agent may drive, like notepad.exe (repeat for several)",
+    )  # fmt: skip
+    add.add_argument(
         "--writes", action="store_true", default=None,
         help="allow writing statements (clean-up) on this database target",
     )  # fmt: skip
@@ -382,6 +468,7 @@ def _line(name, target):
     get = target.get
     line = f"{name}  {get('technology', '?')}  {get('library', '?')}  {get('access', '?')}"
     line += "  " + " ".join(get("addresses", [])) if get("addresses") else ""
+    line += f"  programs: {' '.join(get('programs'))}" if get("programs") else ""
     line += f"  secrets: {' '.join(get('secrets'))}" if get("secrets") else ""
     return line + ("  writes allowed" if get("writes") else "")
 
@@ -475,6 +562,8 @@ def _probe(address, root):
         return "unreachable (name not resolved)"
     except TimeoutError:
         return "unreachable (timed out)"
+    except ConnectionRefusedError:  # its text is translated on Windows
+        return "unreachable (Connection refused)"
     except OSError as e:
         return f"unreachable ({e.strerror or e})"
 

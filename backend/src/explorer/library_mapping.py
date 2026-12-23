@@ -40,7 +40,13 @@ LIBRARY_TO_PYPI: dict[str, str] = {
     "OTPLibrary": "robotframework-otp",
     "DebugLibrary": "robotframework-debuglibrary",
     "FakerLibrary": "robotframework-faker",
+    "PlatynUI.BareMetal": "robotframework-platynui",
 }
+
+# Packages whose newest release on PyPI is not the one to install. PlatynUI's rewrite, whose
+# keywords the desktop recorder writes, exists as a pre-release only; without a version pip
+# takes the old 0.9. Keep equal to `platynui-native` in pyproject.toml.
+PINNED_VERSIONS = {"robotframework-platynui": "0.14.0.dev93"}
 
 
 # Reverse mapping: PyPI package name -> RF library name

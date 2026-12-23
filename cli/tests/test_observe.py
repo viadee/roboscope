@@ -65,7 +65,12 @@ def roboscope(tmp_path):
         if cap is not None:
             e["STANDIN_CAP"] = str(cap)
         return subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, env=e, cwd=tmp_path
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            env=e,
+            cwd=tmp_path,
         )
 
     (tmp_path / "targets.toml").write_text('[site]\ntechnology = "web"\n')  # observe needs one

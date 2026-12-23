@@ -300,131 +300,14 @@ echo "    RoboScope stopped."
 STOPEOF
 chmod +x "$DIST/stop-mac-and-linux.sh"
 
-# ── 8. Create Windows install script ─────────────────────────
-cat > "$DIST/install-windows.bat" << 'BATEOF'
-@echo off
-echo ==> Installing RoboScope...
-
-cd /d "%~dp0"
-
-:: Install uv if not available
-where uv >nul 2>&1
-if %errorlevel% neq 0 (
-    echo     Installing uv...
-    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-    set "PATH=%USERPROFILE%\.local\bin;%PATH%"
-)
-
-:: Create virtual environment with uv
-uv venv .venv
-
-:: Install dependencies. PyPI for everything except the in-repo
-:: robotframework-roboscopeheal and robotframework-roboscope (CLI) wheels
-:: that ship in wheels\ — uv resolves those via --find-links and the rest
-:: from the public index. Without --find-links the install 404s on both.
-if exist wheels\ (
-    uv pip install --python .venv\Scripts\python.exe --find-links wheels -r requirements.txt
-) else (
-    uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-)
-
-if not exist .env copy .env.example .env
-
-echo.
-echo ==> RoboScope installed successfully!
-echo     Start with: start-windows.bat
-BATEOF
-
-# ── 9. Create Windows start script ───────────────────────────
-cat > "$DIST/start-windows.bat" << 'BATEOF'
-@echo off
-cd /d "%~dp0"
-
-:: Load port + log format from .env if present
-set PORT=8145
-if exist .env (
-    for /f "usebackq tokens=1,2 delims==" %%a in (".env") do (
-        if "%%a"=="PORT" set PORT=%%b
-        if "%%a"=="LOG_FORMAT" set LOG_FORMAT=%%b
-        if "%%a"=="OPEN_BROWSER" set OPEN_BROWSER=%%b
-    )
-)
-
-:: Default to readable text logs for humans on Windows cmd / PowerShell.
-:: Override via .env (LOG_FORMAT=json) for log-shipper integrations.
-if not defined LOG_FORMAT set LOG_FORMAT=text
-
-:: Check if port is already in use
-netstat -ano | findstr ":%PORT% " | findstr "LISTENING" >nul 2>&1
-if %errorlevel%==0 (
-    echo Error: Port %PORT% is already in use.
-    echo.
-    echo Process using port %PORT%:
-    netstat -ano | findstr ":%PORT% " | findstr "LISTENING"
-    echo.
-    echo Options:
-    echo   1. Stop the other process:  stop-windows.bat
-    echo   2. Change the port in .env: PORT=9000
-    exit /b 1
-)
-
-if not exist .venv (
-    echo Error: Run install-windows.bat first.
-    exit /b 1
-)
-
-call .venv\Scripts\activate.bat
-
-echo ==> Starting RoboScope...
-echo     URL: http://localhost:%PORT%
-echo     API: http://localhost:%PORT%/api/v1/docs
-echo     Default login: admin@roboscope.local / admin123
-echo.
-
-python -m uvicorn src.main:app --host 0.0.0.0 --port %PORT% --no-use-colors
-BATEOF
-
-# ── 9b. Create Windows stop script ──────────────────────────
-cat > "$DIST/stop-windows.bat" << 'BATEOF'
-@echo off
-cd /d "%~dp0"
-
-:: Load port from .env if present
-set PORT=8145
-if exist .env (
-    for /f "usebackq tokens=1,2 delims==" %%a in (".env") do (
-        if "%%a"=="PORT" set PORT=%%b
-    )
-)
-
-echo ==> Stopping RoboScope on port %PORT%...
-
-set FOUND=0
-for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":%PORT% " ^| findstr "LISTENING"') do (
-    echo     Stopping PID %%p...
-    taskkill /PID %%p /F >nul 2>&1
-    set FOUND=1
-)
-
-if %FOUND%==0 (
-    echo     No process found on port %PORT%.
-) else (
-    echo     RoboScope stopped.
-)
-BATEOF
-
-# ── 9c. Normalise .bat files to CRLF ─────────────────────────
-# The heredocs above write LF line endings (this script runs on
-# Linux/macOS), but cmd.exe mis-parses LF-only batch files: it loses the
-# first token of each line, runs `::` comments as commands, and never
-# reaches `uv venv` — so the install silently produces no .venv. Windows
-# batch files MUST be CRLF. (The offline build's PowerShell Set-Content
-# already emits CRLF; only this bash-generated bundle needed the fix.)
-# awk is portable across GNU/BSD; `\r\n` in printf is honoured everywhere.
-echo "==> Normalising .bat files to CRLF (cmd.exe requirement)..."
+# ── 8. Copy the Windows scripts ──────────────────────────────
+# One source for both bundles: scripts/windows/. cmd.exe mis-parses batch files
+# with LF line endings: it loses the first token of each line, runs `::`
+# comments as commands, and never reaches `uv venv`, so the install silently
+# produces no .venv. They MUST be CRLF whatever this checkout has.
+echo "==> Copying the Windows scripts (CRLF, cmd.exe requirement)..."
 for bat in install-windows.bat start-windows.bat stop-windows.bat; do
-  f="$DIST/$bat"
-  awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$f" > "$f.crlf" && mv "$f.crlf" "$f"
+  awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$ROOT/scripts/windows/$bat" > "$DIST/$bat"
 done
 
 # ── 10. Create ZIP ───────────────────────────────────────────
@@ -439,5 +322,5 @@ echo "    Directory:    $DIST"
 echo ""
 echo "To deploy (requires internet access):"
 echo "  1. Extract roboscope.zip"
-echo "  2. Run install-mac-and-linux.sh (Linux/Mac) or install-windows.bat (Windows)"
-echo "  3. Run start-mac-and-linux.sh (Linux/Mac) or start-windows.bat (Windows)"
+echo "  2. Linux/Mac: run install-mac-and-linux.sh, then start-mac-and-linux.sh"
+echo "     Windows:   double-click start-windows.bat (it installs by itself)"

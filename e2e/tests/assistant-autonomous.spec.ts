@@ -102,7 +102,7 @@ test('with autonomous building on, a scripted build runs through without a click
   await expect(page.getByTestId('assistant-autonomous')).toHaveCount(0);
   await page.getByTestId('assistant-autonomous-switch').check();
   const notice = page.getByTestId('assistant-autonomous');
-  await expect(notice).toContainText('Autonomous building is on');
+  await expect(notice).toContainText('Auto mode is on');
 
   await prompt(page).fill('Go');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -132,4 +132,103 @@ test('with autonomous building on, a scripted build runs through without a click
   await page.getByTestId('assistant-autonomous-off').click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByTestId('assistant-autonomous-switch')).toBeVisible();
+});
+
+test('a recording offered in the chat is started and saved by the user, and the assistant goes on with it', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const { model } = chat;
+  const repo = shop.id;
+  // The recorder's own part (a browser window on the server) is stood in for; what the
+  // chat does with the recording is real.
+  const step = {
+    index: 0, timestamp_ms: 0, keyword: 'Go To', args: { url: 'https://shop.test' },
+    selector_candidates: [], active_candidate_index: 0,
+  };
+  let recordings = 0;
+  await page.route('**/api/v1/recordings/sessions**', async (route) => {
+    const url = route.request().url();
+    if (url.includes('/capabilities')) {
+      return route.fulfill({ json: { web_playwright_viable: true, desktop_windows_viable: false, desktop_macos_viable: false } });
+    }
+    if (url.includes('/commands')) {
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body: `event: command\ndata: ${JSON.stringify(step)}\n\nevent: end\ndata: {}\n\n`,
+      });
+    }
+    if (url.endsWith('/sessions')) recordings++;
+    return route.fulfill({ json: { session_id: 5, transport: 'web_playwright', status: 'recording', task_id: 't' } });
+  });
+  model.script(
+    {
+      text: 'You can start.',
+      calls: [
+        {
+          name: 'offer_recording',
+          arguments: { repo_id: repo, kind: 'web', open: 'https://shop.test', path: 'flows/order' },
+        },
+      ],
+    },
+    { text: 'Start it on the card.' },
+    { calls: [{ name: 'read_workspace_file', arguments: { repo_id: repo, path: 'flows/order.robot' } }] },
+    { text: 'I have your recording.' },
+  );
+  await prompt(page).fill('Record a test');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const start = page.getByTestId('assistant-recording-start');
+  await expect(start).toBeEnabled({ timeout: 15_000 });
+  expect(recordings).toBe(0); // the assistant started nothing
+  await start.click();
+  await expect(page.getByTestId('assistant-recording-steps')).toContainText('Go To');
+  await page.getByTestId('assistant-recording-save').click();
+
+  await expect(log(page)).toContainText('The recording is saved: flows/order.robot');
+  await expect(log(page)).toContainText('I have your recording.', { timeout: 20_000 });
+  await expect(start).toHaveCount(0); // the offer is used up
+  expect(model.requests.at(-1)?.messages.at(-1)?.content).toContain('https://shop.test');
+  expect(fs.existsSync(path.join(shop.dir, 'flows'))).toBe(false);
+});
+
+test('with passed changes always accepted, the test reaches the project without a click', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { model } = chat;
+  const repo = shop.id;
+  model.script(
+    { calls: [{ name: 'write_workspace_file', arguments: { repo_id: repo, path: 'login.robot', content: TEST } }] },
+    { calls: [{ name: 'propose_workspace_run', arguments: { repo_id: repo, path: 'login.robot' } }] },
+    { calls: [{ name: 'propose_workspace_accept', arguments: { repo_id: repo } }] },
+    { text: 'The change is in the project.' },
+  );
+  await page.getByTestId('assistant-autonomous-switch').click();
+  await page.getByTestId('assistant-auto-accept').check();
+  await expect(page.getByTestId('assistant-autonomous')).toContainText('straight into the project');
+  await prompt(page).fill(`Build a login test for project ${repo}`);
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(log(page)).toContainText('The change is in the project.', { timeout: 60_000 });
+  await expect(page.getByTestId('assistant-auto-accept')).toBeChecked();
+  await expect(log(page).getByTestId('assistant-action')).toHaveCount(0);
+  expect(fs.readFileSync(path.join(shop.dir, 'login.robot'), 'utf8')).toContain('Login Works');
+});
+
+test('one click approves everything that waits', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const { model } = chat;
+  const add = (name: string) => ({
+    name: 'POST /repos',
+    params: { name, repo_type: 'local', local_path: shop.dir },
+  });
+  const names = [`chat-e2e-all-a-${Date.now()}`, `chat-e2e-all-b-${Date.now()}`];
+  model.script(
+    { calls: names.map((n) => ({ name: 'call_action', arguments: add(n) })) },
+    { text: 'Both are done.' },
+  );
+  await prompt(page).fill('Add two projects');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByTestId('assistant-approve-all-button').click({ timeout: 15_000 });
+  await expect(log(page)).toContainText('Both are done.', { timeout: 30_000 });
+  await expect(page.getByTestId('assistant-approve-all')).toHaveCount(0);
+  const repos = await (await request.get(`${API}/repos`, { headers: bearer(chat.token) })).json();
+  expect(repos.map((r: { name: string }) => r.name)).toEqual(expect.arrayContaining(names));
 });

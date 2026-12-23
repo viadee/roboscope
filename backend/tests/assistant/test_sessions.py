@@ -487,7 +487,7 @@ def test_the_engine_gets_the_environment_not_roboscopes_own_settings(
     (options,) = started
     assert options["env"]["API_PASSWORD"] == SECRET and "PATH" in options["env"]
     assert "SECRET_KEY" not in options["env"] and "DATABASE_URL" not in options["env"]
-    assert options["python"].endswith("/venv/bin/python")
+    assert Path(options["python"]).parent.parent.name == "venv"
     assert options["cwd"] == Path(repo.local_path)  # the shared working copy: its targets.toml
     assert SECRET in options["secret_values"]
 

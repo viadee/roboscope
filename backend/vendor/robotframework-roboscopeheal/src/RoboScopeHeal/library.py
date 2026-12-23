@@ -31,6 +31,7 @@ from RoboScopeHeal.candidate_finder import (
     HealCandidate,
     find_heal_candidates,
     pick_best_candidate,
+    same_locator,
 )
 from RoboScopeHeal.heal_report import append_heal_audit
 
@@ -415,11 +416,11 @@ class RoboScopeHeal:
             data = _json.loads(sidecar.read_text(encoding="utf-8"))
         except Exception:
             return None
-        needle = self._unwrap_iframe_prefix(failed_selector).strip()
+        needle = same_locator(self._unwrap_iframe_prefix(failed_selector))
         for cmd in (data.get("commands") or []):
             cands = cmd.get("selector_candidates") or []
             for c in cands:
-                if (c.get("value") or "").strip() == needle:
+                if same_locator(c.get("value") or "") == needle:
                     fp = cmd.get("element_fingerprint")
                     return fp if isinstance(fp, dict) else None
         return None
@@ -608,6 +609,7 @@ class RoboScopeHeal:
         # match; callers reading the audit should treat the field as
         # informational, not authoritative.
         command_id = self._lookup_command_id(original_selector)
+        source_file, line_number = self._current_step()
         append_heal_audit(
             audit,
             test_name=self._current_test_name or self._discover_current_test_name(),
@@ -617,7 +619,25 @@ class RoboScopeHeal:
             confidence=candidate.confidence,
             source=candidate.source,
             command_id=command_id,
+            line_number=line_number,
+            source_file=source_file,
         )
+
+    @staticmethod
+    def _current_step() -> tuple[str | None, int | None]:
+        """File and line of the step being executed, the innermost one that has a
+        line. Robot Framework offers no public way to ask; (None, None) if this
+        version keeps it elsewhere, the audit then goes without."""
+        try:
+            from robot.running.context import EXECUTION_CONTEXTS
+
+            for step in reversed(EXECUTION_CONTEXTS.current.steps):
+                data = step[0] if isinstance(step, tuple) else step
+                if getattr(data, "lineno", None):
+                    return str(data.source), int(data.lineno)
+        except Exception:
+            pass
+        return None, None
 
     def _lookup_command_id(self, failed_selector: str) -> str | None:
         """Read the sidecar and return the `id` of the command whose
@@ -643,11 +663,11 @@ class RoboScopeHeal:
             data = _json.loads(sidecar.read_text(encoding="utf-8"))
         except Exception:
             return None
-        needle = self._unwrap_iframe_prefix(failed_selector).strip()
+        needle = same_locator(self._unwrap_iframe_prefix(failed_selector))
         for cmd in (data.get("commands") or []):
             cands = cmd.get("selector_candidates") or []
             for c in cands:
-                if (c.get("value") or "").strip() == needle:
+                if same_locator(c.get("value") or "") == needle:
                     cid = cmd.get("id")
                     return cid if isinstance(cid, str) else None
         return None

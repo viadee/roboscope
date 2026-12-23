@@ -13,6 +13,7 @@ from src.assistant.operations import finishes
 from src.database import get_sync_session
 from src.environments.models import Environment, EnvironmentPackage
 from src.environments.venv_utils import (
+    PythonVersionError,
     check_rfbrowser_initialized,
     create_venv_cmd,
     get_venv_bin_dir,
@@ -42,7 +43,13 @@ def _vendored_heal_path() -> Path:
     relative to THIS file: `backend/src/environments/tasks.py` →
     `backend/vendor/...`.
     """
-    return Path(__file__).resolve().parent.parent.parent / "vendor" / "robotframework-roboscopeheal"
+    base = Path(__file__).resolve().parent.parent.parent
+    source = base / "vendor" / "robotframework-roboscopeheal"
+    if not source.is_dir():  # a release bundle ships the built wheel instead
+        wheels = sorted(base.glob("wheels/robotframework_roboscopeheal-*.whl"))
+        if wheels:
+            return wheels[-1]
+    return source
 
 
 # Registry of packages that ship vendored inside RoboScope.
@@ -90,8 +97,11 @@ def _shipped_vendor_path(package_name: str) -> Path | None:
     vendor_dir = _SHIPPED_VENDOR_PACKAGES.get(package_name.lower())
     if vendor_dir is None:
         return None
-    path = Path(__file__).resolve().parent.parent.parent / "vendor" / vendor_dir
-    if not path.is_dir():
+    if vendor_dir == "robotframework-roboscopeheal":
+        path = _vendored_heal_path()  # the source tree, or the built wheel in a release bundle
+    else:
+        path = Path(__file__).resolve().parents[2] / "vendor" / vendor_dir
+    if not path.exists():
         logger.warning(
             "_shipped_vendor_path: %s registered but vendor dir "
             "missing at %s — falling back to PyPI",
@@ -121,7 +131,7 @@ def _install_vendored_heal_into_venv(venv_path: str, env_id: int) -> None:
     the project venv.
     """
     vendor_path = _vendored_heal_path()
-    if not vendor_path.is_dir():
+    if not vendor_path.exists():
         # Source-tree-broken edge case (build artefact stripped, dev
         # accidentally deleted the directory) — log and move on.
         # `backend/tests/test_vendored_rfheal_present.py` is the
@@ -313,7 +323,7 @@ def _run_rfbrowser_init(
 @finishes("environment")  # the assistant's conversations waiting for it go on (#99)
 def create_venv(env_id: int) -> dict:
     """Create a virtual environment."""
-    from src.environments.venv_utils import PythonVersionError, validate_python_version
+    from src.environments.venv_utils import validate_python_version
 
     with get_sync_session() as session:
         env = session.execute(
@@ -401,6 +411,60 @@ def create_venv(env_id: int) -> dict:
             return {"status": "error", "message": str(exc)}
 
 
+def _mark_install_failed(session, env_id: int, package_name: str, error: str) -> None:
+    """Store why a package was not installed; without it the UI shows "installing" forever."""
+    pkg = (
+        session.execute(
+            select(EnvironmentPackage).where(
+                EnvironmentPackage.environment_id == env_id,
+                EnvironmentPackage.package_name == package_name,
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if pkg:
+        pkg.install_status = "failed"
+        pkg.install_error = error[:2000]
+        session.commit()
+        _broadcast_package_status(env_id, package_name, "failed", error=error[:500])
+
+
+def _install_batteries_browser(venv_path: str, env_id: int, package_name: str) -> str | None:
+    """Download Chromium for robotframework-browser-batteries; the error, or None.
+
+    Never fails the package: the library is installed and usable with a browser of the
+    host. Without a download the UI offers to run it again (`needs_rfbrowser_init`).
+    """
+    logger.info("Downloading Chromium for env %d ...", env_id)
+    _broadcast_package_status(env_id, package_name, "initializing")
+    error = None
+    try:
+        result = subprocess.run(
+            rfbrowser_init_cmd(venv_path, batteries=True),
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=600,
+        )
+        if result.returncode != 0:
+            error = (result.stderr or result.stdout or "unknown error")[-2000:]
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        error = str(exc)
+    if error:
+        logger.warning("Chromium download failed for env %d: %s", env_id, error)
+    _broadcast_package_status(env_id, package_name, "installed")
+    return error
+
+
+def pinned(package_name: str) -> str:
+    """The requirement for a package named without a version (`PINNED_VERSIONS`)."""
+    from src.explorer.library_mapping import PINNED_VERSIONS
+
+    version = PINNED_VERSIONS.get(package_name.lower().replace("_", "-"))
+    return f"{package_name}=={version}" if version else package_name
+
+
 @finishes("package")  # waiting conversations go on (#100)
 def install_package(env_id: int, package_name: str, version: str | None = None) -> dict:
     """Install a pip package in an environment's virtualenv."""
@@ -427,14 +491,19 @@ def _install_package_inner(env_id: int, package_name: str, version: str | None =
             return {"status": "error", "message": f"Python environment not found: {venv_path}"}
         if not venv_path.exists():
             logger.info("venv missing for env %d, creating %s", env_id, venv_path)
-            result = subprocess.run(
-                create_venv_cmd(str(venv_path), env.python_version),
-                capture_output=True,
-                text=True,
-            )
-            if result.returncode != 0:
-                error_msg = f"Failed to create venv: {result.stderr or result.stdout}"
+            try:
+                result = subprocess.run(
+                    create_venv_cmd(str(venv_path), env.python_version),
+                    capture_output=True,
+                    text=True,
+                )
+                error = result.stderr or result.stdout if result.returncode != 0 else None
+            except (OSError, PythonVersionError) as exc:  # e.g. uv not found
+                error = str(exc)
+            if error is not None:
+                error_msg = f"Failed to create venv: {error}"
                 logger.error(error_msg)
+                _mark_install_failed(session, env_id, package_name, error_msg)
                 return {"status": "error", "message": error_msg}
             # A venv we just created is FRESH by definition — seed the
             # vendored heal library like `create_venv` does, so the
@@ -485,7 +554,7 @@ def _install_package_inner(env_id: int, package_name: str, version: str | None =
                     env_id,
                 )
             else:
-                pkg_spec = f"{package_name}=={version}" if version else package_name
+                pkg_spec = f"{package_name}=={version}" if version else pinned(package_name)
 
             subprocess.run(
                 pip_install_cmd(
@@ -528,8 +597,10 @@ def _install_package_inner(env_id: int, package_name: str, version: str | None =
             _mark_packages_changed(session, env_id)
             session.commit()
 
-            # Auto-init rfbrowser after robotframework-browser install (NOT for batteries)
-            if _is_browser_package(package_name) and not _is_batteries_package(package_name):
+            if _is_batteries_package(package_name):
+                _install_batteries_browser(env.venv_path, env_id, package_name)
+            # Auto-init rfbrowser after robotframework-browser install
+            elif _is_browser_package(package_name):
                 _run_rfbrowser_init(env.venv_path, env_id, package_name, pkg, session)
                 # Warn if Docker image needs rebuild
                 if env.docker_image:
@@ -618,7 +689,7 @@ def _upgrade_package_inner(env_id: int, package_name: str) -> dict:
                 pip_install_cmd(
                     env.venv_path,
                     "--upgrade",
-                    package_name,
+                    pinned(package_name),
                     index_url=env.index_url,
                     extra_index_url=env.extra_index_url,
                 ),
@@ -656,8 +727,10 @@ def _upgrade_package_inner(env_id: int, package_name: str) -> dict:
             _mark_packages_changed(session, env_id)
             session.commit()
 
+            if _is_batteries_package(package_name):  # a new Playwright wants its own Chromium
+                _install_batteries_browser(env.venv_path, env_id, package_name)
             # Auto-init rfbrowser after robotframework-browser upgrade
-            if _is_browser_package(package_name):
+            elif _is_browser_package(package_name):
                 _run_rfbrowser_init(env.venv_path, env_id, package_name, pkg, session)
                 # Warn if Docker image needs rebuild
                 if env.docker_image:
@@ -966,6 +1039,12 @@ def rfbrowser_init_task(env_id: int) -> dict:
             (p for p in installed_packages if _is_browser_package(p.package_name)),
             None,
         )
+        batteries = next(
+            (p for p in installed_packages if _is_batteries_package(p.package_name)), None
+        )
+        if browser_pkg is None and batteries is not None:
+            error = _install_batteries_browser(env.venv_path, env_id, batteries.package_name)
+            return {"status": "error", "message": error} if error else {"status": "success"}
 
         try:
             _run_rfbrowser_init(

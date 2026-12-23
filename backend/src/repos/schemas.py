@@ -33,7 +33,7 @@ def derive_repo_name_from_git_url(git_url: str) -> str:
     if ":" in cleaned and "://" not in cleaned:
         cleaned = cleaned.split(":", 1)[1]
     # Take the last path segment.
-    name = cleaned.rsplit("/", 1)[-1].strip()
+    name = cleaned.replace("\\", "/").rsplit("/", 1)[-1].strip()  # a Windows path has "\\"
     # Defensive: filesystem-unsafe chars get replaced with `-` so the
     # derived name can be used as a workspace directory.
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-._")
@@ -284,6 +284,11 @@ class Target(BaseModel):
     addresses: list[str] = Field(
         [], description="The only addresses a session may touch: host, host:port, URL, file:PATH"
     )
+    programs: list[Annotated[str, StringConstraints(max_length=1000)]] = Field(
+        [],
+        description="The only Windows programs a desktop session may drive: a file name or path, "
+        "e.g. C:\\Program Files\\App\\app.exe",
+    )
     secrets: list[SecretName] = Field(
         [], description="NAMES of environment variables holding its secrets, never values"
     )
@@ -292,7 +297,10 @@ class Target(BaseModel):
 
 class TargetMapUpdate(BaseModel):
     targets: dict[TargetName, Target] = Field(
-        description="The whole map by target name (letters, digits, _ and -)"
+        description=(
+            "The whole map by target name (letters, digits, _ and -), each an object, e.g. "
+            '{"shop": {"technology": "web", "addresses": ["https://shop.example"]}}'
+        )
     )
 
 

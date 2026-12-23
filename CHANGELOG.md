@@ -1,5 +1,69 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.18.0] - 2026-12-23
+
+One click on Windows, recording and repairing Windows programs, and recording,
+automatic repair and accepting changes in the chat. The new assistant switches are off
+after an upgrade; note the entries marked **Behaviour change**.
+
+### Added
+
+- **One click on Windows**: extract the ZIP and double-click `start-windows.bat`. It
+  installs RoboScope into its own folder when needed (first start, new release, moved
+  folder) and opens the browser. The offline package brings Python 3.12, so the PC needs
+  no Python, no admin rights and no internet.
+- `scripts/test-e2e-windows.ps1` tests the package from the ZIP to a test report on a PC
+  without Python, Node and Git; the release build runs it.
+- **Record a Windows application**: the recorder's *Desktop (Windows)* now works. It starts
+  the program, records clicks, typing, shortcuts and the wheel with PlatynUI, checks each
+  selector in the running application, and writes a test for `PlatynUI.BareMetal`. Passwords
+  are never recorded. Only for a browser on the RoboScope computer itself.
+- **Repair automatically**: a failed run has a button that lets the assistant find the cause,
+  change the test in its workspace and run it until it passes.
+- The auto mode of the assistant (`assistantAutonomousBuilding`) is switched at the prompt, on
+  the start page too. A change can be proposed only after a run of exactly this change
+  passed; the card warns when the tests check less than before.
+- **Record in the chat**: ask the assistant to record a test, in the browser or in a Windows
+  program. A card starts it, shows the steps as they arrive and saves them; the assistant then
+  runs the recording and repairs it.
+- **The assistant drives Windows programs**: a session on the desktop of the RoboScope computer,
+  only for programs the target map lists (`programs`), only after your click in a browser on
+  that computer, and with a button that ends it. Off by default (`assistantDesktop`).
+- **Accept all** approves everything that waits in a conversation with one click.
+- **Always accept passed changes at once**, a switch of the auto mode: a change goes into the
+  project without a click when its last run passed and its tests check no less than before.
+
+### Changed
+
+- **Behaviour change**: in a repository with a target map, a run refuses steps on a Windows
+  program the map does not list in `programs`.
+- **Behaviour change**: a new installation on Windows listens on `127.0.0.1` only, so
+  Windows asks for no firewall permission. A team server sets `HOST=0.0.0.0` in `.env`.
+  Existing `.env` files keep their value, and `start-windows.bat` now honours it.
+
+### Fixed
+
+- Windows: the installer reports a failure and stops instead of printing "installed
+  successfully"; `stop-windows.bat` and the port check work on non-English Windows, and
+  stopping leaves no child processes behind.
+- Offline packages (all platforms): test environments could not be created because the
+  app did not find the bundled `uv`, and the packages then showed "installing" forever.
+- RoboScope did not start on a computer without Git.
+- `robotframework-browser-batteries`: Chromium is downloaded after the install or an
+  upgrade, and the environment view shows when it is missing; it is not part of that package.
+- The self-healing library is installed into test environments from release packages too.
+- Windows: runs of another branch, deleting and adding a Git project again, publishing to
+  a local remote (`C:\...`), and backslashes in the paths the API and the CLI return.
+- The CLI `roboscope` crashed on Windows when a test name, a message or a page held a
+  character outside the system code page; piped output is UTF-8 there now.
+- The example Git project showed "Sync interrupted" on the very first start.
+- The selector check of a run stopped at an ambiguous selector, and showed wrong percentages.
+- The failure digest names the element that covers the one to click.
+- The assistant rewrote a file again and again, because it did not see what it had written.
+- The process examples use the running Python instead of `python3`, `date` and `pwd`.
+
 ## [0.17.0] - 2026-12-14
 
 Chat-first RoboScope: the agent harness (#72, PR #88), the Assistant in the chat

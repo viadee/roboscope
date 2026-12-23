@@ -7,6 +7,7 @@ import fr from '@/i18n/locales/fr'
 import es from '@/i18n/locales/es'
 import AssistantAutonomous from '@/components/assistant/AssistantAutonomous.vue'
 import AssistantPendingAction from '@/components/assistant/AssistantPendingAction.vue'
+import { useAuthStore } from '@/stores/auth.store'
 import type { PendingAction } from '@/api/assistant.api'
 
 vi.mock('@/api/repos.api', () => ({ getRepo: vi.fn().mockResolvedValue({ id: 1, name: 'shop' }) }))
@@ -20,17 +21,27 @@ vi.mock('@/api/assistant.api', () => ({ getWorkspace: vi.fn(), discardWorkspace:
 const i18n = () => createI18n({ legacy: false, locale: 'en', messages: { en } })
 const global = { plugins: [i18n()], stubs: { RouterLink: { template: '<a><slot /></a>' } } }
 
-function mountSwitch(on: boolean, available: boolean, toggle = vi.fn().mockResolvedValue(undefined)) {
-  return { w: mount(AssistantAutonomous, { props: { on, available, toggle }, global }), toggle }
+function mountSwitch(on: boolean, available: boolean, toggle = vi.fn().mockResolvedValue(undefined), accept = false) {
+  const setAccept = vi.fn().mockResolvedValue(undefined)
+  const props = { on, available, toggle, accept, setAccept }
+  return { w: mount(AssistantAutonomous, { props, global }), toggle, setAccept }
 }
 
 describe('AssistantAutonomous', () => {
   it('offers the switch when it may be switched on, and switches it with one click', async () => {
     const { w, toggle } = mountSwitch(false, true)
-    expect(w.text()).toContain('Build autonomously')
+    expect(w.text()).toContain('Auto mode')
     expect(w.find('[data-testid="assistant-autonomous"]').exists()).toBe(false)
     await w.find('[data-testid="assistant-autonomous-switch"]').setValue(true)
     expect(toggle).toHaveBeenCalledWith(true)
+  })
+
+  it('tells an administrator where to switch it on when it is not available', () => {
+    useAuthStore().user = { id: 1, role: 'admin' } as never
+    const { w } = mountSwitch(false, false)
+    expect(w.find('[data-testid="assistant-autonomous-switch"]').exists()).toBe(false)
+    expect(w.find('[data-testid="assistant-autonomous-setup"]').text()).toContain('switched off on this instance')
+    useAuthStore().user = null
   })
 
   it('offers nothing when the flags or the role do not allow it', () => {
@@ -43,10 +54,19 @@ describe('AssistantAutonomous', () => {
     const { w, toggle } = mountSwitch(true, false)
     const notice = w.find('[data-testid="assistant-autonomous"]')
     expect(notice.attributes('role')).toBe('status')
-    expect(notice.text()).toContain('Autonomous building is on')
+    expect(notice.text()).toContain('Auto mode is on')
     expect(notice.text()).toContain('Accepting the change into the project still asks')
     await w.find('[data-testid="assistant-autonomous-off"]').trigger('click')
     expect(toggle).toHaveBeenCalledWith(false)
+  })
+
+  it('takes proven changes over at once when the user ticks it, and says so', async () => {
+    const off = mountSwitch(true, true)
+    await off.w.find('[data-testid="assistant-auto-accept"]').setValue(true)
+    expect(off.setAccept).toHaveBeenCalledWith(true)
+    const on = mountSwitch(true, true, undefined, true).w
+    expect(on.text()).toContain('puts the passed change straight into the project')
+    expect(on.text()).toContain('Publishing, actions that cannot be undone and everything else still ask')
   })
 
   it("shows the server's reason when switching on is refused", async () => {
@@ -61,7 +81,7 @@ describe('AssistantAutonomous', () => {
     for (const messages of [en, de, fr, es]) {
       const a = (messages as { assistant: { autonomous: Record<string, string>; action: Record<string, unknown> } })
         .assistant
-      expect(Object.keys(a.autonomous).sort()).toEqual(['help', 'label', 'off', 'on'])
+      expect(Object.keys(a.autonomous).sort()).toEqual(['help', 'label', 'off', 'on', 'unavailable'])
       expect(a.action.automatic).toBeTruthy()
     }
   })

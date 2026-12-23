@@ -66,7 +66,12 @@ def test_trigger_on_the_site_and_verify_in_the_database_in_one_session(tmp_path)
 
     def roboscope(*args):
         return subprocess.run(
-            ["roboscope", *args], check=False, capture_output=True, text=True, cwd=tmp_path, env=env
+            ["roboscope", *args],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            cwd=tmp_path,
+            env=env,
         )
 
     def step(*args):

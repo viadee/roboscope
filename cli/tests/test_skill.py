@@ -15,7 +15,7 @@ BEGIN, END = "<!-- roboscope:begin -->", "<!-- roboscope:end -->"
 
 def roboscope(cwd, *args):
     return subprocess.run(
-        ["roboscope", *args], check=False, capture_output=True, text=True, cwd=cwd
+        ["roboscope", *args], check=False, capture_output=True, encoding="utf-8", cwd=cwd
     )
 
 

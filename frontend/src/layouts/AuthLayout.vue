@@ -63,7 +63,7 @@ const { t } = useI18n()
               </div>
               <div class="install-block">
                 <span class="install-label">Windows</span>
-                <code class="install-cmd">install-windows.bat &amp;&amp; start-windows.bat</code>
+                <code class="install-cmd">start-windows.bat</code>
               </div>
             </div>
             <p class="install-hint">{{ t('auth.install.hint') }}</p>
