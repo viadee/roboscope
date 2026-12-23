@@ -22,7 +22,9 @@ if (-not $Zip) { $Zip = Join-Path $ROOT "dist\roboscope_offline_windows.zip" }
 $BASE = "http://127.0.0.1:8145"
 
 # A space and parentheses: "Downloads\roboscope (1)" is what a second download is called.
-$testDir = Join-Path ([IO.Path]::GetTempPath()) "rbs e2e (1) $([guid]::NewGuid().ToString('N').Substring(0,6))"
+# Short names: Windows starts no program whose path has 260 characters or more, and the
+# browser of a test environment lies 190 below the profile. A real profile is shorter.
+$testDir = Join-Path ([IO.Path]::GetTempPath()) "rbs (1) $([guid]::NewGuid().ToString('N').Substring(0,6))"
 $log = Join-Path $testDir "app.log"
 $script:failed = 0
 $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -97,7 +99,7 @@ function Get-RunDetail($Run) {
 if (Get-Listener) { throw "port 8145 is in use: stop the running RoboScope first" }
 if (-not (Test-Path $Zip)) { throw "$Zip not found: run scripts\build-windows.ps1 first" }
 New-Item -ItemType Directory -Force $testDir | Out-Null
-$profileDir = Join-Path $testDir "profile"
+$profileDir = Join-Path $testDir "u"
 New-Item -ItemType Directory -Force "$profileDir\Temp", "$profileDir\AppData\Local", "$profileDir\AppData\Roaming" | Out-Null
 
 $starter = $null
