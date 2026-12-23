@@ -84,6 +84,16 @@ function Invoke-Run([int]$RepoId, [string]$Target, $EnvId) {
     Wait-Until { $r = Invoke-Api GET "/runs/$($run.id)"; if ($r.status -notin "pending", "running") { $r } } 300
 }
 
+# Why a run did not pass: the end of its output, which holds Robot Framework's message.
+function Get-RunDetail($Run) {
+    if ($Run.status -eq "passed") { return "" }
+    $text = foreach ($stream in "stdout", "stderr") {
+        try { "$(Invoke-Api GET "/runs/$($Run.id)/output?stream=$stream")" } catch { "$_" }
+    }
+    $text = "$text"
+    "$($Run.status) $($Run.error_message)`n" + $text.Substring([Math]::Max(0, $text.Length - 3000))
+}
+
 if (Get-Listener) { throw "port 8145 is in use: stop the running RoboScope first" }
 if (-not (Test-Path $Zip)) { throw "$Zip not found: run scripts\build-windows.ps1 first" }
 New-Item -ItemType Directory -Force $testDir | Out-Null
@@ -127,7 +137,7 @@ try {
 
     foreach ($target in "api_testing/process_demo.robot", "data_processing/file_operations.robot") {
         $run = Invoke-Run $local.id $target
-        Assert-That "run $target" ($run.status -eq "passed") "$($run.status) $($run.error_message)"
+        Assert-That "run $target" ($run.status -eq "passed") (Get-RunDetail $run)
         $report = Wait-Until { @(Invoke-Api GET "/reports" | ForEach-Object { $_ }) | Where-Object execution_run_id -eq $run.id | Select-Object -First 1 } 30
         Assert-That "  its report: $($report.passed_tests) passed" ($report.passed_tests -gt 0 -and $report.failed_tests -eq 0)
     }
@@ -147,7 +157,7 @@ try {
         $suite = "*** Settings ***`nLibrary    Browser`nLibrary    RoboScopeHeal`n`n*** Test Cases ***`nPage`n    New Browser    chromium    headless=True`n    New Page    data:text/html,<h1>Hi</h1>`n    Get Text    h1    ==    Hi`n"
         Invoke-Api POST "/explorer/$($local.id)/file" @{ path = "e2e_browser.robot"; content = $suite } | Out-Null
         $run = Invoke-Run $local.id "e2e_browser.robot" $env1.id
-        Assert-That "browser test in it" ($run.status -eq "passed") "$($run.status) $($run.error_message)"
+        Assert-That "browser test in it" ($run.status -eq "passed") (Get-RunDetail $run)
     }
 
     # --- second start, stop, start again ---------------------------------------------------
