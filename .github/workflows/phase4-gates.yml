@@ -255,9 +255,7 @@ jobs:
     name: Gate 8 — i18n & docs consistency
     runs-on: ubuntu-latest
     # Pins the release-checklist item "docs + i18n are current": every UI
-    # locale is structurally complete (en/de/fr/es/zh), the tour's language
-    # count matches the number of shipped locales (catches the stale "4
-    # languages" regression), and all four documentation locales keep the same
+    # locale is structurally complete (en/de/fr/es/zh), and all four documentation locales keep the same
     # top-level section structure. The prose-reflects-features part is a manual
     # checklist item in .claude/skills/release-tasks/SKILL.md — not auto-checkable.
     steps:

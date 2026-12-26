@@ -1147,6 +1147,9 @@ const en: DocsContent = [
   vertically to the left of the Start node, connected by a dashed edge.
 </p>
 <p>
+  Click the <strong>Start</strong> node to rename the test case or keyword and to add settings.
+</p>
+<p>
   Each side note shows a label like <code>[Tags]</code> and a short italic preview
   of the value (multi-line documentation is clamped to two lines so a long
   <code>[Documentation]</code> can&rsquo;t crowd the next side note below).
@@ -2429,6 +2432,9 @@ Login Works
         content: `
 <p>
   To create a new Python virtual environment:
+</p>
+<p>
+  If a project has no environment yet, its editor shows <strong>Set up environment automatically</strong>: one click creates the default environment with Robot Framework and the most important libraries and assigns it to the project.
 </p>
 <ol>
   <li>Click <strong>New Environment</strong> on the Environments page.</li>

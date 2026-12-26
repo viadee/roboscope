@@ -201,6 +201,8 @@ export default {
       noEnv: 'Keine',
       nameOptional: '(optional — wird aus der Git-URL abgeleitet)',
       namePlaceholderGit: 'leer lassen, um aus der URL abzuleiten',
+      namePlaceholderLocal: 'mein-projekt',
+      pathPlaceholder: '/pfad/zum/ordner',
     },
     libraryCheck: {
       title: 'Library-Check',
@@ -388,6 +390,7 @@ export default {
     },
     noEnvironment: 'Keine Umgebung zugewiesen — Bibliotheksprüfung und Keyword-Autocomplete nicht verfügbar.',
     createEnvironment: 'Umgebung erstellen',
+    setupEnvironment: 'Umgebung automatisch einrichten',
     environmentLink: 'Zur Umgebungskonfiguration',
     noEnvironmentShort: 'Keine Umgebung zugewiesen — klicken zum Einrichten',
     noEnv: 'Keine Umgebung',
@@ -1838,73 +1841,6 @@ export default {
     localKeyword: 'Lokal',
     noSuggestions: 'Keine passenden Keywords',
   },
-  tour: {
-    assistant: {
-      title: 'Assistent',
-      description: 'Beschreiben Sie in eigenen Worten, was Sie tun möchten: Der Assistent schlägt einen Plan vor und führt ihn nach Ihrer Freigabe aus. Solange er nicht eingerichtet ist, steht hier, was noch fehlt.',
-    },
-    startTutorial: 'Tutorial starten',
-    welcome: {
-      title: 'Willkommen bei RoboScope!',
-      description: 'RoboScope hilft Ihnen, Robot Framework Tests zu verwalten, auszuführen und zu analysieren. Lassen Sie uns die Anwendung erkunden!',
-    },
-    navigation: {
-      title: 'Navigation',
-      description: 'Verwenden Sie die Seitenleiste, um zwischen allen Bereichen der Anwendung zu navigieren.',
-    },
-    header: {
-      title: 'Header-Steuerung',
-      description: 'Greifen Sie auf Spracheinstellungen, Benachrichtigungen und Ihr Benutzerkonto über die Kopfzeile zu.',
-    },
-    langSwitcher: {
-      title: 'Sprachwechsler',
-      description: 'RoboScope unterstützt 5 Sprachen: Deutsch, Englisch, Französisch, Spanisch und Chinesisch. Wechseln Sie jederzeit!',
-    },
-    dashboard: {
-      title: 'Navigations-Karten',
-      description: 'Das Dashboard ist ein Grid aus klickbaren Karten — eine pro App-Bereich. Wähle Projekte, Explorer, Ausführungen, Statistiken, Recorder, Environments, Docs oder Einstellungen, um direkt dort zu landen.',
-    },
-    dashboardRuns: {
-      title: 'Tipp des Tages',
-      description: 'Jeden Tag erscheint ein neuer RoboScope-Tipp — 30 Features insgesamt, in einem 30-Tage-Zyklus. Lies ihn jetzt oder überspringe zum nächsten Schritt.',
-    },
-    projects: {
-      title: 'Projekte',
-      description: 'Verwalten Sie Ihre Robot Framework Testprojekte, Git-Repositories und Umgebungszuordnungen.',
-    },
-    projectCard: {
-      title: 'Projektkarte',
-      description: 'Jede Projektkarte zeigt wichtige Details. Nutzen Sie den Library Check zur Prüfung von Abhängigkeiten.',
-    },
-    explorer: {
-      title: 'Explorer',
-      description: 'Durchsuchen Sie Projektdateien, bearbeiten Sie Testfälle im Code-Editor und führen Sie Tests direkt aus.',
-    },
-    execution: {
-      title: 'Ausführung',
-      description: 'Führen Sie Tests aus, verwalten Sie Zeitpläne und überwachen Sie den Fortschritt in Echtzeit.',
-    },
-    environments: {
-      title: 'Paket-Manager',
-      description: 'Verwalten Sie Python-Umgebungen, installieren Sie Pakete und konfigurieren Sie Test-Abhängigkeiten.',
-    },
-    docker: {
-      title: 'Docker-Unterstützung',
-      description: 'Erstellen und verwalten Sie Docker-Images für isolierte Testausführung in containerisierten Umgebungen.',
-    },
-    stats: {
-      title: 'Statistiken & Analyse',
-      description: 'Erkunden Sie detaillierte Statistiken, Trends, Flaky-Test-Erkennung und Tiefenanalysen Ihrer Testsuite.',
-    },
-    settings: {
-      title: 'Einstellungen (Admin)',
-      description: 'Konfigurieren Sie Anwendungseinstellungen, verwalten Sie Benutzer und richten Sie KI-Anbieter ein.',
-    },
-    finish: {
-      title: 'Alles bereit!',
-      description: 'Sie kennen nun die wichtigsten Funktionen von RoboScope. Viel Erfolg beim Testen!',
-    },
-  },
   idpProviders: {
     title: 'Identity Provider',
     subtitle: 'Single-Sign-On-Konfiguration für Ihre Organisation.',
@@ -2287,7 +2223,7 @@ export default {
     cta: {
       openRepo: '{repo} öffnen',
       browseTeams: 'Meine Teams anzeigen',
-      dismissTour: 'Tour überspringen',
+      getStarted: 'Loslegen',
     },
     toast: {
       signInCancelled: 'Anmeldung abgebrochen.',

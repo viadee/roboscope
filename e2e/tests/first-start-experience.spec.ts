@@ -5,7 +5,6 @@
  *  - a FRESH user's very first login must land on /welcome (Story 4-2),
  *    show the why-you-have-access explanation and be dismissible,
  *  - the dismissal must persist (no re-redirect on the next navigation),
- *  - the tour trigger must be discoverable in the header,
  *  - the in-app docs must be reachable, sectioned and searchable.
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -22,7 +21,7 @@ async function getAdminToken(page: Page): Promise<string> {
   return (await res.json()).access_token as string;
 }
 
-test.describe.serial('First-Start Experience — Welcome / Tour / Docs', () => {
+test.describe.serial('First-Start Experience — Welcome / Docs', () => {
   const stamp = Date.now();
   const freshEmail = `first-start-${stamp}@test.local`;
   const freshUsername = `first-start-${stamp}`;
@@ -76,13 +75,6 @@ test.describe.serial('First-Start Experience — Welcome / Tour / Docs', () => {
     await page.goto('/repos');
     await page.waitForLoadState('networkidle');
     await expect(page).not.toHaveURL(/\/welcome/);
-  });
-
-  test('tour trigger is discoverable in the app header', async ({ page }) => {
-    await loginAndGoToDashboard(page);
-    await expect(
-      page.getByRole('button', { name: 'Tutorial starten' }),
-    ).toBeVisible({ timeout: 10_000 });
   });
 
   test('docs page shows TOC, sections and a working search', async ({ page }) => {

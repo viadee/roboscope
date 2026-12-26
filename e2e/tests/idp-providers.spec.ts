@@ -133,7 +133,6 @@ test.describe('IdP Providers List View', () => {
       await page.evaluate((tokens) => {
         localStorage.setItem('access_token', tokens.access_token);
         localStorage.setItem('refresh_token', tokens.refresh_token);
-        localStorage.setItem('roboscope_tour_completed', 'true');
       }, runnerTokens);
 
       await page.goto('/admin/identity-providers');

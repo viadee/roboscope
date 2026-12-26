@@ -130,8 +130,7 @@ function go(to: string) {
       <p class="text-muted">{{ t('dashboard.subtitle') }}</p>
     </div>
 
-    <!-- data-tour: the tour's assistant step points here (prompt or setup card). -->
-    <div data-tour="assistant">
+    <div>
       <template v-if="assistantAvailable">
         <AssistantChat />
         <AssistantStart />

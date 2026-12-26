@@ -1101,6 +1101,9 @@ const de: DocsContent = [
   Start-Knoten und \u00FCber eine gestrichelte Kante verbunden.
 </p>
 <p>
+  Klicken Sie auf den <strong>Start</strong>-Knoten, um den Testfall oder das Keyword umzubenennen und Einstellungen hinzuzufügen.
+</p>
+<p>
   Jede Seitennotiz zeigt ein Label wie <code>[Tags]</code> und eine kurze
   kursive Vorschau des Werts (mehrzeilige Dokumentation wird auf zwei Zeilen
   geclamped, damit eine lange <code>[Documentation]</code> die Notiz darunter
@@ -2355,6 +2358,9 @@ Login Works
   aussagekr\u00E4ftigen Namen ein (z.\u202FB. <code>projekt-a-rf7</code>).
   RoboScope erstellt daraufhin ein neues Python-venv im konfigurierten
   Verzeichnis (<code>~/.roboscope/venvs/</code>).
+</p>
+<p>
+  Hat ein Projekt noch keine Umgebung, zeigt der Editor <strong>Umgebung automatisch einrichten</strong>: Ein Klick erstellt die Standard-Umgebung mit Robot Framework und den wichtigsten Bibliotheken und ordnet sie dem Projekt zu.
 </p>
 <p>
   Nach der Erstellung ist das venv sofort verf\u00FCgbar und kann mit Paketen

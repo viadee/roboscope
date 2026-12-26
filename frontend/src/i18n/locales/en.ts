@@ -201,6 +201,8 @@ export default {
       noEnv: 'None',
       nameOptional: '(optional — derived from the Git URL)',
       namePlaceholderGit: 'leave blank to derive from URL',
+      namePlaceholderLocal: 'my-project',
+      pathPlaceholder: '/path/to/folder',
     },
     libraryCheck: {
       title: 'Library Check',
@@ -388,6 +390,7 @@ export default {
     },
     noEnvironment: 'No environment assigned — library check and keyword autocomplete unavailable.',
     createEnvironment: 'Create Environment',
+    setupEnvironment: 'Set up environment automatically',
     environmentLink: 'Go to environment configuration',
     noEnvironmentShort: 'No environment assigned — click to set up',
     noEnv: 'No Environment',
@@ -1838,73 +1841,6 @@ export default {
     localKeyword: 'Local',
     noSuggestions: 'No matching keywords',
   },
-  tour: {
-    assistant: {
-      title: 'Assistant',
-      description: 'Describe what you want to do in your own words: the assistant proposes a plan and carries it out after your approval. Until it is set up, this place shows what is still missing.',
-    },
-    startTutorial: 'Start Tutorial',
-    welcome: {
-      title: 'Welcome to RoboScope!',
-      description: 'RoboScope helps you manage, execute, and analyze Robot Framework tests. Let us show you around!',
-    },
-    navigation: {
-      title: 'Navigation',
-      description: 'Use the sidebar to navigate between all major sections of the application.',
-    },
-    header: {
-      title: 'Header Controls',
-      description: 'Access language settings, notifications, and your user account from the header bar.',
-    },
-    langSwitcher: {
-      title: 'Language Switcher',
-      description: 'RoboScope supports 5 languages: German, English, French, Spanish, and Chinese. Switch anytime!',
-    },
-    dashboard: {
-      title: 'Navigation Cards',
-      description: 'The dashboard is a grid of clickable cards — one per app section. Pick Repos, Explorer, Runs, Stats, Recorder, Environments, Docs or Settings to jump straight there.',
-    },
-    dashboardRuns: {
-      title: 'Tip of the Day',
-      description: 'A new RoboScope tip surfaces every day — 30 features in total, rotating over a 30-day cycle. Read it now or skip to the next stop.',
-    },
-    projects: {
-      title: 'Projects',
-      description: 'Manage your Robot Framework test projects, Git repositories, and environment assignments.',
-    },
-    projectCard: {
-      title: 'Project Card',
-      description: 'Each project card shows key details. Use Library Check to verify dependencies and manage environments.',
-    },
-    explorer: {
-      title: 'Explorer',
-      description: 'Browse your project files, edit test cases in the code editor, and run tests directly.',
-    },
-    execution: {
-      title: 'Execution',
-      description: 'Run tests, manage schedules, and monitor live execution progress with real-time updates.',
-    },
-    environments: {
-      title: 'Package Manager',
-      description: 'Manage Python environments, install packages, and configure test dependencies.',
-    },
-    docker: {
-      title: 'Docker Support',
-      description: 'Build and manage Docker images for isolated test execution with containerized environments.',
-    },
-    stats: {
-      title: 'Statistics & Analysis',
-      description: 'Explore detailed statistics, trends, flaky test detection, and deep analysis of your test suite.',
-    },
-    settings: {
-      title: 'Settings (Admin)',
-      description: 'Configure application settings, manage users, and set up AI providers for advanced features.',
-    },
-    finish: {
-      title: "You're all set!",
-      description: 'You now know the key features of RoboScope. Start exploring and happy testing!',
-    },
-  },
   idpProviders: {
     title: 'Identity Providers',
     subtitle: 'Single Sign-On configuration for your organization.',
@@ -2287,7 +2223,7 @@ export default {
     cta: {
       openRepo: 'Open {repo}',
       browseTeams: 'Browse my teams',
-      dismissTour: 'Skip the tour',
+      getStarted: 'Get started',
     },
     toast: {
       signInCancelled: 'Sign-in cancelled.',

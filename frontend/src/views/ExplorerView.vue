@@ -746,6 +746,8 @@ async function setupDefaultFromExplorer() {
   try {
     await envs.setupDefault()
     showEnvPrompt.value = false
+    // Selecting a project assigns it an environment; this one was selected before it existed.
+    if (selectedRepoId.value) await autoAssignEnvironmentAndPreload(selectedRepoId.value)
     toast.success(t('environments.setupDefault.toastSuccess'))
     if (pendingRunNode.value) {
       checkAndRunRobot(pendingRunNode.value)
@@ -1082,7 +1084,15 @@ const flatNodes = computed(() => {
           <!-- No environment banner -->
           <div v-if="isRobotOrResource && !currentRepo?.environment_id && !editorMissingLibs.length" class="lib-banner lib-banner-warn">
             <span>{{ t('explorer.noEnvironment') }}</span>
-            <router-link to="/environments" class="lib-banner-link">{{ t('explorer.createEnvironment') }}</router-link>
+            <button
+              v-if="!envs.environments.length && canEdit"
+              type="button"
+              class="lib-install-btn"
+              data-testid="explorer-setup-env"
+              :disabled="settingUpDefaultEnv"
+              @click="setupDefaultFromExplorer"
+            >{{ settingUpDefaultEnv ? '...' : t('explorer.setupEnvironment') }}</button>
+            <router-link v-else to="/environments" class="lib-banner-link">{{ t('explorer.createEnvironment') }}</router-link>
           </div>
           <!-- Two-tab spec editor for .roboscope files (replaces CodeMirror) -->
           <SpecEditor
