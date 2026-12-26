@@ -1,3 +1,5 @@
+import i18n from '@/i18n'
+
 /**
  * Parse an ISO-ish datetime string from the backend.
  *
@@ -46,9 +48,10 @@ export function formatTimeAgo(dateStr: string | null | undefined): string {
   const hours = Math.floor(minutes / 60)
   const days = Math.floor(hours / 24)
 
-  if (seconds < 60) return 'gerade eben'
-  if (minutes < 60) return `vor ${minutes} Min.`
-  if (hours < 24) return `vor ${hours} Std.`
-  if (days < 7) return `vor ${days} Tagen`
+  const { t } = i18n.global
+  if (seconds < 60) return t('idpProviders.relative.justNow')
+  if (minutes < 60) return t('idpProviders.relative.minutesAgo', { n: minutes })
+  if (hours < 24) return t('idpProviders.relative.hoursAgo', { n: hours })
+  if (days < 7) return t('idpProviders.relative.daysAgo', { n: days })
   return formatDate(dateStr)
 }

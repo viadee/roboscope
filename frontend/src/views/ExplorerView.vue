@@ -44,7 +44,9 @@ const { t } = useI18n()
 const searchQuery = ref('')
 const selectedRepoId = ref<number | null>(null)
 const expandedPaths = ref<Set<string>>(new Set())
-const editorContent = ref('')
+// The store keeps the open file when the page is left: start with its content, never with
+// an empty editor whose first save would empty the file.
+const editorContent = ref(explorer.selectedFile?.content ?? '')
 const isDirty = ref(false)
 const saving = ref(false)
 const editorContainer = ref<HTMLElement | null>(null)
@@ -550,6 +552,7 @@ async function handleCreate() {
   ignoreContentUpdates.value = true
   isDirty.value = false
   await explorer.openFile(selectedRepoId.value, path)
+  saveLastFile()
   editorContent.value = explorer.selectedFile?.content || ''
   await nextTick()
   initEditor()
@@ -811,6 +814,7 @@ async function onSearchResultClick(filePath: string) {
   isDirty.value = false
   explorer.clearSelection()
   await explorer.openFile(selectedRepoId.value, filePath)
+  saveLastFile()
   editorContent.value = explorer.selectedFile?.content || ''
   await nextTick()
   initEditor()

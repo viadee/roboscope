@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-26
+
+### Fixed
+
+- **Explorer: a new file looked empty after leaving the page and coming back**, and saving
+  then would have emptied it. The editor starts with the content of the open file again.
+- "Just now" and the other relative times follow the interface language; they were always German.
+
 ## [0.18.0] - 2026-12-23
 
 One click on Windows, recording and repairing Windows programs, and recording,

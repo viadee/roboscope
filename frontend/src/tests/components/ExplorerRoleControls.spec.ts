@@ -128,3 +128,21 @@ describe('Explorer write controls follow the repository role (#104)', () => {
     expect((await mountAs('viewer', 'editor', spec)).findComponent(SpecEditor).props('readOnly')).toBe(false)
   })
 })
+
+describe('Leaving the explorer and coming back', () => {
+  it('shows the open file at once, never an empty editor whose save would empty it', async () => {
+    localStorage.clear()
+    const w = await mountAs('editor', 'editor')
+    expect(w.findComponent(RobotEditor).props('content')).toBe(ROBOT_FILE.content)
+    expect(w.text()).not.toContain(t.unsaved)
+  })
+
+  it('remembers a file it just created as the last open one', async () => {
+    localStorage.clear()
+    const w = await mountAs('editor', 'editor')
+    const vm = w.vm as any
+    vm.newFilePath = ROBOT_FILE.path
+    await vm.handleCreate()
+    expect(localStorage.setItem).toHaveBeenCalledWith('explorer-file-1', ROBOT_FILE.path)
+  })
+})
