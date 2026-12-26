@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
+import i18n from '@/i18n'
 import { formatDate, formatDateTime, formatTimeAgo, parseBackendDate } from '@/utils/formatDate'
 
 describe('formatDate', () => {
@@ -58,6 +59,15 @@ describe('formatDateTime', () => {
 })
 
 describe('formatTimeAgo', () => {
+  afterEach(() => { i18n.global.locale.value = 'de' })
+
+  it.each([['en', 'just now', '5m ago'], ['fr', "à l'instant", 'il y a 5 min'], ['es', 'ahora mismo', 'hace 5 min']])(
+    'speaks the interface language: %s', (lang, now, minutes) => {
+      i18n.global.locale.value = lang as 'en'
+      expect(formatTimeAgo(new Date().toISOString())).toBe(now)
+      expect(formatTimeAgo(new Date(Date.now() - 5 * 60_000).toISOString())).toBe(minutes)
+    })
+
   it('returns "-" for null input', () => {
     expect(formatTimeAgo(null)).toBe('-')
   })
