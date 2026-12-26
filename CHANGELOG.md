@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-26
+
 ### Added
 
 - **Set up the environment from the editor**: a project without an environment shows a button that
