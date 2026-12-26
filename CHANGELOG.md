@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-26
+
+### Added
+
+- **Set up the environment from the editor**: a project without an environment shows a button that
+  creates the default environment and assigns it to the project, without leaving the file.
+- **Rename a test case or keyword in the flow editor**: click its Start node and edit the name.
+
+### Removed
+
+- **The guided tour**: it no longer starts by itself after the first login, and its button in
+  the header is gone. The documentation and the welcome page stay.
+
+### Fixed
+
+- The example texts in the "Add Project" dialog follow the interface language.
+
 ## [0.18.1] - 2026-12-26
 
 ### Fixed

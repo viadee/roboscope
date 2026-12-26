@@ -232,6 +232,8 @@ const overrides: Dict = {
       noEnv: '无',
       nameOptional: '（可选——从 Git URL 推导）',
       namePlaceholderGit: '留空以从 URL 推导',
+      namePlaceholderLocal: 'my-project',
+      pathPlaceholder: '/path/to/folder',
     },
     libraryCheck: {
       title: '库检查',
@@ -371,6 +373,7 @@ const overrides: Dict = {
     },
     noEnvironment: '未分配环境——库检查和关键字自动补全不可用。',
     createEnvironment: '创建环境',
+    setupEnvironment: '自动设置环境',
     environmentLink: '前往环境配置',
     noEnvironmentShort: '未分配环境——点击以设置',
     noEnv: '无环境',
@@ -1583,69 +1586,6 @@ const overrides: Dict = {
     localKeyword: '本地',
     noSuggestions: '没有匹配的关键字',
   },
-  tour: {
-    startTutorial: '开始教程',
-    welcome: {
-      title: '欢迎使用 RoboScope！',
-      description: 'RoboScope 帮助您管理、执行和分析 Robot Framework 测试。让我们带您快速了解一下！',
-    },
-    navigation: {
-      title: '导航',
-      description: '使用侧边栏在应用的所有主要部分之间导航。',
-    },
-    header: {
-      title: '页眉控件',
-      description: '从页眉栏访问语言设置、通知和您的用户账户。',
-    },
-    langSwitcher: {
-      title: '语言切换器',
-      description: 'RoboScope 支持 5 种语言：德语、英语、法语、西班牙语和中文。随时切换！',
-    },
-    dashboard: {
-      title: '导航卡片',
-      description: '仪表盘是一组可点击的卡片——每个应用部分一张。选择项目、浏览器、运行、统计、录制器、环境、文档或设置，直接跳转到对应页面。',
-    },
-    dashboardRuns: {
-      title: '每日提示',
-      description: '每天都会显示一条新的 RoboScope 提示——共 30 个功能，按 30 天周期轮换。现在就阅读，或跳到下一站。',
-    },
-    projects: {
-      title: '项目',
-      description: '管理您的 Robot Framework 测试项目、Git 仓库和环境分配。',
-    },
-    projectCard: {
-      title: '项目卡片',
-      description: '每张项目卡片显示关键详情。使用库检查来验证依赖项并管理环境。',
-    },
-    explorer: {
-      title: '浏览器',
-      description: '浏览您的项目文件，在代码编辑器中编辑测试用例，并直接运行测试。',
-    },
-    execution: {
-      title: '执行',
-      description: '运行测试、管理计划，并通过实时更新监控实时执行进度。',
-    },
-    environments: {
-      title: '包管理器',
-      description: '管理 Python 环境、安装软件包并配置测试依赖项。',
-    },
-    docker: {
-      title: 'Docker 支持',
-      description: '构建和管理 Docker 镜像，使用容器化环境进行隔离的测试执行。',
-    },
-    stats: {
-      title: '统计与分析',
-      description: '探索详细的统计信息、趋势、不稳定测试检测以及对测试套件的深入分析。',
-    },
-    settings: {
-      title: '设置（管理员）',
-      description: '配置应用设置、管理用户，并为高级功能设置 AI 提供商。',
-    },
-    finish: {
-      title: '全部就绪！',
-      description: '您现在已经了解了 RoboScope 的关键功能。开始探索，祝您测试愉快！',
-    },
-  },
   idpProviders: {
     title: '身份提供商',
     subtitle: '为您的组织配置单点登录（SSO）。',
@@ -2028,7 +1968,7 @@ const overrides: Dict = {
     cta: {
       openRepo: '打开 {repo}',
       browseTeams: '浏览我的团队',
-      dismissTour: '跳过导览',
+      getStarted: '开始使用',
     },
     toast: {
       signInCancelled: '登录已取消。',

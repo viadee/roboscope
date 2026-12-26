@@ -1109,6 +1109,9 @@ const fr: DocsContent = [
   D\u00E9but, reli\u00E9e par une ar\u00EAte en pointill\u00E9s.
 </p>
 <p>
+  Cliquez sur le nœud <strong>Début</strong> pour renommer le cas de test ou le mot-clé et pour ajouter des paramètres.
+</p>
+<p>
   Chaque note lat\u00E9rale affiche une \u00E9tiquette comme <code>[Tags]</code> et
   un bref aper\u00E7u en italique de la valeur (la documentation multi-ligne
   est limit\u00E9e \u00E0 deux lignes pour qu\u2019une longue <code>[Documentation]</code>
@@ -2385,6 +2388,9 @@ Login Works
         content: `
 <p>
   Pour cr\u00E9er un nouvel environnement virtuel Python\u00A0:
+</p>
+<p>
+  Si un projet n’a pas encore d’environnement, son éditeur affiche <strong>Configurer l’environnement automatiquement</strong> : un clic crée l’environnement par défaut avec Robot Framework et les bibliothèques principales et l’attribue au projet.
 </p>
 <ol>
   <li>Cliquez sur <strong>Nouvel environnement</strong> sur la page Environnements.</li>

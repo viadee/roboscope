@@ -812,7 +812,7 @@ async function removeMember(member: ProjectMember) {
             class="form-input"
             :placeholder="newRepo.repo_type === 'git'
               ? t('repos.addDialog.namePlaceholderGit')
-              : 'mein-projekt'"
+              : t('repos.addDialog.namePlaceholderLocal')"
             :required="newRepo.repo_type === 'local'"
           />
         </div>
@@ -822,7 +822,7 @@ async function removeMember(member: ProjectMember) {
         </div>
         <div v-if="newRepo.repo_type === 'local'" class="form-group">
           <label class="form-label">{{ t('repos.addDialog.localPath') }}</label>
-          <input v-model="newRepo.local_path" class="form-input" placeholder="/pfad/zum/ordner" required />
+          <input v-model="newRepo.local_path" class="form-input" :placeholder="t('repos.addDialog.pathPlaceholder')" required />
         </div>
         <div v-if="newRepo.repo_type === 'git'" class="form-group">
           <label class="form-label">{{ t('repos.addDialog.defaultBranch') }}</label>

@@ -565,6 +565,24 @@ const selectedStart = computed<boolean>(() =>
   selectedNode.value?.type === 'start',
 )
 
+/** Name of the active test case / keyword, edited in the Start panel. A draft like the
+ *  setting side notes: it reaches the form on blur, so a rebuild cannot cut the typing. */
+const itemNameDraft = ref('')
+watch([selectedStart, activeSection, activeItemIndex], () => {
+  itemNameDraft.value = activeSettingSource()?.name ?? ''
+})
+
+function commitItemName(): void {
+  const item = activeSettingSource()
+  // Two spaces end a cell and a leading # starts a comment: either would lose the test.
+  const name = itemNameDraft.value.replace(/\s+/g, ' ').replace(/^[#\s]+/, '').trim()
+  if (item && name && name !== item.name && !props.readOnly) {
+    keepActiveItemOnRebuild()
+    item.name = name
+  }
+  itemNameDraft.value = item?.name ?? ''
+}
+
 /** Kinds the test-case section settings panel may surface. */
 type SettingKind =
   | 'documentation'
@@ -2713,6 +2731,18 @@ function onDebugOverlayClose(): void {
         ></div>
         <div class="flow-detail-header">
           <h4>{{ activeSection === 'testcases' ? t('flowEditor.testCaseSettings') : t('flowEditor.keywordSettings') }}</h4>
+        </div>
+        <div class="flow-detail-row">
+          <label for="flow-item-name">{{ t('common.name') }}</label>
+          <input
+            id="flow-item-name"
+            v-model="itemNameDraft"
+            class="flow-input"
+            :placeholder="activeSection === 'testcases' ? testCaseNames[activeItemIndex] : keywordNames[activeItemIndex]"
+            :disabled="readOnly"
+            data-testid="flow-item-name"
+            @change="commitItemName"
+          />
         </div>
         <div v-if="!readOnly" class="flow-detail-row flow-settings-add-row">
           <!-- One "+ [X]" button per kind that has no value yet. The

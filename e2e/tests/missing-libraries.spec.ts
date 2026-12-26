@@ -5,18 +5,8 @@ import { test, expect } from '../fixtures/auth.fixture';
  * Explorer pre-run check is tested implicitly via the modal component.
  */
 
-/** Close the welcome tour dialog if it appears. */
-async function dismissTour(page: import('@playwright/test').Page) {
-  const closeBtn = page.locator('dialog button:has-text("×")').first();
-  if (await closeBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await closeBtn.click();
-    await closeBtn.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => {});
-  }
-}
-
 test.describe('Report: Missing Libraries Card', () => {
   test('shows missing libraries card with install buttons', async ({ authenticatedPage: page }) => {
-    await dismissTour(page);
 
     // Mock report detail - use regex for exact path (use high ID to avoid collisions)
     await page.route(/\/api\/v1\/reports\/9901$/, (route) => {
@@ -63,7 +53,6 @@ test.describe('Report: Missing Libraries Card', () => {
     });
 
     await page.goto('/reports/9901', { waitUntil: 'networkidle' });
-    await dismissTour(page);
 
     // Missing Libraries card should be visible
     const card = page.locator('.missing-libs-card');
@@ -79,7 +68,6 @@ test.describe('Report: Missing Libraries Card', () => {
   });
 
   test('install button calls package install API', async ({ authenticatedPage: page }) => {
-    await dismissTour(page);
 
     await page.route(/\/api\/v1\/reports\/9902$/, (route) => {
       route.fulfill({
@@ -136,7 +124,6 @@ test.describe('Report: Missing Libraries Card', () => {
     });
 
     await page.goto('/reports/9902', { waitUntil: 'networkidle' });
-    await dismissTour(page);
 
     const card = page.locator('.missing-libs-card');
     await expect(card).toBeVisible({ timeout: 5000 });
@@ -150,7 +137,6 @@ test.describe('Report: Missing Libraries Card', () => {
   });
 
   test('shows no missing libraries card when no libraries missing', async ({ authenticatedPage: page }) => {
-    await dismissTour(page);
 
     await page.route(/\/api\/v1\/reports\/2$/, (route) => {
       route.fulfill({
@@ -183,14 +169,12 @@ test.describe('Report: Missing Libraries Card', () => {
     });
 
     await page.goto('/reports/2', { waitUntil: 'networkidle' });
-    await dismissTour(page);
 
     // Missing Libraries card should NOT be visible
     await expect(page.locator('.missing-libs-card')).not.toBeVisible({ timeout: 3000 });
   });
 
   test('shows hint when no environment linked', async ({ authenticatedPage: page }) => {
-    await dismissTour(page);
 
     await page.route(/\/api\/v1\/reports\/3$/, (route) => {
       route.fulfill({
@@ -229,7 +213,6 @@ test.describe('Report: Missing Libraries Card', () => {
     });
 
     await page.goto('/reports/3', { waitUntil: 'networkidle' });
-    await dismissTour(page);
 
     const card = page.locator('.missing-libs-card');
     await expect(card).toBeVisible({ timeout: 5000 });

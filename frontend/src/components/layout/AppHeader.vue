@@ -3,7 +3,6 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUiStore } from '@/stores/ui.store'
-import { useTour } from '@/composables/useTour'
 import { computed, onBeforeUnmount } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import TeamSwitcher from '@/components/layout/TeamSwitcher.vue'
@@ -13,7 +12,6 @@ const router = useRouter()
 const auth = useAuthStore()
 const ui = useUiStore()
 const { t, locale } = useI18n()
-const { startTour } = useTour()
 
 const languages = ['de', 'en', 'fr', 'es', 'zh'] as const
 
@@ -87,14 +85,6 @@ const isAdmin = computed(() => auth.user?.role === 'admin')
       >
         <span v-if="ui.notificationsEnabled" aria-hidden="true">&#128276;</span>
         <span v-else aria-hidden="true">&#128277;</span>
-      </button>
-      <button
-        class="notification-btn tour-btn"
-        :title="t('tour.startTutorial')"
-        :aria-label="t('tour.startTutorial')"
-        @click="startTour()"
-      >
-        <span aria-hidden="true">&#127891;</span>
       </button>
       <TeamSwitcher />
       <span class="header-user">{{ auth.user?.username }}</span>

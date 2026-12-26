@@ -3,9 +3,7 @@
  *
  * Complements the two locale-parity specs (`locale-parity.spec.ts` for
  * en/de/fr/es, `ZhLocaleParity.spec.ts` for zh) by pinning the things that
- * silently drift when a UI language is added but the *prose* that enumerates
- * languages isn't updated — the exact regression that left "supports 4
- * languages" in the tour and docs after Chinese shipped.
+ * silently drift when a UI language or a docs section is added.
  *
  * It also guards that the four documentation locales keep the same top-level
  * section structure, so a section added to the English docs can't ship without
@@ -23,35 +21,15 @@ import frDocs from '@/docs/content/fr'
 import esDocs from '@/docs/content/es'
 
 // Canonical set of shipped UI locales. Adding a language means: add it here,
-// add its locale file, AND update the language list in tour.langSwitcher (all
-// locales) + the docs "Language Support" table. This spec fails until the
-// count is back in sync everywhere.
+// add its locale file, AND update the docs "Language Support" table.
 const UI_LOCALES = { en, de, fr, es, zh } as const
 const LOCALE_COUNT = Object.keys(UI_LOCALES).length
-
-type Dict = Record<string, unknown>
-function get(obj: unknown, path: string): unknown {
-  return path.split('.').reduce<unknown>((o, k) => (o as Dict)?.[k], obj)
-}
 
 describe('release gate — language & docs consistency', () => {
   it('ships exactly five UI locales', () => {
     expect(LOCALE_COUNT).toBe(5)
     for (const [code, msgs] of Object.entries(UI_LOCALES)) {
       expect(msgs, `locale '${code}' is empty`).toBeTruthy()
-    }
-  })
-
-  it('the language-switcher tour step names the real language count in every locale', () => {
-    // Guards against a stale "supports N languages" claim: the number in the
-    // prose must equal the number of locales actually shipped.
-    for (const [code, msgs] of Object.entries(UI_LOCALES)) {
-      const desc = get(msgs, 'tour.langSwitcher.description')
-      expect(desc, `'${code}' is missing tour.langSwitcher.description`).toBeTruthy()
-      expect(
-        String(desc),
-        `'${code}' tour.langSwitcher.description must mention ${LOCALE_COUNT} languages`,
-      ).toContain(String(LOCALE_COUNT))
     }
   })
 

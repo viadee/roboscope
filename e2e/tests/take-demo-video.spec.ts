@@ -210,7 +210,6 @@ async function login(page: import('@playwright/test').Page) {
   await page.evaluate(({ tokens, lang }) => {
     localStorage.setItem('access_token', tokens.access_token);
     localStorage.setItem('refresh_token', tokens.refresh_token);
-    localStorage.setItem('roboscope_tour_completed', 'true');
     localStorage.setItem('lang', lang);
   }, { tokens: body, lang: LANG });
 }
@@ -552,7 +551,7 @@ test.describe('Demo Video Recording', () => {
     if (vr && vr.ok()) {
       const vb = await vr.json();
       await page.request.patch(`${API}/auth/me/first-login-complete`, { headers: { Authorization: `Bearer ${vb.access_token}` }, data: { value: true } }).catch(() => {});
-      await page.evaluate((tok) => { localStorage.setItem('access_token', tok.access_token); localStorage.setItem('refresh_token', tok.refresh_token); localStorage.setItem('roboscope_tour_completed', 'true'); }, vb);
+      await page.evaluate((tok) => { localStorage.setItem('access_token', tok.access_token); localStorage.setItem('refresh_token', tok.refresh_token); }, vb);
       await nav(page, '/dashboard');
       await tag({ en: 'VIEWER role — read-only (no Recorder/Environments)', de: 'VIEWER-Rolle — nur lesend (kein Recorder/Umgebungen)' }, 4000);
     }

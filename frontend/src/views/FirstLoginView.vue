@@ -88,14 +88,14 @@ async function dismissAndGo(path: string) {
       </button>
     </section>
 
-    <!-- Section 3 — tour teaser (de-emphasized) -->
-    <section class="welcome-section welcome-section--tour">
+    <!-- Section 3 — go straight to the dashboard (de-emphasized) -->
+    <section class="welcome-section welcome-section--skip">
       <button
         type="button"
         class="welcome-skip"
         @click="dismissAndGo('/dashboard')"
       >
-        {{ t('welcome.cta.dismissTour') }}
+        {{ t('welcome.cta.getStarted') }}
       </button>
     </section>
   </div>
@@ -120,7 +120,7 @@ async function dismissAndGo(path: string) {
   border-left: 4px solid var(--color-accent, #D4883E);
 }
 
-.welcome-section--tour {
+.welcome-section--skip {
   /* De-emphasise via colour, not opacity: alpha dims the skip button below AA. */
   color: var(--color-text-muted);
   font-size: 0.9rem;

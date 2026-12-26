@@ -1114,6 +1114,9 @@ const es: DocsContent = [
   arista discontinua.
 </p>
 <p>
+  Haga clic en el nodo <strong>Inicio</strong> para renombrar el caso de prueba o el keyword y añadir ajustes.
+</p>
+<p>
   Cada nota lateral muestra una etiqueta como <code>[Tags]</code> y
   una breve vista previa en cursiva del valor (la documentación
   multilínea se limita a dos líneas para que una
@@ -2406,6 +2409,9 @@ Login Works
         content: `
 <p>
   Para crear un nuevo entorno virtual Python:
+</p>
+<p>
+  Si un proyecto aún no tiene entorno, su editor muestra <strong>Configurar el entorno automáticamente</strong>: un clic crea el entorno predeterminado con Robot Framework y las bibliotecas principales y lo asigna al proyecto.
 </p>
 <ol>
   <li>Haga clic en <strong>Nuevo entorno</strong> en la p\u00E1gina de Entornos.</li>
