@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-26
+
 ### Fixed
 
 - **Explorer: a new file looked empty after leaving the page and coming back**, and saving
