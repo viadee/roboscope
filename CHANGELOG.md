@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.18.3] - 2026-12-26
+
+### Fixed
+
+- **Recorder: browser recording did not start on a fresh installation**, because the packages ship
+  no Chromium. The recorder now opens the Chromium of a test environment, or an installed Chrome
+  or Edge, and says what to do if there is none.
+- **Recorder: text confirmed with Enter was lost** when the page empties the field (to-do lists,
+  chats, searches).
+- **Recorder: steps could be saved in the wrong order**, and a click or Enter that changes the
+  address inside a single-page app was followed by a needless `Go To`.
+- **Recorder: a click that changes its own element** (`Add to cart` becomes `Remove`) keeps the
+  element's test id as its selector instead of the text of a neighbour.
+- **Recorder: starting a new recording while another one was still open hung** at "Starting
+  Chromium"; the old recording is stopped now.
+- The Explorer opens the recording that was just saved.
+
 ## [0.18.2] - 2026-12-26
 
 ### Added

@@ -367,3 +367,15 @@ async def test_legacy_int_factory_treated_as_fully_actionable():
     assert len(out) == 1
     assert out[0].verified_unique is True
     assert out[0].quality_score == 70  # no penalty
+
+
+@pytest.mark.asyncio
+async def test_a_test_id_the_step_changed_stays_in_front():
+    """ "Add to cart" becomes "Remove" with another test id. The text then matches
+    only the next product's button, which must not become the recorded target."""
+    out = await verify_candidates(
+        [_c("testid", '[data-test="add-bike"]', 95), _c("text", 'text="Add to cart"', 70)],
+        _factory({'[data-test="add-bike"]': 0, 'text="Add to cart"': 1}),
+    )
+    assert [c.value for c in out] == ['[data-test="add-bike"]', 'text="Add to cart"']
+    assert out[0].verified_unique is False

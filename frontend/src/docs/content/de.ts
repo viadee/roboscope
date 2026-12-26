@@ -1222,7 +1222,7 @@ const de: DocsContent = [
   <li>Stoppen Sie die Aufnahme &mdash; RoboScope generiert eine <code>.robot</code>-Datei</li>
   <li>\u00DCberpr\u00FCfen, bearbeiten und speichern Sie den generierten Test in Ihrem Projekt</li>
 </ol>`,
-        tip: 'Der In-App-Recorder funktioniert ohne Browser-Erweiterung. Die Chrome-Erweiterung ist n\u00FCtzlich, wenn Sie in einem Browser aufnehmen m\u00F6chten, in dem Sie bereits angemeldet sind.'
+        tip: 'Der In-App-Recorder funktioniert ohne Browser-Erweiterung. Er \u00F6ffnet das Chromium einer Ihrer Testumgebungen oder ein installiertes Chrome oder Edge. Die Chrome-Erweiterung ist n\u00FCtzlich, wenn Sie in einem Browser aufnehmen m\u00F6chten, in dem Sie bereits angemeldet sind.'
       },
       {
         id: 'recorder-desktop',

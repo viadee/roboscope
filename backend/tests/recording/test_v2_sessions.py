@@ -15,6 +15,7 @@ Locks in:
 from __future__ import annotations
 
 import json
+import threading
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -22,6 +23,7 @@ from sqlalchemy.orm import Session
 from src.audit.models import AuditLog
 from src.auth.models import User
 from src.auth.service import hash_password
+from src.recording import v2_recorder_task
 from src.recording.models import RecordingSession, RecordingStatus
 from src.repos.models import Repository
 from src.teams.models import Team, TeamMember
@@ -144,6 +146,24 @@ class TestPerUserCap:
         )
         reasons = {json.loads(a.detail)["reason"] for a in superseded}
         assert "superseded" in reasons
+
+    def test_superseded_recording_gets_the_stop_signal(
+        self, client: TestClient, db_session: Session, admin_user: User, monkeypatch
+    ) -> None:
+        """Its browser holds the only worker, so the new one would never start."""
+        stop = threading.Event()
+        repo = _mk_repo(db_session, admin_user)
+
+        def create() -> int:
+            return client.post(
+                "/api/v1/recordings/sessions",
+                json={"transport": "web_playwright", "repo_id": repo.id},
+                headers=auth_header(admin_user),
+            ).json()["session_id"]
+
+        monkeypatch.setitem(v2_recorder_task._stop_signals, create(), stop)
+        create()
+        assert stop.is_set()
 
 
 class TestAbortSession:

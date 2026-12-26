@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Recorder app fixture</title>
+<!-- A small single-page app: Enter empties the field, buttons swap their test id,
+     signing in changes the address without loading a page. -->
+<form id="login"><input data-testid="user"><input data-testid="pin"><button data-testid="sign-in">Sign in</button></form>
+<input data-testid="new-item" placeholder="New item">
+<ul id="list"></ul>
+<button data-testid="add-lamp">Add</button><button data-testid="add-bike">Add</button>
+<a href="#/active" data-testid="active">Active</a>
+<script>
+  location.replace('#/')
+  document.querySelector('#login').onsubmit = (e) => { e.preventDefault(); history.pushState(null, '', '#/home'); e.target.remove() }
+  document.querySelector('[data-testid=new-item]').onkeydown = (e) => {
+    if (e.key !== 'Enter') return
+    const li = document.createElement('li'); li.textContent = e.target.value
+    document.querySelector('#list').append(li); e.target.value = ''
+  }
+  for (const b of document.querySelectorAll('[data-testid^=add-]'))
+    b.onclick = () => { b.dataset.testid = b.dataset.testid.replace('add', 'remove'); b.textContent = 'Remove' }
+</script>
