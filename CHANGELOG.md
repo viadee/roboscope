@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.3] - 2026-12-26
+
 ### Fixed
 
 - **Recorder: browser recording did not start on a fresh installation**, because the packages ship
