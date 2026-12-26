@@ -29,6 +29,7 @@ import src.auth.models  # noqa: F401
 import src.repos.models  # noqa: F401
 from src.config import settings
 from src.database import get_sync_session
+from src.recording.browser import launch_async
 from src.recording.capture_script import CAPTURE_SCRIPT
 from src.recording.context_menu_script import CONTEXT_MENU_SCRIPT
 from src.recording.models import RecordingSession, RecordingStatus
@@ -642,8 +643,14 @@ async def _recorder_loop(
             if key:
                 iframe_inventory[key] = entry
 
+    # Handlers run side by side and a step on a page that is just leaving takes
+    # longest to verify, so each one waits for its predecessor before it reports.
+    last_reported: asyncio.Event | None = None
+
     async def on_capture(source: Any, payload: dict[str, Any]) -> None:
-        nonlocal command_index
+        nonlocal command_index, last_reported
+        before, reported = last_reported, asyncio.Event()
+        last_reported = reported
         try:
             # RECORDER-FRAMES-2 — iframe-register events are inventory
             # updates, not user-interaction commands. Handle separately
@@ -688,11 +695,17 @@ async def _recorder_loop(
                 frame,
                 iframe_inventory=iframe_inventory,
             )
+            if before is not None:
+                await before.wait()
             enqueue_command(session_id, cmd)
         except Exception:
             # Must NEVER raise — the binding handler runs on the Playwright
             # event loop and an exception would kill the whole session.
             logger.exception("v2 recorder capture handler failed")
+        finally:
+            if before is not None:
+                await before.wait()
+            reported.set()
 
     # RECORDER-VIS-1 — tell the live view we're spawning so the pill
     # leaves "connecting" before Chromium boot completes. Emitted from
@@ -701,7 +714,7 @@ async def _recorder_loop(
     enqueue_lifecycle(session_id, LifecycleEvent(phase="browser_starting"))
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=headless)
+        browser = await launch_async(pw.chromium, headless=headless)
         context = await browser.new_context(ignore_https_errors=settings.INSECURE_TLS)
 
         # Inject the three IIFE scripts. `add_init_script` runs on every

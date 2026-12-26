@@ -153,6 +153,8 @@ const absolutePath = computed(() => {
 })
 
 onMounted(async () => {
+  // A link to one file, e.g. the recording that was just saved.
+  const asked = typeof route.query.path === 'string' ? route.query.path : null
   await Promise.all([repos.fetchRepos(), envs.fetchEnvironments().catch(() => {})])
   const repoId = Number(route.params.repoId)
   let targetRepoId: number | null = null
@@ -176,7 +178,13 @@ onMounted(async () => {
     router.replace(`/explorer/${targetRepoId}`)
     await explorer.fetchTree(targetRepoId)
     autoExpandRoot()
-    await restoreLastFile()
+    if (asked && targetRepoId === repoId && fileExistsInTree(asked)) {
+      asked.split('/').slice(0, -1).forEach((_, i, dirs) => expandedPaths.value.add(dirs.slice(0, i + 1).join('/')))
+      await restoreLastFile(asked)
+      saveLastFile()
+    } else {
+      await restoreLastFile()
+    }
     // Auto-assign environment + preload keywords in background
     autoAssignEnvironmentAndPreload(targetRepoId)
   }
@@ -300,10 +308,10 @@ function fileExistsInTree(path: string): boolean {
   return check(explorer.tree)
 }
 
-async function restoreLastFile() {
+async function restoreLastFile(path?: string) {
   if (!selectedRepoId.value) return
   try {
-    const savedPath = localStorage.getItem(`explorer-file-${selectedRepoId.value}`)
+    const savedPath = path ?? localStorage.getItem(`explorer-file-${selectedRepoId.value}`)
     if (!savedPath || !fileExistsInTree(savedPath)) return
     ignoreContentUpdates.value = true
     isDirty.value = false

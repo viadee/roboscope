@@ -1249,7 +1249,7 @@ const es: DocsContent = [
   <li>Detener la grabaci\u00F3n &mdash; RoboScope genera un archivo <code>.robot</code></li>
   <li>Revisar, editar y guardar la prueba generada en su proyecto</li>
 </ol>`,
-        tip: 'El grabador integrado funciona sin extensi\u00F3n del navegador. La extensi\u00F3n de Chrome es \u00FAtil para grabar en un navegador donde ya ha iniciado sesi\u00F3n.'
+        tip: 'El grabador integrado funciona sin extensi\u00F3n del navegador. Abre el Chromium de uno de sus entornos de prueba, o Chrome o Edge si est\u00E1n instalados. La extensi\u00F3n de Chrome es \u00FAtil para grabar en un navegador donde ya ha iniciado sesi\u00F3n.'
       },
       {
         id: 'recorder-desktop',

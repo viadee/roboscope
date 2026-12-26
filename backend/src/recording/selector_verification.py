@@ -22,7 +22,8 @@ chains (or strategy-specific equivalents) so the emitted .robot line
 is unambiguous.
 
 Drop / disambiguation rules (replaces AR-7):
-  - 0 total → drop (selector points at nothing), unless EVERY candidate
+  - 0 total → drop (selector points at nothing), except a test id, which goes
+    first (the step changed its element), and unless EVERY candidate
     resolves to nothing: then the click removed its own element (cookie
     banner, dialog), and all of them stay, unverified
   - visible == 1 but total > 1 → `>> visible=true` is appended, penalty
@@ -181,6 +182,11 @@ async def verify_candidates(
         # the step, and the banner then covered the page at replay.
         unverifiable = gone
 
+    # The element carried this test id when the user acted on it. Nothing carries it
+    # now, so the step changed the element ("Add to cart" became "Remove"), and what
+    # the other candidates match may be a neighbour: keep the test id in front.
+    renamed = [c for c in gone if c.strategy == "testid"] if resolved else []
+
     # Build the ranked output with score adjustments + verified flag.
     # `actionable_rank` is 0..3 with 0 best, surfaced via a synthetic
     # tie-break key during sort.
@@ -259,4 +265,5 @@ async def verify_candidates(
     # the green check, but synthesis still gets the benefit of the
     # doubt when verification couldn't happen.
     unverifiable.sort(key=lambda c: -c.quality_score)
-    return [c for c, _ in classified] + unverifiable
+    renamed.sort(key=lambda c: -c.quality_score)
+    return renamed + [c for c, _ in classified] + unverifiable

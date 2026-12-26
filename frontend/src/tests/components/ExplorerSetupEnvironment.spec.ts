@@ -10,8 +10,9 @@ import en from '@/i18n/locales/en'
 import { useAuthStore } from '@/stores/auth.store'
 import type { Role } from '@/types/domain.types'
 
+const query = vi.hoisted(() => ({}) as { path?: string })
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { repoId: '1' }, query: {} }),
+  useRoute: () => ({ params: { repoId: '1' }, query }),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }))
 
@@ -102,5 +103,25 @@ describe('Setting up the environment from the editor', () => {
     const w = await mountAs('viewer', 'viewer')
     expect(w.text()).toContain(t.noEnvironment)
     expect(button(w).exists()).toBe(false)
+  })
+})
+
+describe('A link to one file', () => {
+  beforeEach(() => {
+    explorer.openFile.mockClear()
+    localStorage.clear()
+    delete query.path
+  })
+
+  it('opens it, e.g. the recording that was just saved', async () => {
+    query.path = 'tests/a.robot'
+    await mountAs('editor' as Role, 'editor' as Role)
+    expect(explorer.openFile).toHaveBeenCalledWith(1, 'tests/a.robot')
+  })
+
+  it('ignores a file the project does not have', async () => {
+    query.path = 'tests/gone.robot'
+    await mountAs('editor' as Role, 'editor' as Role)
+    expect(explorer.openFile).not.toHaveBeenCalled()
   })
 })

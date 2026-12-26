@@ -497,9 +497,16 @@ def v2_create_session(
         )
         .all()
     )
+    from src.recording.desktop_recorder_task import signal_stop_desktop
+    from src.recording.v2_recorder_task import signal_stop_v2
+
     for row in existing:
         row.status = RecordingStatus.CANCELLED
         row.finished_at = datetime.now(UTC)
+        # Its browser holds the only background worker: without the stop signal the
+        # new recording would wait for it forever.
+        signal_stop_v2(row.id)
+        signal_stop_desktop(row.id)
         log_event(
             db,
             AuditEventType.RECORDING_SESSION_ABORTED,

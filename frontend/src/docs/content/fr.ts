@@ -1241,7 +1241,7 @@ const fr: DocsContent = [
   <li>Arr\u00EAter l\u2019enregistrement &mdash; RoboScope g\u00E9n\u00E8re un fichier <code>.robot</code></li>
   <li>V\u00E9rifier, modifier et sauvegarder le test g\u00E9n\u00E9r\u00E9 dans votre projet</li>
 </ol>`,
-        tip: 'L\u2019enregistreur int\u00E9gr\u00E9 fonctionne sans extension. L\u2019extension Chrome est utile pour enregistrer dans un navigateur o\u00F9 vous \u00EAtes d\u00E9j\u00E0 connect\u00E9.'
+        tip: 'L\u2019enregistreur int\u00E9gr\u00E9 fonctionne sans extension. Il ouvre le Chromium d\u2019un de vos environnements de test, ou Chrome ou Edge s\u2019ils sont install\u00E9s. L\u2019extension Chrome est utile pour enregistrer dans un navigateur o\u00F9 vous \u00EAtes d\u00E9j\u00E0 connect\u00E9.'
       },
       {
         id: 'recorder-desktop',

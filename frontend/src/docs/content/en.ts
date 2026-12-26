@@ -1270,7 +1270,7 @@ const en: DocsContent = [
   <li>Stop the recording &mdash; RoboScope generates a <code>.robot</code> file</li>
   <li>Review, edit, and save the generated test into your project</li>
 </ol>`,
-        tip: 'The in-app recorder works without any browser extension. The Chrome extension is useful when you need to record in a browser where you are already logged in.'
+        tip: 'The in-app recorder works without any browser extension. It opens the Chromium of one of your test environments, or an installed Chrome or Edge. The Chrome extension is useful when you need to record in a browser where you are already logged in.'
       },
       {
         id: 'recorder-desktop',
