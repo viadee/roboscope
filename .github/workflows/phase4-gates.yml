@@ -308,7 +308,7 @@ jobs:
         run: |
           uv venv replay-venv
           bin=replay-venv/bin; [ -d "$bin" ] || bin=replay-venv/Scripts
-          uv pip install --python "$bin/python" robotframework robotframework-browser
+          uv pip install --python replay-venv robotframework robotframework-browser
           "$bin/rfbrowser" init chromium
       - name: Record and replay
         run: pytest tests/recording -m integration -v --tb=short
