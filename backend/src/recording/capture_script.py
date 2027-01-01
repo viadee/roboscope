@@ -85,10 +85,26 @@ CAPTURE_SCRIPT: str = r"""
     return null;
   }
 
+  // A password never leaves the page: the step names a variable instead. A field
+  // stays secret after a "show password" button turned it into a text field.
+  const secrets = new WeakSet();
+  function isSecret(el) {
+    if (!(el instanceof HTMLInputElement)) return false;
+    if (el.type === "password" || /(current|new)-password/.test(el.autocomplete || "")) secrets.add(el);
+    return secrets.has(el);
+  }
+  function typeStep(el) {
+    const step = { kind: "type", element: snapshot(el) };
+    if (isSecret(el)) step.secret = true;
+    else step.text = "value" in el ? el.value : (el.textContent || "").trim();
+    return step;
+  }
+
   function snapshot(el) {
     if (!el || !(el instanceof Element)) return null;
     const attrs = {};
     for (const a of el.attributes) attrs[a.name] = a.value;
+    if (isSecret(el)) delete attrs.value;  // some pages mirror what is typed
     const ancestors = [];
     let p = crossShadow(el), depth = 0;
     let crossedShadow = false;
@@ -144,6 +160,16 @@ CAPTURE_SCRIPT: str = r"""
     return ev.target;
   }
 
+  // Events of the recorder's own right-click menu are not steps of the test.
+  function isOwn(ev) {
+    const host = window.__roboscopeMenuHost;
+    return !!host && ev.composedPath().includes(host);
+  }
+  // What the menu (its own init script) needs from here.
+  Object.defineProperty(window, "__roboscopeRecorder", {
+    value: { send, snapshot, realTarget, isSecret },
+  });
+
   // ---- click / dblclick ---------------------------------------------------
   // RECORDER-1B: stash the click timestamp so the post-navigation
   // `maybeEmitNav("load")` in the *next* document can suppress its
@@ -157,6 +183,7 @@ CAPTURE_SCRIPT: str = r"""
     try { sessionStorage.setItem(CLICK_NAV_KEY, String(Date.now())); } catch (e) { /* noop */ }
   }
   document.addEventListener("click", (ev) => {
+    if (isOwn(ev) || ev.detail === 2) return;  // the second of a double click: see dblclick
     send({
       kind: "click",
       element: snapshot(realTarget(ev)),
@@ -168,6 +195,7 @@ CAPTURE_SCRIPT: str = r"""
   }, true);
 
   document.addEventListener("dblclick", (ev) => {
+    if (isOwn(ev)) return;
     send({ kind: "dblclick", element: snapshot(realTarget(ev)) });
   }, true);
 
@@ -178,11 +206,14 @@ CAPTURE_SCRIPT: str = r"""
   const typed = new WeakSet();    // has input that is not sent yet
   const byEnter = new WeakSet();  // its last text was sent on Enter
   const isTextInput = (el) => el instanceof HTMLInputElement && TEXT_TYPES.includes(el.type);
+  document.addEventListener("focusin", (ev) => { isSecret(realTarget(ev)); }, true);
   document.addEventListener("input", (ev) => {
+    if (isOwn(ev)) return;
     const el = realTarget(ev);
-    if (el) typed.add(el);
+    if (el) { typed.add(el); isSecret(el); }
   }, true);
   document.addEventListener("change", (ev) => {
+    if (isOwn(ev)) return;
     const el = realTarget(ev);
     if (!el || !(el instanceof HTMLElement)) return;
     const isText =
@@ -193,21 +224,17 @@ CAPTURE_SCRIPT: str = r"""
     if (byEnter.has(el) && !typed.has(el)) return;
     typed.delete(el);
     byEnter.delete(el);
-    send({
-      kind: "type",
-      element: snapshot(el),
-      text: truncate(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.textContent),
-    });
+    send(typeStep(el));
   }, true);
 
   // ---- Enter keypress — surface explicitly as a submit-y signal ---------
   document.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Enter" || ev.isComposing) return;
+    if (ev.key !== "Enter" || ev.isComposing || isOwn(ev)) return;
     const el = realTarget(ev);
     if (isTextInput(el) && typed.has(el)) {
       typed.delete(el);
       byEnter.add(el);
-      send({ kind: "type", element: snapshot(el), text: truncate(el.value) });
+      send(typeStep(el));
     }
     send({
       kind: "press",
@@ -221,6 +248,7 @@ CAPTURE_SCRIPT: str = r"""
   let scrollTimer = null;
   let scrollTarget = null;
   document.addEventListener("scroll", (ev) => {
+    if (isOwn(ev)) return;
     scrollTarget = ev.target;
     if (scrollTimer) clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {

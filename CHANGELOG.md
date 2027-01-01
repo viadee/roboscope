@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.18.4] - 2027-01-01
+
+### Security
+
+- **Recorder: passwords typed in a web page were written into the test file.** The value now never
+  leaves the page; the test types it with `Type Secret` from the environment variable `PASSWORD`.
+  Check tests recorded with an earlier version and change passwords you find there.
+- Recorder: text such as `${...}` from a recorded page stays text and is never run as a variable.
+
+### Added
+
+- **Recorder: checks by right click.** The menu of the recorder browser adds a check (text, visible,
+  checked), a wait or a step such as hovering. It never worked before.
+
+### Fixed
+
+- Recorder: a double click is replayed; it was written with a keyword that does not exist.
+- Recorder: typed text longer than 60 characters is no longer cut off, and text with several
+  spaces or lines is replayed as typed.
+
 ## [0.18.3] - 2026-12-26
 
 ### Fixed

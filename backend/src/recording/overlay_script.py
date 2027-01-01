@@ -86,7 +86,7 @@ OVERLAY_SCRIPT: str = r"""
   function onMove(ev) {
     mount();
     const el = ev.target;
-    if (!(el instanceof Element) || el === lastTarget) return;
+    if (!(el instanceof Element) || el === lastTarget || el === window.__roboscopeMenuHost) return;
     lastTarget = el;
     position(el);
   }

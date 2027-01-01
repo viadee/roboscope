@@ -960,3 +960,43 @@ class TestChainedSelectorDisambiguation:
             verified_unique=True,
         )
         assert _render_selector(cand) == ".host >> .inner"
+
+
+class TestTextFromThePage:
+    """What the page or the user supplied stays text: no variables, no new lines."""
+
+    @staticmethod
+    def _emit(keyword: str, args: dict, value: str = "#a") -> list[str]:
+        out = emit_robot(
+            RecordedFlow(
+                session_id="1",
+                transport="web_playwright",
+                commands=[
+                    RecordedCommand(index=0, keyword="Go To", args={"url": "https://x/?${{1}}"}),
+                    RecordedCommand(
+                        index=1,
+                        keyword=keyword,
+                        args=args,
+                        selector_candidates=[
+                            SelectorCandidate(
+                                strategy="css", value=value, quality_score=90, verified_unique=True
+                            )
+                        ],
+                    ),
+                ],
+            )
+        )
+        return [line.split("    # rbs:")[0].strip() for line in out.splitlines()]
+
+    def test_variables_in_an_address_or_selector_are_text(self) -> None:
+        lines = self._emit("Click", {}, '[title="${{ exit() }}"]')
+        assert "New Page    https://x/?\\${{1}}    wait_until=domcontentloaded" in lines
+        assert lines[-1] == 'Click    [title="\\${{ exit() }}"]'
+
+    def test_typed_text_keeps_spaces_lines_and_equals_signs(self) -> None:
+        assert self._emit("Type Text", {"text": "a  b\nEvaluate    1"})[-1] == (
+            "Type Text    \\#a    a ${SPACE}b\\nEvaluate ${SPACE}${SPACE}${SPACE}1"
+        )
+        assert self._emit("Type Text", {"text": "delay=9"})[-1].endswith("delay\\=9")
+        assert self._emit("Type Text", {"text": "1 + 1 = 2"})[-1].endswith("1 + 1 = 2")
+        assert self._emit("Type Text", {"text": ""})[-1].endswith("${EMPTY}")

@@ -41,6 +41,8 @@ _TARGETED_KEYWORDS = {
     "Should Be Equal",
     "Should Contain",
     "Type Text",
+    "Type Secret",
+    "Get Checkbox State",
 }
 
 # Keywords that do not target an element (no selector arg).
@@ -48,6 +50,7 @@ _GLOBAL_KEYWORDS = {
     "Go To",
     "Wait Until Network Is Idle",
     "Wait For Condition",
+    "Wait For Load State",
 }
 
 
@@ -207,10 +210,18 @@ def _iframe_locator_from_url(frame_url: str) -> str | None:
     return f'iframe[src*="{host}"]'
 
 
-def _render_arg(value: object) -> str:
+def _escape_page_token(s: str) -> str:
+    """A selector or address taken from the page: `${...}` in it is text, never a
+    variable (`${{ }}` would even run Python when the test runs)."""
+    return _escape_rf_token(re.sub(r"([$@&%])(?=\{)", r"\\\1", s))
+
+
+def _render_arg(value: object, key: str = "") -> str:
     """Render a keyword argument for a Robot line."""
     if isinstance(value, str):
-        return _escape_rf_token(value)
+        if key in ("text", "expected", "keys"):  # as the user typed it
+            return _desktop_cell(value, text=bool(re.match(r"\w+=", value)))
+        return _escape_page_token(value)
     if isinstance(value, bool):
         return "${TRUE}" if value else "${FALSE}"
     if value is None:
@@ -220,7 +231,9 @@ def _render_arg(value: object) -> str:
 
 def _emit_command(cmd: RecordedCommand) -> str:
     """Return one indented line of Robot syntax."""
-    parts: list[str] = [cmd.keyword]
+    # Browser library has no `Double Click` keyword.
+    double = cmd.keyword == "Double Click"
+    parts: list[str] = ["Click With Options" if double else cmd.keyword]
 
     selector_needed = cmd.keyword in _TARGETED_KEYWORDS
     if selector_needed:
@@ -288,12 +301,15 @@ def _emit_command(cmd: RecordedCommand) -> str:
                 # be parsed as a comment by Robot Framework. The escape
                 # `\#login-form` is consumed by RF's lexer before the
                 # value reaches Browser library.
-                parts.append(_escape_rf_token(inner))
+                parts.append(_escape_page_token(inner))
+        if cmd.keyword == "Take Screenshot":
+            parts[-1] = f"selector={parts[-1]}"  # its first argument is the file name
 
     # Ordered args by convention: `url` first for navigation, `text` for
     # type/assert, `state` for wait, generic `value` last.
     ordered = (
         "url",
+        "operator",
         "text",
         "value",
         "key",
@@ -304,12 +320,15 @@ def _emit_command(cmd: RecordedCommand) -> str:
     )
     for key in ordered:
         if key in cmd.args:
-            parts.append(_render_arg(cmd.args[key]))
+            parts.append(_render_arg(cmd.args[key], key))
 
     # Any remaining args (extensibility for stretch keywords).
     for key, val in cmd.args.items():
         if key not in ordered and key != "wait_until":
-            parts.append(_render_arg(val))
+            parts.append(_render_arg(val, key))
+
+    if double:
+        parts.append("clickCount=2")
 
     # M2: every `Go To` (not just the synthesised initial `New Page`) gets
     # wait_until=domcontentloaded. RF Browser's `Go To` defaults to
@@ -329,10 +348,23 @@ def _emit_command(cmd: RecordedCommand) -> str:
     # reorder / delete / insert in the visual editor. Skip when the
     # command has no candidates AND no id-bearing payload to map to —
     # the warning line above is its own comment.
-    line = "    " + "    ".join(parts)
+    line = re.sub(r"[\r\n]+", " ", "    " + "    ".join(parts))
     if cmd.id and not (selector_needed and not cmd.selector_candidates):
         line += f"    # rbs:{cmd.id}"
     return line
+
+
+def _opens_double_click(commands: list[RecordedCommand], i: int) -> bool:
+    """The first click of a double click is recorded before anyone knows of the second."""
+    if commands[i].keyword != "Click" or i + 1 >= len(commands):
+        return False
+    after = commands[i + 1]
+    return (
+        after.keyword == "Double Click"
+        and after.frame_url == commands[i].frame_url
+        and bool(after.selector_candidates)
+        and after.selector_candidates[:1] == commands[i].selector_candidates[:1]
+    )
 
 
 DESKTOP_LIBRARY = "PlatynUI.BareMetal"
@@ -516,9 +548,11 @@ def emit_robot(flow: RecordedFlow) -> str:
         # exceeds the Browser-library 10s timeout even when the page is
         # visually loaded and interactive. `domcontentloaded` is enough
         # for any subsequent Click / Type Text to find its target.
-        lines.append(f"    New Page    {initial_url}    wait_until=domcontentloaded")
+        lines.append(
+            f"    New Page    {_escape_page_token(initial_url)}    wait_until=domcontentloaded"
+        )
         for i, cmd in enumerate(flow.commands):
-            if i == first_goto_idx:
+            if i == first_goto_idx or _opens_double_click(flow.commands, i):
                 continue
             lines.append(_emit_command(cmd))
 

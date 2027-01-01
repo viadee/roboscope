@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from src.recording.context_menu_script import ACTIONS
 from src.recording.selector_schema import RecordedCommand, SelectorCandidate
 from src.recording.selector_synthesis import (
     AncestorRef,
@@ -22,6 +23,11 @@ from src.recording.selector_synthesis import (
 )
 
 _logger = logging.getLogger("roboscope.recording.translate")
+
+
+# What a recorded password field types: `Type Secret` reads the environment variable
+# PASSWORD itself, so the value shows up neither in the test nor in the log.
+PASSWORD = "%PASSWORD"
 
 
 def _element_from_payload(raw: dict[str, Any] | None) -> ElementSnapshot | None:
@@ -54,6 +60,16 @@ def _candidates_for(el: ElementSnapshot | None) -> list[SelectorCandidate]:
     if el is None:
         return []
     return synthesise_selectors(el)
+
+
+def _without_own_text(
+    candidates: list[SelectorCandidate], el: ElementSnapshot | None
+) -> list[SelectorCandidate]:
+    """A check of a text must not find its element by that same text: it would say
+    "not found" instead of "is different". Kept when there is no other selector."""
+    text = (el.text if el else "").rstrip("…").strip()
+    others = [c for c in candidates if not text or text not in c.value]
+    return others or candidates
 
 
 # RECORDER-FRAMES-DENY — well-known ad / tracker / analytics iframe
@@ -193,23 +209,30 @@ def translate_payload(payload: dict[str, Any], index: int) -> RecordedCommand | 
         )
         return None
 
-    # Custom action emitted by the context-menu overlay (Story W.5).
+    # A choice in the right-click menu (Story W.5). The page can call the binding
+    # too, so it only names an entry: keyword and arguments come from the catalog.
     if kind == "custom_action":
-        keyword = payload.get("keyword")
-        if not isinstance(keyword, str) or not keyword:
+        action = ACTIONS.get(str(payload.get("action")))
+        if action is None:
             _logger.debug(
-                "translate.dropped reason=custom_action_missing_keyword index=%d frame=%s",
+                "translate.dropped reason=custom_action_unknown index=%d frame=%s",
                 index,
                 frame_url,
             )
             return None
-        args = dict(payload.get("args") or {})
-        el = _element_from_payload(payload.get("element"))
+        args = dict(action["args"])
+        if "ask" in action:
+            args[action["ask"]] = str(payload.get("value") or "")
+        el = _element_from_payload(payload.get("element")) if action["targeted"] else None
         return RecordedCommand(
             index=index,
-            keyword=keyword,
+            keyword=action["keyword"],
             args=args,
-            selector_candidates=_candidates_for(el),
+            selector_candidates=(
+                _without_own_text(_candidates_for(el), el)
+                if action["keyword"] == "Get Text"
+                else _candidates_for(el)
+            ),
             active_candidate_index=0,
             frame_url=frame_url,
         )
@@ -286,7 +309,9 @@ def translate_payload(payload: dict[str, Any], index: int) -> RecordedCommand | 
     args: dict[str, Any] = {}
     if kind == "type":
         text = payload.get("text")
-        if isinstance(text, str):
+        if payload.get("secret"):
+            keyword, args["secret"] = "Type Secret", PASSWORD
+        elif isinstance(text, str):
             args["text"] = text
     elif kind == "press":
         key = payload.get("key")
