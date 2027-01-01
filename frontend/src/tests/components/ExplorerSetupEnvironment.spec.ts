@@ -48,7 +48,7 @@ const repos = reactive({
 })
 vi.mock('@/stores/repos.store', () => ({ useReposStore: () => repos }))
 const envs = reactive({
-  environments: [] as { id: number; name: string }[],
+  environments: [] as { id: number; name: string; is_default?: boolean; default_runner_type?: string }[],
   fetchEnvironments: vi.fn(async () => {}),
   setupDefault: vi.fn(async () => { envs.environments.push({ id: 7, name: 'roboscope-default' }) }),
 })
@@ -56,13 +56,14 @@ vi.mock('@/stores/environments.store', () => ({ useEnvironmentsStore: () => envs
 vi.mock('@/stores/repoStatus.store', () => ({
   useRepoStatusStore: () => ({ refresh: vi.fn(), get: vi.fn(), dirtyCount: () => 2 }),
 }))
-vi.mock('@/api/explorer.api', () => ({ checkLibraries: vi.fn(async () => ({ items: [] })) }))
+vi.mock('@/api/explorer.api', () => ({ checkLibraries: vi.fn(async () => ({ libraries: [], missing_count: 0 })) }))
 vi.mock('@/api/repos.api', () => ({ updateRepo: vi.fn(async (_id: number, data: object) => data) }))
 vi.mock('@/api/environments.api', () => ({ installPackage: vi.fn(), buildDockerImage: vi.fn() }))
-vi.mock('@/api/execution.api', () => ({ createRun: vi.fn() }))
+vi.mock('@/api/execution.api', () => ({ createRun: vi.fn(async () => ({ id: 5 })) }))
 
 import ExplorerView from '@/views/ExplorerView.vue'
 import { updateRepo } from '@/api/repos.api'
+import { createRun } from '@/api/execution.api'
 
 const t = en.explorer as any
 
@@ -123,5 +124,27 @@ describe('A link to one file', () => {
     query.path = 'tests/gone.robot'
     await mountAs('editor' as Role, 'editor' as Role)
     expect(explorer.openFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('Running a file from the editor', () => {
+  beforeEach(() => {
+    vi.mocked(createRun).mockClear()
+    envs.environments = [
+      { id: 7, name: 'roboscope-default', is_default: true, default_runner_type: 'subprocess' },
+      { id: 8, name: 'own', is_default: false, default_runner_type: 'docker' },
+    ]
+  })
+
+  it.each([
+    ['its own environment', 8, { environment_id: 8, runner_type: 'docker' }],
+    ['the default one if it has none', null, { environment_id: 7, runner_type: 'subprocess' }],
+  ])('uses the project\'s environment: %s', async (_name, own, expected) => {
+    const w = await mountAs('editor' as Role, 'editor' as Role)
+    repos.repos[0].environment_id = own
+    await flushPromises()
+    await (w.vm as any).checkAndRunRobot({ path: 'tests/a.robot', name: 'a.robot' })
+    await flushPromises()
+    expect(createRun).toHaveBeenCalledWith({ repository_id: 1, target_path: 'tests/a.robot', ...expected })
   })
 })

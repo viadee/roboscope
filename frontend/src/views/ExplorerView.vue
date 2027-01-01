@@ -116,6 +116,11 @@ const isLocalhost = computed(() =>
 const currentRepo = computed(() =>
   repos.repos.find(r => r.id === selectedRepoId.value)
 )
+// A file runs in the environment of its project, or in the default one if it has none.
+const runEnvironment = computed(() => {
+  const id = currentRepo.value?.environment_id
+  return envs.environments.find(e => (id ? e.id === id : e.is_default))
+})
 
 // Story REPO-1 — track dirty state for the active repo to render
 // the "Save N changes" badge.
@@ -628,10 +633,7 @@ function handleRunRobot(node: TreeNode) {
 
 async function checkAndRunRobot(node: TreeNode) {
   if (!selectedRepoId.value) return
-  const defaultEnv = envs.environments.find(e => e.is_default)
-  const envForCheck = currentRepo.value?.environment_id
-    ? envs.environments.find(e => e.id === currentRepo.value?.environment_id)
-    : defaultEnv
+  const envForCheck = runEnvironment.value
   if (envForCheck) {
     try {
       const result = await checkLibraries(selectedRepoId.value, envForCheck.id)
@@ -661,10 +663,7 @@ function handleRecordV2() {
 }
 
 async function rebuildAndRun() {
-  const defaultEnv = envs.environments.find(e => e.is_default)
-  const envForRebuild = currentRepo.value?.environment_id
-    ? envs.environments.find(e => e.id === currentRepo.value?.environment_id)
-    : defaultEnv
+  const envForRebuild = runEnvironment.value
   if (!envForRebuild) return
   rebuildingDocker.value = true
   try {
@@ -691,10 +690,7 @@ function skipRebuildAndRun() {
 async function installAndRun() {
   if (!selectedRepoId.value) return
   installingLibs.value = true
-  const defaultEnv = envs.environments.find(e => e.is_default)
-  const envForInstall = currentRepo.value?.environment_id
-    ? envs.environments.find(e => e.id === currentRepo.value?.environment_id)
-    : defaultEnv
+  const envForInstall = runEnvironment.value
   if (envForInstall) {
     for (const lib of missingLibraries.value) {
       if (lib.pypi_package) {
@@ -725,14 +721,14 @@ async function doRunRobot(node: TreeNode) {
   runningFile.value = node.path
   runOverlay.value = { show: true, fileName: node.name, runId: null, error: null }
   try {
-    const defaultEnv = envs.environments.find(e => e.is_default)
+    const env = runEnvironment.value
     const runPayload: RunCreateRequest = {
       repository_id: selectedRepoId.value,
       target_path: node.path,
     }
-    if (defaultEnv) {
-      runPayload.environment_id = defaultEnv.id
-      runPayload.runner_type = defaultEnv.default_runner_type
+    if (env) {
+      runPayload.environment_id = env.id
+      runPayload.runner_type = env.default_runner_type
     }
     const run = await createRun(runPayload)
     runOverlay.value.runId = run.id

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.18.5] - 2027-01-01
+
+### Fixed
+
+- **Run in the editor used the default environment** even if the project has its own. Its packages,
+  variables and passwords were missing in the run.
+
 ## [0.18.4] - 2027-01-01
 
 ### Security
