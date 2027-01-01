@@ -1225,6 +1225,20 @@ const de: DocsContent = [
         tip: 'Der In-App-Recorder funktioniert ohne Browser-Erweiterung. Er \u00F6ffnet das Chromium einer Ihrer Testumgebungen oder ein installiertes Chrome oder Edge. Die Chrome-Erweiterung ist n\u00FCtzlich, wenn Sie in einem Browser aufnehmen m\u00F6chten, in dem Sie bereits angemeldet sind.'
       },
       {
+        id: 'recorder-checks',
+        title: 'Prüfungen und Passwörter',
+        content: `
+<p>Mit einem Rechtsklick auf ein Element im Recorder-Browser fügen Sie Schritte hinzu, für die es keine Mausgeste gibt. Das Menü ist englisch:</p>
+<ul>
+  <li><strong>Check</strong> (Prüfen) &mdash; der Text ist oder enthält etwas, das Element ist sichtbar, ein Kästchen ist angehakt. Der aktuelle Text ist vorgeschlagen und lässt sich ändern.</li>
+  <li><strong>Wait</strong> (Warten) &mdash; bis das Element verschwunden ist oder die Seite geladen hat.</li>
+  <li><strong>Do</strong> (Ausführen) &mdash; Maus hierher bewegen, zum Element scrollen, eine Taste drücken, ein Bildschirmfoto machen.</li>
+</ul>
+<h4>Passwörter</h4>
+<p>Was Sie in ein Passwortfeld tippen, wird <strong>nie aufgezeichnet</strong>. Im Test steht <code>Type Secret    …    %PASSWORD</code>: Legen Sie in der Umgebung eine Variable <code>PASSWORD</code> an (Umgebungen &gt; Variablen) und markieren Sie sie als geheim. Alle Passwortfelder einer Aufnahme verwenden diesen Namen; vergeben Sie im Editor eigene Namen, wenn es verschiedene Passwörter sind.</p>`,
+        tip: 'Ein Test ohne Prüfung zeigt nur, dass sich die Seite bedienen ließ, nicht dass sie das Richtige anzeigt.'
+      },
+      {
         id: 'recorder-desktop',
         title: 'Eine Windows-Anwendung aufzeichnen',
         content: `

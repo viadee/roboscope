@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Recorder checks fixture</title>
+<!-- A login whose password can be shown and is mirrored into the value attribute, a total
+     with odd characters, boxes, a double click, something that disappears, a key. -->
+<input data-testid="user">
+<input data-testid="pass" type="password" oninput="this.setAttribute('value', this.value)">
+<button data-testid="show" onclick="pass.type = 'text'">Show</button>
+<button data-testid="login" onclick="hello.textContent = pass.value === 's3cret' ? 'Welcome ' + user.value : 'Wrong'">Log in</button>
+<p data-testid="hello"></p>
+<textarea data-testid="note"></textarea>
+<p id="total">Total:  ${12} = 12 \ 4 #1, tax included</p>
+<label><input data-testid="terms" type="checkbox" checked> Terms</label>
+<label><input data-testid="news" type="checkbox"> News</label>
+<div data-testid="counter" ondblclick="this.textContent = 'opened'" style="user-select: none">closed</div>
+<button data-testid="load" onclick="setTimeout(() => spinner.remove(), 700)">Load</button>
+<div data-testid="spinner">Loading</div>
+<input data-testid="search" onkeydown="if (event.key === 'Escape') found.textContent = 'cleared'">
+<p data-testid="found">results</p>
+<div data-testid="hint" onmouseenter="this.textContent = 'seen'">hover me</div>
+<script>
+  const [user, pass, hello, spinner, found] = ['user', 'pass', 'hello', 'spinner', 'found']
+    .map((id) => document.querySelector(`[data-testid=${id}]`))
+  // A shortcut of the page: a key typed in the recorder's menu must not reach it.
+  document.body.addEventListener('keydown', (e) => { if (e.key === 'x' && !e.target.matches('input, textarea')) document.title = 'shortcut' })
+</script>

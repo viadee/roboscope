@@ -14,22 +14,16 @@ Then asserts:
      already implies the navigation. (Recording it would re-navigate on
      replay and wipe whatever state the click set.)
 
-Optionally — gated on `robotframework` + `robotframework-browser` being
-importable — the recorded `.robot` is rendered, written to a temp dir,
-and executed via `robot` CLI. We assert exit-code 0 to confirm the
-recording is a faithful, replayable representation of the user journey.
+The recorded `.robot` is then replayed with Browser library (`roundtrip.replay`),
+which confirms that the recording is a faithful representation of the user journey.
 
-Marked `integration` so CI hosts without Chromium skip cleanly.
+Marked `integration`: Gate 10 runs these tests, the plain suite leaves them out.
 """
 
 from __future__ import annotations
 
 import http.server
-import importlib.util
-import os
 import socketserver
-import subprocess
-import tempfile
 import threading
 from pathlib import Path
 
@@ -38,6 +32,7 @@ import pytest
 from src.recording.robot_emit import emit_robot
 from src.recording.selector_schema import RecordedFlow
 from src.recording.v2_command_queue import register_session, tear_down_session
+from tests.recording.roundtrip import replay
 
 try:
     import playwright  # noqa: F401
@@ -223,54 +218,11 @@ def test_recorder_multipage_round_trip(multipage_fixture_server):
     )
 
 
-def _find_replay_venv() -> tuple[Path, Path] | None:
-    """Locate a venv that has both `robot` and `Browser` importable.
-
-    Looks at:
-      1. The current process's interpreter (rare — the backend venv
-         doesn't ship rfbrowser by default).
-      2. `~/.roboscope/venvs/roboscope-default` — the venv the project's
-         own environments system creates with rfbrowser pre-installed.
-      3. Any venv path supplied via the `ROBOSCOPE_REPLAY_VENV` env var.
-
-    Returns `(python_bin, robot_bin)` or None when none qualify.
-    """
-    candidates: list[Path] = []
-    env_override = os.environ.get("ROBOSCOPE_REPLAY_VENV")
-    if env_override:
-        candidates.append(Path(env_override))
-    candidates.append(Path.home() / ".roboscope" / "venvs" / "roboscope-default")
-
-    for venv in candidates:
-        py = venv / "bin" / "python"
-        rb = venv / "bin" / "robot"
-        if not py.exists() or not rb.exists():
-            continue
-        try:
-            check = subprocess.run(
-                [str(py), "-c", "import robot, Browser"],
-                capture_output=True,
-                timeout=10,
-            )
-            if check.returncode == 0:
-                return py, rb
-        except Exception:
-            continue
-
-    # Fallback: the current interpreter, if it has both modules.
-    if importlib.util.find_spec("robot") and importlib.util.find_spec("Browser"):
-        bin_dir = Path(__import__("sys").executable).parent
-        rb = bin_dir / "robot"
-        if rb.exists():
-            return Path(__import__("sys").executable), rb
-    return None
-
-
 @pytest.mark.skipif(
     not _HAS_PLAYWRIGHT,
     reason="needs playwright to drive the recorder",
 )
-def test_recorded_robot_replays_successfully(multipage_fixture_server):
+def test_recorded_robot_replays_successfully(multipage_fixture_server, tmp_path):
     """End-to-end: record the journey, render to .robot, replay via the
     `robot` CLI, assert exit 0.
 
@@ -280,13 +232,6 @@ def test_recorded_robot_replays_successfully(multipage_fixture_server):
     """
     if not _chromium_available():
         pytest.skip("playwright chromium not installed")
-    replay_venv = _find_replay_venv()
-    if replay_venv is None:
-        pytest.skip(
-            "no venv with robotframework + robotframework-browser found "
-            "(set ROBOSCOPE_REPLAY_VENV to a path that has both)"
-        )
-
     from src.recording.v2_recorder_task import run_v2_recorder_session
 
     page_a_url, _port = multipage_fixture_server
@@ -326,32 +271,4 @@ def test_recorded_robot_replays_successfully(multipage_fixture_server):
     )
     robot_source = emit_robot(flow)
 
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp)
-        robot_file = tmp_path / "multipage_replay.robot"
-        robot_file.write_text(robot_source, encoding="utf-8")
-
-        py_bin, robot_bin = replay_venv
-        result = subprocess.run(
-            [
-                str(robot_bin),
-                "--variable",
-                "BROWSER:chromium",
-                "--variable",
-                "HEADLESS:True",
-                "--outputdir",
-                str(tmp_path),
-                str(robot_file),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=180,
-            env={**os.environ},
-        )
-
-        assert result.returncode == 0, (
-            f"recorded test failed on replay (exit {result.returncode})\n"
-            f"--- robot source ---\n{robot_source}\n"
-            f"--- stdout ---\n{result.stdout}\n"
-            f"--- stderr ---\n{result.stderr}"
-        )
+    replay(robot_source, tmp_path)

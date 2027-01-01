@@ -155,30 +155,60 @@ class TestCustomAction:
         cmd = translate_payload(
             {
                 "kind": "custom_action",
-                "keyword": "Get Element Value",
-                "args": {},
+                "action": "visible",
                 "element": _el(attrs={"data-testid": "x"}),
             },
             5,
         )
         assert cmd is not None
         assert cmd.index == 5
-        assert cmd.keyword == "Get Element Value"
+        assert (cmd.keyword, cmd.args) == ("Wait For Elements State", {"state": "visible"})
 
     def test_custom_action_with_value_arg(self) -> None:
         cmd = translate_payload(
             {
                 "kind": "custom_action",
-                "keyword": "Should Be Equal",
-                "args": {"value": "expected text"},
+                "action": "text_is",
+                "value": "expected text",
                 "element": _el(attrs={"data-testid": "x"}),
             },
             0,
         )
         assert cmd is not None
-        assert cmd.args["value"] == "expected text"
+        assert cmd.args == {"operator": "==", "expected": "expected text"}
 
-    def test_custom_action_without_keyword_returns_none(self) -> None:
+    def test_the_page_cannot_name_a_keyword(self) -> None:
+        # Any script of the recorded page can call the binding.
+        payload = {
+            "kind": "custom_action",
+            "keyword": "Evaluate",
+            "args": {"value": "__import__('os')"},
+            "element": _el(),
+        }
+        assert translate_payload(payload, 0) is None
+        cmd = translate_payload({**payload, "action": "hover"}, 0)
+        assert cmd is not None
+        assert (cmd.keyword, cmd.args) == ("Hover", {})
+
+    def test_a_text_check_does_not_find_its_element_by_the_text(self) -> None:
+        def values(el: dict) -> list[str]:
+            cmd = translate_payload(
+                {"kind": "custom_action", "action": "text_is", "value": "3 items", "element": el}, 0
+            )
+            assert cmd is not None
+            return [c.value for c in cmd.selector_candidates]
+
+        found = values({**_el(tag="p", attrs={"id": "count"}), "text": "3 items"})
+        assert found and not any("3 items" in value for value in found)
+
+    def test_a_password_names_the_variable_only(self) -> None:
+        cmd = translate_payload(
+            {"kind": "type", "secret": True, "text": "leaked", "element": _el()}, 0
+        )
+        assert cmd is not None
+        assert (cmd.keyword, cmd.args) == ("Type Secret", {"secret": "%PASSWORD"})
+
+    def test_custom_action_without_action_returns_none(self) -> None:
         cmd = translate_payload(
             {"kind": "custom_action", "args": {}, "element": _el()},
             0,
@@ -245,7 +275,7 @@ class TestDropPathObservability:
             is None
         )
         msgs = self._records_for(caplog)
-        assert any("reason=custom_action_missing_keyword" in m and "index=3" in m for m in msgs)
+        assert any("reason=custom_action_unknown" in m and "index=3" in m for m in msgs)
 
     def test_navigate_without_url_emits_drop_log(self, caplog: pytest.LogCaptureFixture) -> None:
         caplog.set_level("DEBUG", logger="roboscope.recording.translate")

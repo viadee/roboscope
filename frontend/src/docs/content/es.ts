@@ -1252,6 +1252,20 @@ const es: DocsContent = [
         tip: 'El grabador integrado funciona sin extensi\u00F3n del navegador. Abre el Chromium de uno de sus entornos de prueba, o Chrome o Edge si est\u00E1n instalados. La extensi\u00F3n de Chrome es \u00FAtil para grabar en un navegador donde ya ha iniciado sesi\u00F3n.'
       },
       {
+        id: 'recorder-checks',
+        title: 'Comprobaciones y contraseñas',
+        content: `
+<p>Con un clic derecho en un elemento del navegador de grabación se añade un paso que ningún gesto del ratón puede expresar. El menú está en inglés:</p>
+<ul>
+  <li><strong>Check</strong> (comprobar) &mdash; el texto es o contiene algo, el elemento es visible, una casilla está marcada. Se propone el texto actual y se puede cambiar.</li>
+  <li><strong>Wait</strong> (esperar) &mdash; hasta que el elemento desaparezca o la página haya cargado.</li>
+  <li><strong>Do</strong> (ejecutar) &mdash; mover el ratón aquí, desplazarse al elemento, pulsar una tecla, hacer una captura de pantalla.</li>
+</ul>
+<h4>Contraseñas</h4>
+<p>Lo que escribe en un campo de contraseña <strong>nunca se graba</strong>. La prueba contiene <code>Type Secret    …    %PASSWORD</code>: añada al entorno una variable <code>PASSWORD</code> (Entornos &gt; Variables) y márquela como secreta. Todos los campos de contraseña de una grabación usan este nombre; asigne nombres distintos en el editor si son diferentes.</p>`,
+        tip: 'Una prueba sin comprobación solo demuestra que la página se pudo usar, no que muestre lo correcto.'
+      },
+      {
         id: 'recorder-desktop',
         title: 'Grabar una aplicación de Windows',
         content: `

@@ -274,3 +274,45 @@ jobs:
     name: Gate 9 — CLI package
     # Lives in cli-gate.yml so the PyPI publish workflow (cli-publish.yml) runs the same gate.
     uses: ./.github/workflows/cli-gate.yml
+
+  # A recorded test must run. The plain backend suite leaves out the tests marked
+  # `integration`, so for months nobody saw that the recorder wrote keywords Browser
+  # library does not have and passwords in plain text. Here every one of them runs:
+  # record in a real browser, write the file, replay it with the real library.
+  recorder-roundtrip:
+    name: Gate 10 — Recorder records and replays (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install backend deps
+        run: uv pip install --system -e ".[dev]"
+      - name: Install the recorder's Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Create an environment with Browser library
+        run: |
+          uv venv replay-venv
+          bin=replay-venv/bin; [ -d "$bin" ] || bin=replay-venv/Scripts
+          uv pip install --python replay-venv robotframework robotframework-browser
+          "$bin/rfbrowser" init chromium
+      - name: Record and replay
+        run: pytest tests/recording -m integration -v --tb=short
+        env:
+          SECRET_KEY: ci-test-secret-key-do-not-use-in-production
+          ROBOSCOPE_E2E_REQUIRED: '1'
+          ROBOSCOPE_REPLAY_VENV: replay-venv

@@ -1273,6 +1273,20 @@ const en: DocsContent = [
         tip: 'The in-app recorder works without any browser extension. It opens the Chromium of one of your test environments, or an installed Chrome or Edge. The Chrome extension is useful when you need to record in a browser where you are already logged in.'
       },
       {
+        id: 'recorder-checks',
+        title: 'Checks and Passwords',
+        content: `
+<p>Right-click an element in the recorder browser to add a step that no mouse gesture can express:</p>
+<ul>
+  <li><strong>Check</strong> &mdash; the text is or contains something, the element is visible, a box is checked. The current text is suggested; change it if needed.</li>
+  <li><strong>Wait</strong> &mdash; until the element is gone, or until the page has loaded.</li>
+  <li><strong>Do</strong> &mdash; move the mouse here, scroll to the element, press a key, take a screenshot.</li>
+</ul>
+<h4>Passwords</h4>
+<p>What you type into a password field is <strong>never recorded</strong>. The test contains <code>Type Secret    …    %PASSWORD</code>: add a variable named <code>PASSWORD</code> to the environment (Environments &gt; Variables) and mark it as secret. Every password field of a recording uses this name; give each its own name in the editor if they differ.</p>`,
+        tip: 'A test without a check only proves that the page could be used, not that it shows the right thing.'
+      },
+      {
         id: 'recorder-desktop',
         title: 'Recording a Windows application',
         content: `

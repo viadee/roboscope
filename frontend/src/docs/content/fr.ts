@@ -1244,6 +1244,20 @@ const fr: DocsContent = [
         tip: 'L\u2019enregistreur int\u00E9gr\u00E9 fonctionne sans extension. Il ouvre le Chromium d\u2019un de vos environnements de test, ou Chrome ou Edge s\u2019ils sont install\u00E9s. L\u2019extension Chrome est utile pour enregistrer dans un navigateur o\u00F9 vous \u00EAtes d\u00E9j\u00E0 connect\u00E9.'
       },
       {
+        id: 'recorder-checks',
+        title: 'Vérifications et mots de passe',
+        content: `
+<p>Un clic droit sur un élément dans le navigateur de l’enregistreur ajoute une étape qu’aucun geste de souris n’exprime. Le menu est en anglais :</p>
+<ul>
+  <li><strong>Check</strong> (vérifier) &mdash; le texte est ou contient quelque chose, l’élément est visible, une case est cochée. Le texte actuel est proposé et peut être modifié.</li>
+  <li><strong>Wait</strong> (attendre) &mdash; que l’élément ait disparu ou que la page soit chargée.</li>
+  <li><strong>Do</strong> (exécuter) &mdash; amener la souris ici, défiler jusqu’à l’élément, appuyer sur une touche, faire une capture d’écran.</li>
+</ul>
+<h4>Mots de passe</h4>
+<p>Ce que vous saisissez dans un champ de mot de passe n’est <strong>jamais enregistré</strong>. Le test contient <code>Type Secret    …    %PASSWORD</code> : ajoutez à l’environnement une variable <code>PASSWORD</code> (Environnements &gt; Variables) et marquez-la comme secrète. Tous les champs de mot de passe d’un enregistrement utilisent ce nom ; donnez-leur des noms distincts dans l’éditeur s’ils diffèrent.</p>`,
+        tip: 'Un test sans vérification prouve seulement que la page est utilisable, pas qu’elle affiche le bon résultat.'
+      },
+      {
         id: 'recorder-desktop',
         title: 'Enregistrer une application Windows',
         content: `
