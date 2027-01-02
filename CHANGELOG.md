@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.6] - 2027-01-02
+
 ### Fixed
 
 - **An update overwrote your files in `examples/`**, such as `flows/recording.robot`, the default

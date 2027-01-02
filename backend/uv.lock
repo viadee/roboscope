@@ -2799,7 +2799,7 @@ wheels = [
 
 [[package]]
 name = "roboscope-backend"
-version = "0.18.5"
+version = "0.18.6"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
