@@ -178,10 +178,10 @@ if [ "$MODE" = "offline" ]; then
   [ "$wheel_count" -gt 0 ] && pass "wheels: $wheel_count .whl files" || fail "no .whl files in wheels/"
 fi
 
-if [ -d "$DIST/examples" ]; then
-  pass "examples/ directory"
+if [ -d "$DIST/examples_dist" ]; then
+  pass "examples_dist/ directory"
 else
-  warn "examples/ directory missing (optional)"
+  warn "examples_dist/ directory missing (optional)"
 fi
 
 if [ -d "$DIST/migrations" ]; then

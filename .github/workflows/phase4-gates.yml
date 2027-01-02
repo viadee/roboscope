@@ -250,6 +250,15 @@ jobs:
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
+      # An update is the new ZIP extracted over the folder. It once overwrote recordings.
+      - name: An update keeps the user's examples
+        shell: pwsh
+        run: |
+          $mine = "extracted/roboscope/examples/tests/flows/recording.robot"
+          if (-not (Test-Path $mine)) { throw "the first start did not create examples/" }
+          Set-Content $mine "my recording"
+          Expand-Archive -Path dist-artifact/roboscope.zip -DestinationPath extracted -Force
+          if ((Get-Content $mine) -ne "my recording") { throw "the update overwrote a recording" }
 
   i18n-docs-consistency:
     name: Gate 8 — i18n & docs consistency

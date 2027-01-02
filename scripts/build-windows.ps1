@@ -60,11 +60,12 @@ Write-Host "==> Copying backend..."
 Copy-Item -Recurse -Force (Join-Path $ROOT "backend\src") (Join-Path $DIST "src")
 Copy-Item -Force (Join-Path $ROOT "backend\pyproject.toml") $DIST
 
-# Copy example test files for the seeded "Examples" project
+# Copy example test files for the seeded "Examples" project. As examples_dist: extracting an
+# update must not overwrite the user's examples\ (src/repos/examples.py creates that one).
 $examplesDir = Join-Path $ROOT "backend\examples"
 if (Test-Path $examplesDir) {
-    Copy-Item -Recurse -Force $examplesDir (Join-Path $DIST "examples")
-    Write-Host "    Examples: $DIST\examples"
+    Copy-Item -Recurse -Force $examplesDir (Join-Path $DIST "examples_dist")
+    Write-Host "    Examples: $DIST\examples_dist"
 }
 
 # Copy migrations if they exist

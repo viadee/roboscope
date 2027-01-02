@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.18.6] - 2027-01-02
+
+### Fixed
+
+- **An update overwrote your files in `examples/`**, such as `flows/recording.robot`, the default
+  name of a recording. From now on a release never brings a folder `examples/`. When you update
+  from 0.18.5 or earlier to this version, your files stay as they are.
+
 ## [0.18.5] - 2027-01-01
 
 ### Fixed

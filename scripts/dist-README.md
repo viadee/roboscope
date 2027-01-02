@@ -241,7 +241,7 @@ cp roboscope.db roboscope-backup-$(date +%Y%m%d).db
 On Windows, stop RoboScope, extract the new release over the directory and start it:
 `start-windows.bat` notices the new release and updates the dependencies.
 
-Your database and configuration will be preserved.
+Your database, your configuration and everything in `examples/` will be preserved.
 
 ## Directory Structure
 
@@ -249,7 +249,8 @@ Your database and configuration will be preserved.
 roboscope/
 ├── src/              # Backend application source
 ├── frontend_dist/    # Pre-built frontend (HTML, JS, CSS)
-├── examples/         # Example Robot Framework test files
+├── examples_dist/    # Example tests of this release
+├── examples/         # Your copy of them (created on first start, never overwritten)
 ├── migrations/       # Database migration scripts
 ├── wheels/           # Python wheels for offline install (offline version only)
 ├── python/           # Python for Windows (created by the installer in the online version)
