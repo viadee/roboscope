@@ -36,10 +36,11 @@ echo "==> Copying backend..."
 cp -r "$ROOT/backend/src" "$DIST/src"
 cp "$ROOT/backend/pyproject.toml" "$DIST/"
 
-# Copy example test files for the seeded "Examples" project
+# Copy example test files for the seeded "Examples" project. As examples_dist: extracting an
+# update must not overwrite the user's examples/ (src/repos/examples.py creates that one).
 if [ -d "$ROOT/backend/examples" ]; then
-  cp -r "$ROOT/backend/examples" "$DIST/examples"
-  echo "    Examples: $DIST/examples"
+  cp -r "$ROOT/backend/examples" "$DIST/examples_dist"
+  echo "    Examples: $DIST/examples_dist"
 fi
 
 # Copy migrations if they exist

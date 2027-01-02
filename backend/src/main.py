@@ -171,11 +171,12 @@ async def lifespan(app: FastAPI):
     with SessionLocal() as session:
         from sqlalchemy import select
 
+        from src.repos.examples import place_examples
         from src.repos.models import Repository
 
         result = session.execute(select(Repository).where(Repository.name == "Examples"))
         if result.scalar_one_or_none() is None:
-            examples_dir = Path(__file__).resolve().parent.parent / "examples" / "tests"
+            examples_dir = place_examples()
             if examples_dir.is_dir():
                 repo = Repository(
                     name="Examples",
